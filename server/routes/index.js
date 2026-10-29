@@ -11,6 +11,7 @@ const requireOrgSession = require('../middleware/requireOrgSession');
 const requireRole = require('../middleware/requireRole');
 const adminController = require('../controllers/adminController');
 const cronController = require('../controllers/cronController');
+const usageController = require('../controllers/usageController');
 
 // Verified poster auth (design/VERIFIED-POSTER-AUTH.md).
 // Passwordless: allowlisted email → 6-digit code → session.
@@ -50,6 +51,13 @@ router.get('/admin/team', admin, adminController.listTeam);
 router.post('/admin/team', admin, adminController.addMember);
 router.patch('/admin/team/:id', admin, adminController.updateMember);
 router.delete('/admin/team/:id', admin, adminController.removeMember);
+
+// Usage analytics (DESIGN.md, 2026-10-29). The beacon is public and always
+// answers 204; the client sends it as a Blob of type application/json, which
+// the app-level bodyParser.json() already parses. The reports are admin-only.
+router.post('/usage', usageController.ingest);
+router.get('/admin/usage/summary', admin, usageController.summary);
+router.get('/admin/usage/export.csv', admin, usageController.exportCsv);
 
 // Search routes
 router.get('/search', searchController.search);

@@ -13,6 +13,7 @@ import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
+import { track, startUsage } from './usage';
 import {
   CATEGORIES, KC_CENTER, OFFLINE_RADIUS_MI,
   haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE
@@ -29,6 +30,23 @@ function App() {
   if (IS_ADMIN) return <AdminApp />;
   return <PublicApp />;
 }
+
+// Beyond this a device fix is outside the area the directory covers, so it is
+// reported as no area rather than as the nearest ZIP of somewhere far away.
+const AREA_MAX_MILES = 30;
+
+const nearestZip = (centroids, latitude, longitude) => {
+  let best = null;
+  let bestMiles = AREA_MAX_MILES;
+  for (const [zip, c] of Object.entries(centroids)) {
+    const miles = haversineMiles(latitude, longitude, c.latitude, c.longitude);
+    if (miles < bestMiles) {
+      best = zip;
+      bestMiles = miles;
+    }
+  }
+  return best || undefined;
+};
 
 function PublicApp() {
   const [theme, setTheme] = useState(() => {
@@ -62,6 +80,12 @@ function PublicApp() {
   const [offlineSince, setOfflineSince] = useState(null); // savedAt of the standby copy in use
   const postsRef = useRef(null);
   const eventsRef = useRef(null);
+  const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
+  const shownCount = useRef(0); // what the visitor can see, for the search report
+  const printCount = useRef(0);
+
+  // Private usage analytics (src/usage.js): invisible, and never throws.
+  useEffect(() => { startUsage(); }, []);
 
   // Without a tile key we're on plain OSM, which has no dark style — CSS
   // darkens the tile pane instead. Flagged on the root element rather than the
@@ -84,6 +108,7 @@ function PublicApp() {
     axios.get(`${API_URL}/resources`)
       .then((res) => {
         setResources(res.data || []);
+        resourcesLoaded.current = true;
         setOfflineSince(null);
       })
       .catch(() => {
@@ -92,6 +117,7 @@ function PublicApp() {
         const cached = loadOffline('resources');
         if (cached) {
           setResources(cached.items);
+          resourcesLoaded.current = true;
           setOfflineSince(cached.savedAt);
         }
       });
@@ -119,6 +145,8 @@ function PublicApp() {
         setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
         setOrigin({ kind: 'device' });
         setLocating(false);
+        // Only the nearest ZIP leaves the browser, never the fix itself.
+        track('location', { label: 'device', area: nearestZip(zipCentroids, pos.coords.latitude, pos.coords.longitude) });
       },
       () => {
         setLocating(false);
@@ -137,6 +165,7 @@ function PublicApp() {
     setUserLocation(centre);
     setOrigin({ kind: 'zip', zip });
     setLocationError('');
+    track('location', { label: 'zip', area: zip });
   };
 
   const showDistance = origin.kind === 'device' || origin.kind === 'zip';
@@ -178,11 +207,33 @@ function PublicApp() {
       });
   }, [withDistance, category, radius, query, showDistance]);
 
+  shownCount.current = filtered.length;
+
+  // Search is reported once typing has stopped, not per keystroke, with how
+  // many results the visitor was left looking at.
+  useEffect(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return undefined;
+    const timer = setTimeout(() => {
+      if (resourcesLoaded.current) track('search', { label: q, n: shownCount.current });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Printing the takeaway sheet, by button or Ctrl+P, with how many places.
+  useEffect(() => {
+    if (!showTakeaway) return undefined;
+    const onPrint = () => track('print', { n: printCount.current });
+    window.addEventListener('beforeprint', onPrint);
+    return () => window.removeEventListener('beforeprint', onPrint);
+  }, [showTakeaway]);
+
   // Shared computers: wipe everything this browser is holding — the standby
   // copy, the theme, the saved org email — and reload clean for the next
   // person. Most library terminals reset themselves, but not all of them do.
   const startOver = () => {
     try { localStorage.clear(); } catch (e) { /* storage unavailable */ }
+    try { sessionStorage.clear(); } catch (e) { /* storage unavailable */ }
     window.location.reload();
   };
 
@@ -226,7 +277,7 @@ function PublicApp() {
       <div className="chip-row">
         <button
           className={`chip ${category === 'all' ? 'chip-active' : ''}`}
-          onClick={() => setCategory('all')}
+          onClick={() => pickCategory('all')}
         >
           <Icon name="grid" size={13} /> All
         </button>
@@ -235,7 +286,7 @@ function PublicApp() {
             key={c.key}
             className={`chip ${category === c.key ? 'chip-active' : ''}`}
             style={category === c.key ? { background: c.color, borderColor: c.color, color: '#fff' } : undefined}
-            onClick={() => setCategory(category === c.key ? 'all' : c.key)}
+            onClick={() => pickCategory(category === c.key ? 'all' : c.key)}
           >
             <Icon name={c.key} size={13} /> {c.label}
           </button>
@@ -270,7 +321,7 @@ function PublicApp() {
           error={locationError}
           onUseDevice={useDeviceLocation}
           onUseZip={useZip}
-          onSkip={() => { setOrigin({ kind: 'skipped' }); setLocationError(''); }}
+          onSkip={() => { setOrigin({ kind: 'skipped' }); setLocationError(''); track('location', { label: 'skipped' }); }}
           onReset={() => { setOrigin({ kind: 'unknown' }); setLocationError(''); }}
         />
 
@@ -293,6 +344,26 @@ function PublicApp() {
     </div>
   );
 
+  const changeTab = (tab) => {
+    if (tab !== activeTab) track('tab', { label: tab });
+    setActiveTab(tab);
+  };
+
+  const pickCategory = (key) => {
+    if (key !== 'all') track('category', { label: key });
+    setCategory(key);
+  };
+
+  const selectResource = (resource) => {
+    if (resource && resource.id != null) track('open', { label: String(resource.id) });
+    setSelectedResource(resource);
+  };
+
+  const showDetail = (resource) => {
+    if (resource && resource.id != null) track('detail', { label: String(resource.id) });
+    setDetailResource(resource);
+  };
+
   const togglePrint = (id) => {
     setSelectedForPrint((prev) => {
       const next = new Set(prev);
@@ -304,9 +375,9 @@ function PublicApp() {
   const resourceList = (
     <ResourceList
       resources={filtered}
-      onSelectResource={setSelectedResource}
+      onSelectResource={selectResource}
       selectedResource={selectedResource}
-      onShowDetail={setDetailResource}
+      onShowDetail={showDetail}
       showDistance={showDistance}
       selectedForPrint={selectedForPrint}
       onTogglePrint={togglePrint}
@@ -319,7 +390,7 @@ function PublicApp() {
       userLocation={userLocation}
       radiusMiles={radius}
       selectedResource={selectedResource}
-      onResourceSelect={setSelectedResource}
+      onResourceSelect={selectResource}
       theme={theme}
       compact={compact}
     />
@@ -336,6 +407,7 @@ function PublicApp() {
     const picked = selectedForPrint.size > 0
       ? filtered.filter((r) => selectedForPrint.has(r.id))
       : filtered;
+    printCount.current = picked.length;
     return (
       <TakeawayView
         resources={picked}
@@ -351,7 +423,7 @@ function PublicApp() {
     <div className="App">
       <Header
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={changeTab}
         theme={theme}
         onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         onStartOver={startOver}
@@ -451,7 +523,7 @@ function PublicApp() {
         </main>
       )}
 
-      <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
+      <BottomNav activeTab={activeTab} onTabChange={changeTab} />
 
       {detailResource && (
         <ResourceDetail resource={detailResource} onClose={() => setDetailResource(null)} />

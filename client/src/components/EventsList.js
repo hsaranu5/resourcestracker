@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useImperativeHandle, forwardRef } 
 import axios from 'axios';
 import Icon from '../icons';
 import { CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline } from '../lib';
+import { track } from '../usage';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -134,12 +135,22 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
 
                 <div className="card-actions">
                   {maps && !cancelled && (
-                    <a className="action-primary action-green" href={maps} target="_blank" rel="noopener noreferrer">
+                    <a
+                      className="action-primary action-green"
+                      href={maps}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => track('event_directions', { label: event.title })}
+                    >
                       <Icon name="directions" size={14} /> Directions
                     </a>
                   )}
                   {event.contactPhone && (
-                    <a className="action-primary action-neutral" href={`tel:${event.contactPhone}`}>
+                    <a
+                      className="action-primary action-neutral"
+                      href={`tel:${event.contactPhone}`}
+                      onClick={() => track('event_call', { label: event.title })}
+                    >
                       <Icon name="phone" size={14} /> Call
                     </a>
                   )}

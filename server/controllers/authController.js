@@ -16,6 +16,7 @@
 
 const crypto = require('crypto');
 const db = require('../database');
+const rateLimited = require('../rateLimit');
 const { sendLoginCode } = require('../mailer');
 
 const CODE_TTL_MS = 10 * 60 * 1000;          // 10 minutes
@@ -25,17 +26,6 @@ const REMEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const COOKIE_NAME = 'org_session';
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
-
-// --- Rate limiting ---------------------------------------------------------
-// Per key (email or IP): at most `max` requests per `windowMs`. The counters
-// live in Postgres (rate_limit_hit() in server/schema.sql) because serverless
-// instances share no memory; an in-process Map would give every instance its
-// own allowance. Stale rows are pruned by the function itself and by the
-// cron jobs (controllers/cronController.js).
-const rateLimited = async (key, max, windowMs) => {
-  const { rows } = await db.query('SELECT rate_limit_hit(?, ?, ?) AS limited', [key, max, windowMs]);
-  return rows[0].limited;
-};
 
 // The one message the client ever sees from request-code, allowlisted or not.
 const NEUTRAL_REPLY = {

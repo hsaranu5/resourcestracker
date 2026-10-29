@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Icon from '../icons';
 import { PRIORITY_LINES } from '../lib';
+import { track } from '../usage';
 
 /**
  * Crisis lines, always on screen — no filter, no tab, no scroll required.
@@ -50,6 +51,7 @@ const CrisisStrip = ({ resources }) => {
             className="crisis-line"
             href={`tel:${line.phone.replace(/[^\d+]/g, '')}`}
             title={line.name}
+            onClick={() => track('crisis', { label: line.name })}
           >
             <strong>{line.phone}</strong>
             {/* Hidden on phones, where three name-and-number pairs wrapped to
@@ -68,7 +70,7 @@ const CrisisStrip = ({ resources }) => {
         <ul className="crisis-all">
           {rest.map((line) => (
             <li key={line.id}>
-              <a href={`tel:${line.phone.replace(/[^\d+]/g, '')}`}>
+              <a href={`tel:${line.phone.replace(/[^\d+]/g, '')}`} onClick={() => track('crisis', { label: line.name })}>
                 <strong>{line.phone}</strong>
               </a>{' '}
               {line.name}

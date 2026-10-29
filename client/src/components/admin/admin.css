@@ -1113,8 +1113,242 @@
   margin-top: 8px;
 }
 
+/* Usage (/admin/usage) */
+.adm-dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-dates input {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.adm-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.adm-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 14px 16px;
+}
+
+.adm-tile span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.adm-tile strong {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.adm-tile small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.adm-chart {
+  margin-bottom: 14px;
+}
+
+.adm-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.adm-chart-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.adm-legend {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.adm-swatch {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+
+.adm-swatch-bar {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.adm-swatch-line {
+  width: 12px;
+  height: 0;
+  border-top: 2.5px solid var(--open);
+}
+
+.adm-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.adm-chart text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.adm-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.adm-bar {
+  fill: var(--accent);
+  opacity: 0.55;
+}
+
+.adm-bar:hover {
+  opacity: 0.9;
+}
+
+.adm-line {
+  fill: none;
+  stroke: var(--open);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.adm-map {
+  margin-bottom: 14px;
+}
+
+.adm-map .adm-segments {
+  flex-wrap: wrap;
+}
+
+.adm-map-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.adm-map-canvas {
+  height: 420px;
+  width: 100%;
+  z-index: 0;
+}
+
+.adm-dot {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  fill: var(--accent);
+  fill-opacity: 0.35;
+}
+
+.adm-map-none {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.adm-map-note {
+  margin: 10px 0 0;
+}
+
+.adm-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.adm-rank {
+  margin: 0;
+}
+
+.adm-rank h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.adm-rank .adm-hint {
+  margin: 2px 0 10px;
+}
+
+.adm-rank .adm-table th,
+.adm-rank .adm-table td {
+  padding: 9px 12px;
+}
+
+.adm-rank .adm-table td:first-child {
+  position: relative;
+}
+
+.adm-rank-name {
+  position: relative;
+  z-index: 1;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.adm-rank-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+.adm-rank-empty {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.adm-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Narrow screens: sidebar becomes a top bar, side panel drops below */
 @media (max-width: 960px) {
+  .adm-map-canvas {
+    height: 300px;
+  }
+
   .adm-editor-grid {
     grid-template-columns: 1fr;
   }

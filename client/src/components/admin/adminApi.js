@@ -54,5 +54,11 @@ export const api = {
   team: () => data(axios.get(`${API_URL}/admin/team`)),
   addMember: (body) => data(axios.post(`${API_URL}/admin/team`, body)),
   updateMember: (id, body) => data(axios.patch(`${API_URL}/admin/team/${id}`, body)),
-  removeMember: (id) => data(axios.delete(`${API_URL}/admin/team/${id}`))
+  removeMember: (id) => data(axios.delete(`${API_URL}/admin/team/${id}`)),
+
+  usageSummary: (from, to) => data(axios.get(`${API_URL}/admin/usage/summary`, { params: { from, to } }))
 };
+
+/** A plain link, not an XHR: the browser sends the session cookie and saves the file. */
+export const usageExportUrl = (from, to) =>
+  `${API_URL}/admin/usage/export.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;

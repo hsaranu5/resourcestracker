@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import Icon from '../icons';
 import { categoryOf, googleMapsUrl } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
+import { track } from '../usage';
 
 /**
  * Detail sheet for a resource — mirrors the iOS info screen:
@@ -46,7 +47,13 @@ const ResourceDetail = ({ resource, onClose }) => {
         </div>
 
         {maps && (
-          <a className="sheet-maps-button" href={maps} target="_blank" rel="noopener noreferrer">
+          <a
+            className="sheet-maps-button"
+            href={maps}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => track('directions', { label: String(resource.id) })}
+          >
             <Icon name="directions" size={16} /> Google Maps
           </a>
         )}
@@ -98,7 +105,11 @@ const ResourceDetail = ({ resource, onClose }) => {
                 <Icon name="phone" size={15} />
                 <div>
                   <div className="detail-label">Phone</div>
-                  <div><a href={`tel:${resource.phone}`}>{resource.phone}</a></div>
+                  <div>
+                    <a href={`tel:${resource.phone}`} onClick={() => track('call', { label: String(resource.id) })}>
+                      {resource.phone}
+                    </a>
+                  </div>
                 </div>
               </div>
             )}

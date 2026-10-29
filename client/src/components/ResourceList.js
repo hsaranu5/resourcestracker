@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
 import { categoryOf, openStatus, googleMapsUrl } from '../lib';
+import { track } from '../usage';
 
 export const OpenBadge = ({ hours }) => {
   const status = openStatus(hours);
@@ -122,7 +123,11 @@ const ResourceList = ({
             and a full-width Directions on every card ranked nothing. */}
         <div className="card-actions">
           {tel && (
-            <a className="action" href={`tel:${tel}`} onClick={(e) => e.stopPropagation()}>
+            <a
+              className="action"
+              href={`tel:${tel}`}
+              onClick={(e) => { e.stopPropagation(); track('call', { label: String(resource.id) }); }}
+            >
               <Icon name="phone" size={13} /> {resource.phone}
             </a>
           )}
@@ -132,7 +137,7 @@ const ResourceList = ({
               href={maps}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); track('directions', { label: String(resource.id) }); }}
             >
               <Icon name="directions" size={13} /> Directions
             </a>

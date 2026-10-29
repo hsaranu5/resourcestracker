@@ -5,6 +5,7 @@ import AddPostForm from './AddPostForm';
 import ResourcesPage from './admin/ResourcesPage';
 import ResourceEditor from './admin/ResourceEditor';
 import TeamPage from './admin/TeamPage';
+import UsagePage from './admin/UsagePage';
 import ImportPage, { ImportReview } from './admin/ImportPage';
 import { useImportBatch } from './admin/reviewImport';
 import { api, can, ROLES } from './admin/adminApi';
@@ -28,7 +29,8 @@ const NAV = [
   { path: '/admin/resources', label: 'Resources', icon: 'pin', role: 'editor' },
   { path: '/admin/import', label: 'Import', icon: 'upload', role: 'editor' },
   { path: '/admin/publish', label: 'Publish', icon: 'megaphone', role: 'publisher' },
-  { path: '/admin/team', label: 'Team', icon: 'users', role: 'admin' }
+  { path: '/admin/team', label: 'Team', icon: 'users', role: 'admin' },
+  { path: '/admin/usage', label: 'Usage', icon: 'chart', role: 'admin' }
 ];
 
 const routeFor = (path, session) => {
@@ -161,6 +163,7 @@ const AdminApp = () => {
           />
         )}
         {route.page === 'team' && <TeamPage session={session} onExpired={onExpired} />}
+        {route.page === 'usage' && <UsagePage onExpired={onExpired} />}
         {route.page === 'publish' && (
           <div className="adm-publish">
             <header className="adm-head">

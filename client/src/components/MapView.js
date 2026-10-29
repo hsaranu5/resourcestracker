@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
 import { categoryOf, googleMapsUrl } from '../lib';
+import { track } from '../usage';
 
 // Basemap tiles. CARTO's public endpoint now stamps "API KEY REQUIRED" across
 // every tile, so a key is required for the styled light/dark pair. Set
@@ -24,7 +25,7 @@ const STADIA_ATTRIB =
   '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
-const TILES = TILE_KEY
+export const TILES = TILE_KEY
   ? {
       dark: `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
       light: `https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
@@ -144,7 +145,13 @@ const PopupResource = ({ resource }) => {
         <p className="popup-distance">{resource.distanceMiles.toFixed(1)} mi away</p>
       )}
       {maps && (
-        <a className="popup-directions" href={maps} target="_blank" rel="noopener noreferrer">
+        <a
+          className="popup-directions"
+          href={maps}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => track('directions', { label: String(resource.id) })}
+        >
           <Icon name="directions" size={12} /> Directions
         </a>
       )}

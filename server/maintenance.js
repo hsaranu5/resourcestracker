@@ -23,6 +23,7 @@
  *   - events that ended more than ARCHIVE_AFTER_DAYS ago -> moved to events_archive
  *   - login rate-limit counters older than an hour (the old in-memory limiter
  *     dropped them on the same horizon)
+ *   - usage analytics rows older than USAGE_KEEP_MONTHS
  *
  * Idempotent and safe to run anytime; nothing here depends on it being midnight.
  */
@@ -30,6 +31,7 @@
 const db = require('./database');
 
 const ARCHIVE_AFTER_DAYS = 7;
+const USAGE_KEEP_MONTHS = 13;
 
 const run = async (sql, params = []) => (await db.query(sql, params)).rowCount;
 
@@ -82,12 +84,17 @@ async function maintain() {
   // 5. Rate-limit counters nobody has touched in an hour.
   summary.rateLimitHits = await pruneRateLimits();
 
+  // 6. Usage analytics past the retention window (a year plus a month, so
+  //    year-over-year comparisons still have their baseline).
+  summary.usageEvents = await run("DELETE FROM usage_events WHERE at < now() - make_interval(months => ?)", [USAGE_KEEP_MONTHS]);
+
   console.log(`[maintenance] ${new Date().toISOString()}`);
   console.log(`  sessions pruned:   ${summary.sessions}`);
   console.log(`  auth codes pruned: ${summary.authCodes}`);
   console.log(`  posts pruned:      ${summary.posts}`);
   console.log(`  events archived:   ${summary.eventsArchived}`);
   console.log(`  rate-limit hits pruned: ${summary.rateLimitHits}`);
+  console.log(`  usage events pruned: ${summary.usageEvents}`);
 
   return summary;
 }
