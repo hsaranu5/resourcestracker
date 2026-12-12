@@ -1,0 +1,36 @@
+# The page carries its own copy of the crisis lines, so the numbers show
+# before the list loads and when it never does (client/src/crisisLines.json).
+# An admin edit changes the live records without a deploy; this compares the
+# copy with the live site once a day. A failed run means the copy is out of
+# date: rebuild it from the live records and release. A unit test makes the
+# same comparison against a saved copy on every test run.
+name: Crisis lines drift
+
+on:
+  schedule:
+    # 12:41 UTC daily. GitHub may start scheduled runs late.
+    - cron: "41 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compare the bundled crisis lines with the live site
+        run: |
+          for attempt in 1 2 3; do
+            node scripts/check-crisis.js && exit 0
+            code=$?
+            # 1: the lines differ. 2: the site could not be read; try again.
+            [ "$code" = "1" ] && exit 1
+            sleep 20
+          done
+          exit 1

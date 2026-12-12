@@ -10,7 +10,7 @@
   {"name": "Rape / Sexual Abuse Hotline", "phone": "(816) 531-0233", "hours": "24/7", "group": "Violence and abuse"},
   {"name": "National Human Trafficking Hotline", "phone": "(888) 373-7888", "hours": "24/7", "group": "Violence and abuse", "text": {"to": "233733", "label": "Text 233733"}, "chat": "https://humantraffickinghotline.org/en/contact"},
   {"name": "Mental Health Crisis Line", "phone": "(888) 279-8188", "hours": "24/7", "group": "Mental health"},
-  {"name": "Safe Place (Text 4HELP)", "phone": "", "hours": "24/7", "group": "Young people", "text": {"to": "44357", "body": "SAFE ", "label": "Text SAFE and your ZIP to 44357", "how": "Text SAFE and your location (city, state, or ZIP) to 4HELP (44357)"}},
+  {"name": "Safe Place (Text 4HELP)", "phone": "", "address": "Text 4HELP", "hours": "24/7", "group": "Young people", "text": {"to": "44357", "body": "SAFE ", "label": "Text SAFE and your ZIP to 44357", "how": "Text SAFE and your location (city, state, or ZIP) to 4HELP (44357)"}},
   {"name": "National Runaway Safeline", "phone": "(800) 786-2929", "hours": "24/7", "group": "Young people", "text": {"to": "18007862929", "label": "Text 1-800-786-2929"}, "chat": "https://www.1800runaway.org/youth-teens/get-help"},
   {"name": "Children's Center Hotline", "phone": "(816) 321-7060", "hours": "Call for hours", "group": "Young people"},
   {"name": "The Trevor Project", "phone": "(866) 488-7386", "hours": "24/7", "group": "Young people", "text": {"to": "678678", "body": "START", "label": "Text START to 678-678"}, "chat": "https://www.thetrevorproject.org/get-help/"},

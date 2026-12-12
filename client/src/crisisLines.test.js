@@ -9,6 +9,8 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import bundled from './crisisLines.json';
 import fixture from './__fixtures__/resources.live.json';
+import records from './__fixtures__/crisisRecords.json';
+import { compareCrisis } from '../../scripts/check-crisis';
 import {
   crisisLines, featuredLines, groupedLines, crisisLabel, printedLines, smsHref, textAction, PRINTED_LINES, GROUPS, OTHER_GROUP
 } from './crisis';
@@ -401,5 +403,57 @@ describe('text and chat with the crisis lines', () => {
     const rows = [...container.querySelectorAll('.takeaway-footer li')].map((li) => li.textContent);
     expect(rows[0]).toContain('988 · call or text');
     expect(rows.filter((r) => r.includes('call or text')).length).toBe(1);
+  });
+});
+
+// B1c: the bundled lines against a copy of the server's crisis records, saved
+// on the day the bundled file was last rebuilt. scripts/check-crisis.js runs
+// the same function against the live site every day.
+describe('the crisis drift guard', () => {
+  test('the bundled lines and the saved copy of the records agree, in both directions', () => {
+    expect(records.length).toBe(22);
+    expect(compareCrisis(bundled, records)).toEqual([]);
+    // The frozen list of A1a holds the same 22, so the two fixtures agree too.
+    expect(compareCrisis(bundled, fixture)).toEqual([]);
+  });
+
+  test('a record deleted from the copy fails', () => {
+    const fewer = records.filter((r) => r.name !== 'Newhouse');
+    expect(compareCrisis(bundled, fewer)).toEqual(['"Newhouse" is bundled but is not a crisis record on the server.']);
+  });
+
+  test('a record added to the copy fails', () => {
+    const more = [...records, { ...records[0], id: 9001, name: 'Made-up Warm Line' }];
+    expect(compareCrisis(bundled, more)).toEqual(['"Made-up Warm Line" is a crisis record on the server but is not bundled.']);
+  });
+
+  test('hours that change from "24/7" to weekday hours fail, with the name and number unchanged', () => {
+    const changed = records.map((r) => (r.name === 'United Way 211' ? { ...r, hours: 'Mon-Fri 9:00am-5:00pm' } : r));
+    expect(compareCrisis(bundled, changed)).toEqual([
+      '"United Way 211": hours are "Mon-Fri 9:00am-5:00pm" on the server, "24/7" bundled.'
+    ]);
+  });
+
+  test('a changed number fails, and so does the text line of the one record without a number', () => {
+    const number = records.map((r) => (r.name === 'Hope House' ? { ...r, phone: '(816) 555-0100' } : r));
+    expect(compareCrisis(bundled, number)).toEqual([
+      '"Hope House": number is "(816) 555-0100" on the server, "(816) 461-4673" bundled.'
+    ]);
+    const text = records.map((r) => (r.id === 73 ? { ...r, address: 'Text 12345' } : r));
+    expect(compareCrisis(bundled, text)).toEqual([
+      '"Safe Place (Text 4HELP)": its text line is "Text 12345" on the server, "Text 4HELP" bundled.'
+    ]);
+  });
+
+  test('a bundled line without a group fails', () => {
+    const ungrouped = bundled.map((l) => (l.name === 'Newhouse' ? { ...l, group: undefined } : l));
+    expect(compareCrisis(ungrouped, records)).toEqual([
+      '"Newhouse" is bundled without a group, so it would stand under "More lines".'
+    ]);
+  });
+
+  test('only crisis records count, whatever else the list holds', () => {
+    const renamed = fixture.map((r) => (r.type === 'food' ? { ...r, name: `${r.name} (renamed)` } : r));
+    expect(compareCrisis(bundled, renamed)).toEqual([]);
   });
 });

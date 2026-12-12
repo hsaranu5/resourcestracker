@@ -512,3 +512,19 @@ def text_on_cards(h):
         page.wait_for_selector('.takeaway-footer li')
         first = page.locator('.takeaway-footer li').first.inner_text()
         assert '988 · call or text' in first, first
+
+
+# ---- B1c: the drift guard ----
+
+@check('B1c check-crisis.js exits 0 against the frozen list and 1 against a doctored one', live=False)
+def drift_script(h):
+    import json, subprocess, tempfile
+    from harness import BASE_URL, ROOT, fixture
+    script = str(ROOT / 'scripts' / 'check-crisis.js')
+    same = subprocess.run(['node', script, BASE_URL + '/api/resources'], capture_output=True, text=True, timeout=60)
+    assert same.returncode == 0 and '22 bundled, 22 on the server' in same.stdout, (same.returncode, same.stdout, same.stderr)
+    rows = [dict(r, hours='Mon-Fri 9:00am-5:00pm') if r['name'] == 'United Way 211' else r for r in fixture()]
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+        json.dump(rows, f)
+    changed = subprocess.run(['node', script, f.name], capture_output=True, text=True, timeout=60)
+    assert changed.returncode == 1 and '"United Way 211": hours are "Mon-Fri 9:00am-5:00pm"' in changed.stderr, (changed.returncode, changed.stderr)
