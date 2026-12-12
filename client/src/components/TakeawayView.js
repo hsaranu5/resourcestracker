@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { openStatus, placeStatus, printLabel, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
 // Roughly five entries fit a Letter page once name, phone, address, hours,
 // eligibility and the gap between them are counted, and the crisis footer
@@ -25,11 +26,18 @@ export const PRINT_WITHOUT_TICKS_MAX = 12;
  * was ticked.
  */
 
+// "(as of printing)" has to be true when printing comes long after opening, so
+// the line follows the shared clock, which is re-read just before the print.
+const StatusLine = ({ resource }) => {
+  const status = usePrintStatus(resource);
+  return status ? <p className="takeaway-note">{status} (as of printing)</p> : null;
+};
+
 const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
   const [confirmed, setConfirmed] = useState(false);
-  const printedOn = new Date().toLocaleDateString([], {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
-  });
+  // Kansas City's date, from the same clock as the statuses under it: on a
+  // computer set to UTC a Monday-evening printout must not be dated Tuesday.
+  const printedOn = useKcDate();
 
   // Nothing ticked and a long list: almost certainly not what was meant, and
   // it is the visitor's coins in the printer. Say the page count out loud and
@@ -83,7 +91,16 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
     <div className="takeaway">
       <div className="takeaway-bar">
         <button className="location-secondary" onClick={onBack}>← Back to the list</button>
-        <button className="location-primary" onClick={() => window.print()}>Print this page</button>
+        <button
+          className="location-primary"
+          onClick={() => {
+            // Re-read the time, committed before the preview is built.
+            refreshClock(true);
+            window.print();
+          }}
+        >
+          Print this page
+        </button>
         <span className="takeaway-hint">Or take a photo of the screen.</span>
       </div>
 
@@ -106,7 +123,6 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         ) : (
           <ol className="takeaway-list">
             {resources.map((r) => {
-              const status = printLabel(placeStatus(r));
               const unverified =
                 r.verified !== undefined && r.verified !== null &&
                 !(r.verified === true || r.verified === 1 || r.verified === 'TRUE');
@@ -125,7 +141,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
                   )}
                   {!r.address && <p className="takeaway-note">Phone or text only — no walk-in location.</p>}
                   {r.hours && <p>Hours: {r.hours}</p>}
-                  {status && <p className="takeaway-note">{status} (as of printing)</p>}
+                  <StatusLine resource={r} />
                   {r.eligibility && <p>Who it's for: {r.eligibility}</p>}
                   {unverified && (
                     <p className="takeaway-warn">Not confirmed with the provider — call before going.</p>

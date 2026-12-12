@@ -420,7 +420,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] `eventOver` unit cases: no `endsAt`, start Sun 23:30 Kansas City, now Mon 00:10 → over
   - [ ] start Mon 8:00, now Mon 21:00 → not over
   - [ ] against a local server (the server has no test harness: Postgres via `DATABASE_URL`, `server/database.js:2,20`; `npm run db:schema`, then insert rows and `curl`), `GET /api/community/events` leaves out a row with no `ends_at` that started 50 h earlier and keeps one that started 25 h earlier
-- **A1d Open status: one shared clock, print refresh** (`client/src/lib.js`, `components/ResourceList.js:7`, `TakeawayView.js:95,118,137`, `App.js:224-228`, `client/src/lib.test.js`).
+- **A1d Open status: one shared clock, print refresh** (`client/src/lib.js`, `components/ResourceList.js:7`, `TakeawayView.js:95,118,137`, `App.js:224-228`, `client/src/lib.test.js`). As built: the store and its hooks (`useOpenStatus`, `usePrintStatus`, `useKcDate`, and `useClock` for A1k) are in `client/src/clock.js`, tested in `client/src/clock.test.js`.
 
   **Build.**
   - Give the status badges (`ResourceList.js:7`) and the takeaway's status lines (`TakeawayView.js:118,137`) one shared clock: a module-level timer that ticks each minute while the page is visible and on `visibilitychange`, read through a small `useOpenStatus(resource)` hook whose `useSyncExternalStore` snapshot is a string, the badge's words from `placeStatus(resource, clock)`, not the time and not a new object (an object would differ on every read and loop).

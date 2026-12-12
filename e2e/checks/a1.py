@@ -72,3 +72,15 @@ def events_in_kc_time(h):
         assert '12:00 PM' in noon and '2:00 PM' in noon, noon
         assert any('Late meal' in c and '10:30 PM' in c for c in cards), text
         assert any('Morning bus' in c and '8:00 AM' in c for c in cards), text
+
+
+@check('A1d a badge turns over by itself when its time comes, with no input')
+def badge_follows_the_clock(h):
+    # Monday 11:58 in Kansas City: Swope closes for lunch at 12:00.
+    with h.session(fixture=True, running_clock='2026-12-14T17:58:00+00:00') as s:
+        page = s.open()
+        assert badge(page, SWOPE) == 'Closing soon', badge(page, SWOPE)
+        page.clock.fast_forward('03:00')
+        page.wait_for_function(
+            """(name)=>[...document.querySelectorAll('.resource-item')].some(c=>c.querySelector('h3').innerText===name&&/^Closed/.test(c.querySelector('.badge-row .badge').innerText))""",
+            arg=SWOPE, timeout=5000)

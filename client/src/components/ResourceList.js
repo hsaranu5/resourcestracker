@@ -1,14 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
-import { categoryOf, placeStatus, statusLabel, statusTone, googleMapsUrl } from '../lib';
+import { categoryOf, googleMapsUrl } from '../lib';
+import { useOpenStatus } from '../clock';
 import { track } from '../usage';
 
-/** The status badge of a place: what placeStatus() says, in the words of statusLabel(). */
+/**
+ * The status badge of a place: what placeStatus() says, in the words of
+ * statusLabel(), kept true by the shared clock (clock.js). It re-renders only
+ * when its own words change.
+ */
 export const OpenBadge = ({ resource }) => {
-  const read = placeStatus(resource);
-  const words = statusLabel(read);
+  const { words, tone } = useOpenStatus(resource);
   if (!words) return null;
-  return <span className={`badge ${statusTone(read)}`}>{words}</span>;
+  return <span className={`badge ${tone}`}>{words}</span>;
 };
 
 // Shown on entries we haven't been able to confirm directly with the provider.

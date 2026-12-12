@@ -51,7 +51,7 @@ class Session:
     def __init__(self, pw_browser, playwright, phone=True, viewport=None, throttle=None,
                  fixture=False, clock=None, tz=None, tiles=False, geolocation=None,
                  resources=None, has_touch=None, user_agent=None, service_workers='allow',
-                 reduced_motion=None, events=None, posts=None):
+                 reduced_motion=None, events=None, posts=None, running_clock=None):
         opts = {}
         if phone:
             opts.update(playwright.devices['iPhone 13'])
@@ -109,6 +109,9 @@ class Session:
         if clock:
             # Date only: timers keep running, so the app behaves as usual.
             self.page.clock.set_fixed_time(clock if isinstance(clock, datetime) else datetime.fromisoformat(clock))
+        if running_clock:
+            # A clock that starts at this time and runs: page.clock.fast_forward() moves it on.
+            self.page.clock.install(time=datetime.fromisoformat(running_clock))
         self.cdp = self.ctx.new_cdp_session(self.page)
         if THROTTLE if throttle is None else throttle:
             self.cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})
