@@ -1,0 +1,16 @@
+from lib import *
+exec(open('de.py').read().split("with sync_playwright")[0])
+with sync_playwright() as p:
+    b,ctx,page,cdp=launch(p)
+    page.goto(URL); page.wait_for_selector('.resource-item',timeout=30000); time.sleep(2)
+    setzip(page)
+    page.evaluate("""()=>{const fc=document.querySelector('.find-column');const items=document.querySelectorAll('.resource-item');fc.scrollTop=items[5].offsetTop-document.querySelector('.find-head').offsetHeight-8}""")
+    time.sleep(1); print('before',st(page), page.evaluate("document.querySelector('.find-column').scrollHeight"))
+    print(page.evaluate("[document.querySelector('.find-head').getBoundingClientRect().top,getComputedStyle(document.querySelector('.find-head')).position, document.querySelectorAll('.resource-item')[0].offsetTop]"))
+    n=page.evaluate("(()=>{const c=[...document.querySelectorAll('.resource-item')].map((e,i)=>[i,Math.round(e.getBoundingClientRect().top)]).filter(x=>x[1]>0&&x[1]<600);return c})()"); print('visible cards',n)
+    page.locator(".resource-item .card-actions button.action").nth(0).tap(); time.sleep(1)
+    print('open',st(page))
+    page.tap('.sheet-done'); time.sleep(1.2)
+    print('after done',st(page))
+    page.screenshot(path=SP+'d_after.png')
+    b.close()
