@@ -3,6 +3,8 @@
  * has loaded, replaced by the server's records when they arrive, and the
  * only ones shown when it never does.
  */
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { render } from '@testing-library/react';
 import bundled from './crisisLines.json';
@@ -66,5 +68,44 @@ describe('the bundled crisis lines', () => {
     const line = { name: 'New Line', phone: '(816) 555-0199' };
     expect(crisisLabel(line)).toBe('(816) 555-0199: New Line');
     expect(featuredLines([line, { name: 'No number', phone: '' }]).map((l) => l.name)).toEqual(['New Line']);
+  });
+});
+
+// B1f: the same three numbers stand in the HTML page itself, for the second
+// before the script runs and for the visitor whose browser never runs it.
+describe('the crisis numbers in index.html', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const anchors = [...page.querySelectorAll('#root a')];
+
+  test('are the three featured lines of crisisLines.json: same number, same link, same short name', () => {
+    const featured = featuredLines(bundled);
+    expect(anchors.map((a) => [a.getAttribute('href'), a.querySelector('strong').textContent, a.querySelector('.crisis-name').textContent]))
+      .toEqual(featured.map((l) => [`tel:${l.phone.replace(/\D/g, '')}`, l.phone, l.short]));
+    expect(anchors.length).toBe(3);
+  });
+
+  test('stand in a section named "Crisis lines", each link at least 44 px tall by its own inline style', () => {
+    const section = page.querySelector('#root section');
+    expect(section.getAttribute('aria-label')).toBe('Crisis lines');
+    expect(section.textContent).toContain('Crisis lines');
+    for (const a of anchors) expect(a.getAttribute('style')).toContain('min-height:44px');
+    // What holds the layout is hidden from a screen reader and can't be focused.
+    for (const filler of page.querySelectorAll('#root [style*="visibility:hidden"]')) {
+      expect(filler.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
+  test('with JavaScript off the page says so and gives 211', () => {
+    expect(page.querySelector('#root noscript').textContent.replace(/\s+/g, ' ').trim())
+      .toContain('This page needs JavaScript to show the list. For help finding food or shelter, call 211.');
+  });
+
+  test('the head script asks for the list itself, with a guard for old browsers, and never on /admin', () => {
+    const script = [...page.querySelectorAll('head script')].map((el) => el.textContent).join('\n');
+    expect(script).toContain("window.firstList = fetch('/api/resources')");
+    expect(script).toContain('!window.fetch');
+    expect(script).toMatch(/\/\^\\\/admin\(\\\/\|\$\)\/\.test\(location\.pathname\)[\s\S]*return;[\s\S]*window\.firstList/);
+    expect(html).not.toMatch(/rel="preload"[^>]*api\/resources/);
   });
 });

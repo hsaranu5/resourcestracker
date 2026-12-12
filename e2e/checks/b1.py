@@ -182,3 +182,135 @@ def strip_narrow(h):
             # Room between one name and the next, so they don't read as one sentence.
             for a, b in zip(strip['links'], strip['links'][1:]):
                 assert b['left'] - a['nameBox']['right'] >= 6, (size, a['nameBox']['right'], b['left'])
+
+
+# ---- B1f: the numbers and the list request are in the HTML page itself ----
+
+MAIN_JS = re.compile(r'/static/js/main\.[0-9a-f]+\.js')
+PAINTED = "performance.getEntriesByType('paint').some(e => e.name === 'first-contentful-paint')"
+FIRST_LINK = "() => { const r = document.querySelector('.crisis-row a.crisis-line').getBoundingClientRect(); return {left: r.left, top: r.top, height: r.height}; }"
+
+
+def open_without_script(s):
+    """Load the page with its main script held back; returns (page, held routes, list requests seen)."""
+    from harness import BASE_URL
+    held, asked = [], []
+    s.ctx.route(MAIN_JS, lambda route: held.append(route))
+    s.page.on('request', lambda r: asked.append(r.url) if RESOURCES.search(r.url) else None)
+    s.page.goto(BASE_URL + '/', wait_until='commit')
+    s.page.wait_for_selector('.first-paint a.crisis-line', timeout=10000)
+    # Measured once it is painted: before the stylesheet arrives the links exist but nothing is drawn.
+    s.page.wait_for_function(PAINTED, timeout=10000)
+    return s.page, held, asked
+
+
+@check('B1f with the main script held back, the three numbers are on screen within 1 s and the list has been asked for', live=False)
+def numbers_before_the_script(h):
+    with h.session() as s:
+        page, held, asked = open_without_script(s)
+        painted = page.evaluate("performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint').startTime")
+        assert painted <= 1000, f'first paint at {painted:.0f} ms'
+        links = page.evaluate("""[...document.querySelectorAll('#root a')].map(a => ({ href: a.getAttribute('href'),
+            text: a.innerText.replace(/\\s+/g, ' ').trim(), height: a.getBoundingClientRect().height,
+            seen: a.getBoundingClientRect().bottom <= innerHeight && getComputedStyle(a).visibility === 'visible' }))""")
+        assert [(l['href'], l['text']) for l in links] == [
+            ('tel:988', '988 Suicide, crisis'), ('tel:211', '211 Any help'), ('tel:8164744599', '(816) 474-4599 Homeless hotline')], links
+        assert all(l['height'] >= 44 and l['seen'] for l in links), links
+        pause(page, 1)
+        # The script is still held (5 s would pass the same way), and the list is already on its way.
+        assert len(held) == 1 and page.locator('.first-paint').count() == 1
+        assert len(asked) == 1, asked
+        print(f'      first paint at {painted:.0f} ms')
+        held[0].abort()
+
+
+@check('B1f when the app takes over, the first number moves by at most 8 px at 390x664 and 1280x800', live=False)
+def takeover_holds_still(h):
+    for phone, size in ((True, (390, 664)), (False, (1280, 800))):
+        with h.session(phone=phone, viewport=size, fixture=True) as s:
+            page, held, asked = open_without_script(s)
+            before = page.evaluate(FIRST_LINK)
+            held[0].continue_()
+            page.wait_for_selector('.resource-item', timeout=30000)
+            assert page.locator('.first-paint').count() == 0
+            after = page.evaluate(FIRST_LINK)
+            moved = max(abs(after['left'] - before['left']), abs(after['top'] - before['top']))
+            assert moved <= 8, (size, before, after)
+            assert len(asked) == 1, asked
+
+
+@check('B1f a cold load asks for the list exactly once, in Chromium and in WebKit; /admin never does', live=False)
+def one_list_request(h):
+    from harness import BASE_URL
+    with h.session() as s:
+        asked = []
+        s.page.on('request', lambda r: asked.append(r.url) if RESOURCES.search(r.url) else None)
+        page = s.open()
+        pause(page, 1.5)
+        assert len(asked) == 1, asked
+    with h.session() as s:
+        asked = []
+        s.page.on('request', lambda r: asked.append(r.url) if RESOURCES.search(r.url) else None)
+        page = s.open('/admin', wait='.admin-app, form, input')
+        pause(page, 1.5)
+        assert asked == [], asked
+        assert page.evaluate("window.firstList === undefined")
+    # Safari's engine: it is the one that downloads a preloaded list twice.
+    try:
+        webkit = h.playwright.webkit.launch()
+    except Exception as e:  # noqa: BLE001
+        raise AssertionError('WebKit is not installed: run `playwright install webkit` in the e2e venv') from e
+    try:
+        for _ in range(2):
+            ctx = webkit.new_context(**h.playwright.devices['iPhone 13'], service_workers='block')
+            ctx.route('**/api/usage*', lambda route: route.abort())
+            page = ctx.new_page()
+            asked = []
+            page.on('request', lambda r: asked.append(r.url) if RESOURCES.search(r.url) else None)
+            page.goto(BASE_URL + '/')
+            page.wait_for_selector('.resource-item', timeout=30000)
+            page.wait_for_timeout(1500)
+            assert len(asked) == 1, ('webkit', asked)
+            ctx.close()
+    finally:
+        webkit.close()
+
+
+@check('B1f when the early request answers 500 the page shows the error with Retry, and Retry fills the list', live=False)
+def early_request_fails(h):
+    with h.session() as s:
+        seen = []
+
+        def answer(route):
+            seen.append(route.request.url)
+            if len(seen) == 1:
+                route.fulfill(status=500, content_type='application/json', body='{"error":"down"}')
+            else:
+                route.fulfill(status=200, content_type='application/json', body=FIXTURE.read_text())
+        s.ctx.route(RESOURCES, answer)
+        page = s.open(wait='.list-error')
+        text = page.locator('.list-error').inner_text()
+        assert "Couldn't load the list of places." in text, text
+        assert len(seen) == 1 and 'No resources match' not in page.locator('body').inner_text()
+        page.locator('.list-error').get_by_role('button', name='Retry').tap()
+        page.wait_for_selector('.resource-item', timeout=15000)
+        assert ncards(page) == 267 and len(seen) == 2, (ncards(page), seen)
+
+
+@check('B1f with JavaScript off the page shows the three numbers and the 211 sentence', live=False)
+def without_javascript(h):
+    from harness import BASE_URL
+    ctx = h.browser.new_context(**h.playwright.devices['iPhone 13'], java_script_enabled=False, service_workers='block')
+    try:
+        page = ctx.new_page()
+        page.goto(BASE_URL + '/')
+        links = page.locator('#root a')
+        assert [links.nth(i).get_attribute('href') for i in range(links.count())] == ['tel:988', 'tel:211', 'tel:8164744599']
+        for i in range(3):
+            box = links.nth(i).bounding_box()
+            assert box['height'] >= 44 and box['y'] + box['height'] <= 664, box
+        text = page.locator('body').inner_text()
+        assert 'This page needs JavaScript to show the list. For help finding food or shelter, call 211.' in text, text
+        assert 'Suicide, crisis' in text and 'Homeless hotline' in text
+    finally:
+        ctx.close()

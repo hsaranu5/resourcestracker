@@ -35,12 +35,70 @@
           if (saved === 'light' || saved === 'dark') theme = saved;
         } catch (e) { /* storage unavailable */ }
         document.documentElement.setAttribute('data-theme', theme);
+
+        // /admin shares this page and shows neither the crisis numbers below
+        // nor the list.
+        if (/^\/admin(\/|$)/.test(location.pathname)) {
+          document.documentElement.className += ' is-admin';
+          return;
+        }
+        // Ask for the list now, not after the app's script has been
+        // downloaded and run: the first card shows about 0.6 s sooner on a
+        // slow phone. The app takes this answer for its first load (App.js).
+        // Not a <link rel="preload">: Safari downloads the list a second time.
+        // Only for the site's own API: a build pointed at another one
+        // (REACT_APP_API_URL, filled in below by the build) asks from the app.
+        if (!window.fetch || '%REACT_APP_API_URL%'.charAt(0) !== '%') return;
+        window.firstList = fetch('/api/resources').then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        });
+        // The app handles a failure as one of its own; this only keeps the
+        // browser from reporting it as unhandled before the app has started.
+        window.firstList.catch(function () {});
       })();
     </script>
+    <style>
+      .is-admin .first-paint { display: none; }
+    </style>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
+    <!--
+      The three crisis numbers, on screen before any script has run, and still
+      there if none ever does (blocked, failed, or a browser too old). They use
+      the app's own classes, so they stand where its crisis strip will stand,
+      and the few inline styles keep them 44 px tall if the stylesheet is
+      missing too. The app replaces everything inside #root when it starts.
+      A test keeps these equal to the featured lines in src/crisisLines.json.
+    -->
+    <div id="root">
+      <div class="App first-paint">
+        <header class="header">
+          <div class="header-brand">
+            <h1>CheckpointKC</h1>
+            <span class="header-subtitle">KC Resources</span>
+          </div>
+          <!-- Nothing to see or press: these hold the header's height and the
+               row's spacing, so the numbers don't move when the app starts. -->
+          <div class="header-right" aria-hidden="true" style="visibility:hidden">
+            <span class="header-tabs"><button tabindex="-1">Find</button></span>
+            <span class="header-action header-action-icon"></span>
+          </div>
+        </header>
+        <section class="crisis-strip" aria-label="Crisis lines">
+          <div class="crisis-row">
+            <span class="crisis-label"><svg width="13" height="13" aria-hidden="true"></svg> Crisis lines</span>
+            <a class="crisis-line" href="tel:988" style="display:inline-flex;flex-direction:column;justify-content:center;min-height:44px"><strong>988</strong><span class="crisis-name">Suicide, crisis</span></a>
+            <a class="crisis-line" href="tel:211" style="display:inline-flex;flex-direction:column;justify-content:center;min-height:44px"><strong>211</strong><span class="crisis-name">Any help</span></a>
+            <a class="crisis-line" href="tel:8164744599" style="display:inline-flex;flex-direction:column;justify-content:center;min-height:44px"><strong>(816) 474-4599</strong><span class="crisis-name">Homeless hotline</span></a>
+            <span class="crisis-more" aria-hidden="true" style="visibility:hidden;display:inline-flex;align-items:center">18 more</span>
+          </div>
+        </section>
+        <noscript>
+          <p style="margin:0;padding:16px 14px">This page needs JavaScript to show the list. For help finding food or shelter, call 211.</p>
+        </noscript>
+      </div>
+    </div>
     <!--
       This HTML file is a template.
       If you open it directly in the browser, you will see an empty page.
