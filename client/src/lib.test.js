@@ -95,11 +95,6 @@ describe('A1b open status: time ranges', () => {
     expect(status('Call for hours', at('Mon 10:00'))).toBe('check');
   });
 
-  test('a week of the month stays "check" for now', () => {
-    expect(status('2nd & 4th Tue 2:00pm-4:00pm', at('Tue 15:00'))).toBe('check');
-    expect(status('2nd & 4th Tue 2:00pm-4:00pm', at('Mon 15:00'))).toBe('check');
-  });
-
   test('the last hour reads "closing", the minute after is closed', () => {
     expect(status(SWOPE, at('Mon 15:00'))).toBe('closing');
     expect(status(SWOPE, at('Mon 15:59'))).toBe('closing');
@@ -207,5 +202,89 @@ describe('A1i open status: nights, seasons and bare start times', () => {
     expect(status(hours, at('Mon 15:00'))).toBe('closed');
     // "1200 Energy Center Dr" is an address, not noon.
     expect(parseHours('Thu 1:00pm (at 1200 Energy Center Dr)').pairs[0].starts).toEqual([13 * 60]);
+  });
+});
+
+describe('A1j open status: weeks of the month', () => {
+  const on = (id, when) => statusOf(id, kc(when));
+
+  test('plain weekday hours are read even when another segment names a week (231)', () => {
+    // "Mon-Fri 8:00am-5:00pm; 2nd & 4th Sat 8:00am-12:00pm"
+    expect(on(231, '2026-12-14 10:00')).toBe('open');
+    expect(on(231, '2026-12-12 09:00')).toBe('open');   // 2nd Saturday
+    expect(on(231, '2026-12-19 09:00')).toBe('closed'); // 3rd Saturday
+  });
+
+  test('a 3rd-Saturday pantry is closed on a Monday and on the 2nd Saturday (213)', () => {
+    expect(on(213, '2026-12-14 10:00')).toBe('closed');
+    expect(on(213, '2026-12-19 10:30')).toBe('open');
+    expect(on(213, '2026-12-19 11:00')).toBe('closing');
+    expect(on(213, '2026-12-12 11:00')).toBe('closed');
+  });
+
+  test('"2nd & 4th Thu" is never every Thursday (201)', () => {
+    const thursdays = ['03', '10', '17', '24', '31'].map((d) => on(201, `2026-12-${d} 17:00`));
+    expect(thursdays).toEqual(['closed', 'open', 'closed', 'open', 'closed']);
+  });
+
+  test('"except 2nd Sat" and "closed 4th Wednesday of each month" take that date out', () => {
+    expect(on(133, '2026-12-12 10:30')).toBe('closed');
+    expect(on(133, '2026-12-19 10:30')).toBe('open');
+    expect(on(85, '2026-12-23 10:00')).toBe('closed');
+    expect(on(85, '2026-12-16 10:00')).toBe('open');
+    expect(on(85, '2026-12-22 10:00')).toBe('open');
+  });
+
+  test('a bracket with its own week and hours replaces the hours on that date (97)', () => {
+    // "…; Sat 9:00am-11:00am (3rd Sat 10:00am-12:00pm)"
+    expect(on(97, '2026-12-19 09:30')).toBe('closed');
+    expect(on(97, '2026-12-19 10:30')).toBe('open');
+    expect(on(97, '2026-12-19 11:30')).toBe('closing');
+    expect(on(97, '2026-12-12 09:30')).toBe('open');
+  });
+
+  test('"last 2 weeks of the month" stays "check", but only in its own hours on its own days (123)', () => {
+    expect(statusOf(123, at('Tue 10:00'))).toBe('check');
+    expect(statusOf(123, at('Tue 13:00'))).toBe('closed');
+    expect(statusOf(123, at('Sun 10:00'))).toBe('closed');
+    expect(status('Every other Tue 9:00am-11:00am', at('Tue 10:00'))).toBe('check');
+    expect(status('Monthly, Sat 9:00am-11:00am', at('Sat 10:00'))).toBe('check');
+    expect(status('Mon-Thu 9:00am-4:00pm (one visit per month)', at('Mon 10:00'))).toBe('open');
+  });
+
+  test('"first" with no weekday after it is no marker (107, 187)', () => {
+    expect(statusOf(107, at('Mon 09:00'))).toBe('open');    // "(first 30 people each day)"
+    expect(statusOf(187, at('Wed 18:00'))).toBe('closing'); // "(first come, first served)"
+  });
+
+  test('a start with no end keeps its two hours, on those dates only (98)', () => {
+    // "1st Saturday of each month from 9:00am"
+    expect(on(98, '2027-01-02 10:00')).toBe('check');
+    expect(on(98, '2027-01-09 10:00')).toBe('closed');
+  });
+
+  test('"last Fri" is the last one of the month', () => {
+    const hours = 'Last Fri 9:00am-12:00pm';
+    expect(status(hours, kc('2026-12-25 10:00'))).toBe('open');
+    expect(status(hours, kc('2026-12-18 10:00'))).toBe('closed');
+  });
+
+  test('over December 2026, hour by hour, only 123 is "check" outside the two hours after a bare start', () => {
+    const MARK = /\b(1st|2nd|3rd|4th|first|second|third|fourth|every other|bi-?weekly|of (?:each|the) month|monthly)\b/i;
+    const named = fixture.filter((r) => MARK.test(r.hours || ''));
+    expect(named).toHaveLength(25);
+    const unclear = new Set();
+    for (let day = 1; day <= 31; day += 1) {
+      for (let hour = 0; hour < 24; hour += 1) {
+        const when = kc(`2026-12-${String(day).padStart(2, '0')} ${hour}:00`);
+        const now = hour * 60;
+        for (const r of named) {
+          if (openStatus(r.hours, when).status !== 'check') continue;
+          const afterStart = parseHours(r.hours).pairs.some((p) => p.starts.some((s) => now >= s && now < s + 120));
+          if (!afterStart) unclear.add(r.id);
+        }
+      }
+    }
+    expect([...unclear]).toEqual([123]);
   });
 });

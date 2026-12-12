@@ -7,6 +7,8 @@
  *   "Intake daily 9:00am-3:00pm; check in 3:30pm-5:00pm"
  *   "Dec 1-Mar 31, nightly 6:00pm-8:00am"
  *   "Dinner Mon & Fri 7:30pm"
+ *   "2nd & 4th Tue 2:00pm-4:00pm"
+ *   "Sat 9:00am-11:00am (3rd Sat 10:00am-12:00pm)"
  *   "24/7"
  *
  * A wrong "Open now" costs someone a bus fare and a closed door, so every rule
@@ -86,11 +88,18 @@ const DAY_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const DAY = '(sun|mon|tue|wed|thu|fri|sat)(?:s|sday|nesday|r|rs|rsday|urday|day)?s?';
 const CLOCK = '(\\d{1,2})(?::(\\d{2}))?\\s*(?:([ap])\\.?m\\b\\.?)?';
 const DASH = '\\s*(?:-|–|—|to|until|till)\\s*';
+// A week of the month. It counts only right before a weekday ("2nd & 4th Tue",
+// "1st Saturday of each month"): "(first 30 people each day)" names no week.
+const ORDINAL = '(?:1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth|last)';
+const ORDINAL_INDEX = {
+  '1st': 1, first: 1, '2nd': 2, second: 2, '3rd': 3, third: 3, '4th': 4, fourth: 4, '5th': 5, fifth: 5, last: 'last'
+};
 
 // Tried in this order at each position of a segment; the first that fits wins.
 // All sticky, so each is anchored where the scan stands.
 const MATCHERS = [
   ['range', new RegExp(`${CLOCK}${DASH}(\\d{1,2})(?::(\\d{2}))?\\s*([ap])\\.?m\\b\\.?`, 'iy')],
+  ['weekOfMonth', new RegExp(`\\b(${ORDINAL}(?:\\s*(?:,|&|and)\\s*${ORDINAL})*)\\s+${DAY}\\b`, 'iy')],
   ['dayRange', new RegExp(`\\b${DAY}\\b\\.?${DASH}${DAY}\\b`, 'iy')],
   ['day', new RegExp(`\\b${DAY}\\b`, 'iy')],
   ['everyDay', /\b(?:daily|every\s*day|nightly|7\s*days(?:\s+a\s+week)?)\b/iy],
@@ -143,6 +152,7 @@ const scan = (text) => {
 
 const newPair = () => ({ days: new Map(), ranges: [], starts: [] });
 
+// days: weekday -> null (every week) or the set of weeks of the month it is on.
 const addDays = (pair, from, to = from) => {
   let d = from;
   pair.days.set(d, null);
@@ -150,6 +160,13 @@ const addDays = (pair, from, to = from) => {
     d = (d + 1) % 7;
     pair.days.set(d, null);
   }
+};
+
+const addWeekOfMonth = (pair, m) => {
+  const day = DAY_INDEX[m[2].toLowerCase()];
+  const weeks = pair.days.get(day) || new Set();
+  for (const word of m[1].toLowerCase().match(new RegExp(ORDINAL, 'g'))) weeks.add(ORDINAL_INDEX[word]);
+  pair.days.set(day, weeks);
 };
 
 /** The day groups of one stretch of text, each with the ranges written after it. */
@@ -176,6 +193,8 @@ const readPairs = (text) => {
       forTimes().ranges.push(readRange(m));
     } else if (type === 'time') {
       forTimes().starts.push(toMinutes(m[1], m[2], m[3]));
+    } else if (type === 'weekOfMonth') {
+      addWeekOfMonth(forDays(), m);
     } else if (type === 'dayRange') {
       addDays(forDays(), DAY_INDEX[m[1].toLowerCase()], DAY_INDEX[m[2].toLowerCase()]);
     } else if (type === 'day') {
@@ -211,11 +230,11 @@ const cutOut = (ranges, exclusions) => {
 
 const ALWAYS = /24\s*\/\s*7|24\s*hours/i;
 
-// Week-of-month and every-other-week markers. "2nd & 4th Tue" read naively
-// looks like every Tuesday, which would badge a clinic "Open now" on a 1st
-// Tuesday when it's shut, so until the marker is read where it stands the
-// whole text is "check".
-const CONDITIONAL = /\b(1st|2nd|3rd|4th|first|second|third|fourth|every other|bi-?weekly|of (?:each|the) month|monthly)\b/i;
+// Rhythms the text doesn't pin to a date: the segment is "check" during its own
+// hours on its own days, and closed outside them. "(one visit per month)" is
+// about the visitor, not the opening, and is none of these.
+const UNPINNED = /\b(?:every other|bi-?weekly|alternat(?:e|ing)|last \d+ weeks?)\b/i;
+const MONTHLY = /\b(?:monthly|once a month|of (?:each|the|every) month)\b/i;
 
 const MONTH_INDEX = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
@@ -240,14 +259,24 @@ const parseSegment = (segment) => {
   });
 
   const pairs = readPairs(main);
-  const exclusions = [];
+  const exclusions = [];   // stretches of the day taken out: "closed 12:00pm-1:00pm"
+  const daysOff = [];      // dates taken out: "except 2nd Sat"
+  const overrides = [];    // dates with hours of their own: "(3rd Sat 10:00am-12:00pm)"
   for (const inside of brackets) {
     const tokens = scan(inside);
     const ranges = tokens.filter((t) => t.type === 'range').map((t) => readRange(t.m));
     const starts = tokens.filter((t) => t.type === 'time').map((t) => toMinutes(t.m[1], t.m[2], t.m[3]));
-    if (/^\s*closed\b/i.test(inside)) {
-      // "closed 12:00pm-1:00pm", "closed for lunch 12:30pm-1:00pm"
-      exclusions.push(...ranges);
+    const namesWeek = tokens.some((t) => t.type === 'weekOfMonth');
+    if (/^\s*(?:closed|except)\b/i.test(inside)) {
+      if (ranges.length > 0) {
+        // "closed 12:00pm-1:00pm", "closed for lunch 12:30pm-1:00pm"
+        exclusions.push(...ranges);
+      } else {
+        // "except 2nd Sat", "closed 4th Wednesday of each month"
+        daysOff.push(...readPairs(inside).map((p) => p.days));
+      }
+    } else if (namesWeek && ranges.length > 0) {
+      overrides.push(...readPairs(inside).filter((p) => p.ranges.length > 0));
     } else if ((ranges.length > 0 || starts.length > 0) && !pairs.some((p) => p.ranges.length > 0 || p.starts.length > 0)) {
       // The only times stand in the bracket: "(doors 6:30pm-7:00am when open)",
       // "Food pantry Wed (sign-up 1:00pm, distribution 3:00pm)".
@@ -257,8 +286,13 @@ const parseSegment = (segment) => {
       pair.starts.push(...starts);
     }
   }
+  const weekNamed = pairs.some((p) => [...p.days.values()].some(Boolean)) || daysOff.length > 0 || overrides.length > 0;
+  const unpinned = UNPINNED.test(text) || (MONTHLY.test(text) && !weekNamed);
   for (const pair of pairs) {
     pair.season = season;
+    pair.unpinned = unpinned;
+    pair.daysOff = daysOff;
+    pair.overrides = overrides;
     // A range that ends before it starts runs past midnight.
     pair.nights = pair.ranges.filter((r) => r.end <= r.start);
     pair.ranges = cutOut(pair.ranges.filter((r) => r.end > r.start), exclusions);
@@ -271,12 +305,12 @@ const parseSegment = (segment) => {
 
 const parseCache = new Map();
 
-/** The whole hours text, read once: { always, conditional, pairs }. */
+/** The whole hours text, read once: { always, pairs }. */
 export const parseHours = (hours) => {
   const cached = parseCache.get(hours);
   if (cached) return cached;
 
-  const parsed = { always: ALWAYS.test(hours), conditional: CONDITIONAL.test(hours), pairs: [] };
+  const parsed = { always: ALWAYS.test(hours), pairs: [] };
   let lastDays = null;
   for (const segment of hours.split(/;|\n/)) {
     for (const pair of parseSegment(segment)) {
@@ -312,6 +346,26 @@ const dayBefore = (clock) => {
   return { day: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
 };
 
+/** Whether a set of days (weekday -> weeks of the month) holds a date. */
+const daysHold = (days, when) => {
+  if (!days.has(when.day)) return false;
+  const weeks = days.get(when.day);
+  if (!weeks) return true;
+  if (weeks.has(Math.ceil(when.date / 7))) return true;
+  // "last": no later date of this month falls on the same weekday.
+  return weeks.has('last') && when.date + 7 > new Date(Date.UTC(when.year, when.month, 0)).getUTCDate();
+};
+
+/** Whether a pair runs on a date: its weekday, its week of the month, and no "except" for it. */
+const pairOn = (pair, when) =>
+  (pair.noDays || daysHold(pair.days, when)) && !pair.daysOff.some((days) => daysHold(days, when));
+
+/** The ranges a pair keeps on a date: its own, or that date's own ("(3rd Sat 10:00am-12:00pm)"). */
+const rangesOn = (pair, when) => {
+  const special = pair.overrides.filter((o) => daysHold(o.days, when));
+  return special.length > 0 ? special.reduce((all, o) => all.concat(o.ranges), []) : pair.ranges;
+};
+
 /** Whether a date falls in a season, which may wrap the new year (Dec 1 to Mar 31). */
 const inSeason = (season, when) => {
   if (!season) return true;
@@ -344,10 +398,10 @@ const openUntil = (ranges, now) => {
  *   closing  open, and within CLOSING_SOON_MIN of closing
  *   closed   readable hours, and this minute is outside them
  *            (season: true when the place is shut until its season starts)
- *   check    can't be read for certain: a week of the month, times with no
- *            days, a start with no end, no times at all, or a range that runs
- *            past midnight (overnight: true), which is never called open or
- *            closed
+ *   check    can't be read for certain: times with no days, a start with no
+ *            end, a rhythm with no date ("every other week"), no times at all,
+ *            or a range that runs past midnight (overnight: true), which is
+ *            never called open or closed
  *   unknown  no hours text
  *
  * When segments disagree at one moment, open wins over check, and check over
@@ -357,7 +411,6 @@ export const openStatus = (hours, clock) => {
   if (!hours || !hours.trim()) return { status: 'unknown' };
   const parsed = parseHours(hours);
   if (parsed.always) return { status: 'always' };
-  if (parsed.conditional) return { status: 'check' };
   if (parsed.pairs.length === 0) return { status: 'check' };
 
   const today = asClock(clock);
@@ -375,7 +428,7 @@ export const openStatus = (hours, clock) => {
       const night = pair.nights.some((r) => now < r.end) ? dayBefore(today) : today;
       if (!inSeason(pair.season, night)) {
         outOfSeason += 1;
-      } else if (pair.noDays || pair.days.has(night.day)) {
+      } else if (pairOn(pair, night)) {
         check = true;
         overnight = true;
       }
@@ -385,14 +438,15 @@ export const openStatus = (hours, clock) => {
       outOfSeason += 1;
       continue;
     }
-    if (pair.noDays) {
-      if (pair.ranges.some(within)) check = true;
-    } else if (pair.days.has(today.day)) {
-      openToday.push(...pair.ranges);
+    if (!pairOn(pair, today)) continue;
+    const ranges = rangesOn(pair, today);
+    if (pair.noDays || pair.unpinned) {
+      // The times are known, the days are not: "check", and only during them.
+      if (ranges.some(within)) check = true;
+    } else {
+      openToday.push(...ranges);
     }
-    if ((pair.noDays || pair.days.has(today.day)) && pair.starts.some((s) => now >= s && now < s + START_ONLY_MIN)) {
-      check = true;
-    }
+    if (pair.starts.some((s) => now >= s && now < s + START_ONLY_MIN)) check = true;
   }
 
   const end = openUntil(openToday, now);
