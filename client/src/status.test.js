@@ -7,7 +7,9 @@ import { render, screen } from '@testing-library/react';
 import { OpenBadge } from './components/ResourceList';
 import TakeawayView from './components/TakeawayView';
 import ResourceDetail from './components/ResourceDetail';
-import { learnServices } from './lib';
+import { learnServices, placeStatus } from './lib';
+import { currentClock } from './clock';
+import { openNowGroup, splitOpenNow, countsAt } from './openNow';
 import { at, kc } from './testClock';
 import fixture from './__fixtures__/resources.live.json';
 
@@ -202,33 +204,38 @@ describe('A1g: holidays, and every status in one place', () => {
   // Every record of the fixture has hours, so this row is Swope with its hours taken out.
   const noHours = { ...byId(35), hours: '' };
   const ROWS = [
-    ['always', always, at('Sun 03:00'), 'Open 24/7', 'Open 24/7'],
-    ['open', byId(35), at('Mon 14:00'), 'Open now', 'Open now'],
-    ['closing', byId(35), at('Mon 15:30'), 'Closing soon', 'Closing soon'],
-    ['hotline', hotline, at('Sun 22:00'), 'Hotline 24/7', 'Hotline 24/7'],
-    ['check', byId(128), at('Mon 19:45'), 'Check hours', 'Call to check hours'],
-    ['check, a shelter that says to call', beds, at('Mon 10:00'), 'Call about beds', 'Call about beds'],
-    ['check, "Call for hours"', askHours, at('Mon 10:00'), 'Call for hours', 'Call for hours'],
-    ['appointment', byId(30), at('Fri 10:00'), 'By appointment', 'By appointment'],
-    ['appointment, sign up first', byId(103), at('Mon 10:00'), 'Sign up first', 'Sign up first'],
-    ['phone', byId(266), at('Mon 10:00'), 'By phone', 'By phone'],
-    ['holiday', byId(35), kc('2026-12-25 10:30'), 'Holiday: call first', 'Holiday: call first'],
-    ['holiday, no phone', byId(11), kc('2026-12-25 10:30'), 'Holiday: may be closed', 'Holiday: may be closed'],
-    ['unknown', noHours, at('Mon 10:00'), '', null],
-    ['closed with hotline', byId(46), at('Sun 22:00'), 'Closed now · Hotline 24/7', 'Closed · Hotline 24/7'],
-    ['closed, opens today', byId(35), at('Mon 12:30'), 'Closed · opens 1 pm', 'Closed'],
-    ['closed, opens another day', byId(35), at('Sun 22:00'), 'Closed · opens Mon 8:30 am', 'Closed'],
-    ['closed, nothing in seven days', byId(213), kc('2026-12-07 10:00'), 'Closed now', 'Closed'],
-    ['closed, only by appointment', byId(30), at('Mon 10:00'), 'Closed · by appointment', 'Closed'],
-    ['closed, sign up first', byId(103), at('Sun 22:00'), 'Closed · sign up first', 'Closed'],
-    ['closed, only by phone', byId(266), at('Sun 22:00'), 'Closed · by phone', 'Closed'],
-    ['closed with season', byId(234), kc('2027-07-15 22:00'), 'Closed for the season', 'Closed for the season']
+    ['always', always, at('Sun 03:00'), 'Open 24/7', 'Open 24/7', 'shown'],
+    ['open', byId(35), at('Mon 14:00'), 'Open now', 'Open now', 'shown'],
+    ['closing', byId(35), at('Mon 15:30'), 'Closing soon', 'Closing soon', 'shown'],
+    ['hotline', hotline, at('Sun 22:00'), 'Hotline 24/7', 'Hotline 24/7', 'shown'],
+    ['check', byId(128), at('Mon 19:45'), 'Check hours', 'Call to check hours', 'callFirst'],
+    ['check, a shelter that says to call', beds, at('Mon 10:00'), 'Call about beds', 'Call about beds', 'callFirst'],
+    ['check, "Call for hours"', askHours, at('Mon 10:00'), 'Call for hours', 'Call for hours', 'callFirst'],
+    ['appointment', byId(30), at('Fri 10:00'), 'By appointment', 'By appointment', 'callFirst'],
+    ['appointment, sign up first', byId(103), at('Mon 10:00'), 'Sign up first', 'Sign up first', 'callFirst'],
+    ['phone', byId(266), at('Mon 10:00'), 'By phone', 'By phone', 'callFirst'],
+    ['holiday', byId(35), kc('2026-12-25 10:30'), 'Holiday: call first', 'Holiday: call first', 'callFirst'],
+    ['holiday, no phone', byId(11), kc('2026-12-25 10:30'), 'Holiday: may be closed', 'Holiday: may be closed', 'callFirst'],
+    ['unknown', noHours, at('Mon 10:00'), '', null, 'callFirst'],
+    ['closed with hotline', byId(46), at('Sun 22:00'), 'Closed now · Hotline 24/7', 'Closed · Hotline 24/7', 'callFirst'],
+    ['closed, opens today', byId(35), at('Mon 12:30'), 'Closed · opens 1 pm', 'Closed', 'hidden'],
+    ['closed, opens another day', byId(35), at('Sun 22:00'), 'Closed · opens Mon 8:30 am', 'Closed', 'hidden'],
+    ['closed, nothing in seven days', byId(213), kc('2026-12-07 10:00'), 'Closed now', 'Closed', 'hidden'],
+    ['closed, only by appointment', byId(30), at('Mon 10:00'), 'Closed · by appointment', 'Closed', 'hidden'],
+    ['closed, sign up first', byId(103), at('Sun 22:00'), 'Closed · sign up first', 'Closed', 'hidden'],
+    ['closed, only by phone', byId(266), at('Sun 22:00'), 'Closed · by phone', 'Closed', 'hidden'],
+    ['closed with season', byId(234), kc('2027-07-15 22:00'), 'Closed for the season', 'Closed for the season', 'hidden']
   ];
 
-  test.each(ROWS)('%s', (row, resource, when, badge, paper) => {
+  test.each(ROWS)('%s', (row, resource, when, badge, paper, group) => {
     expect(resource).toBeTruthy();
     setNow(when);
     expect(badgeText(resource)).toBe(badge);
+    // B3c: the "Open now" column is the switch's group (openNow.js), and it is
+    // "open now" only for a shown place; the count never takes a call-first one.
+    const clock = currentClock();
+    expect(openNowGroup(placeStatus(resource, clock, null))).toBe(group);
+    expect(countsAt(splitOpenNow([resource], clock, null), clock, null).open).toBe(group === 'shown' ? 1 : 0);
     const line = takeawayLine(resource);
     if (paper === null) expect(line).not.toContain('(as of printing)');
     else expect(line).toContain(`${paper} (as of printing)`);

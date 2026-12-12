@@ -8,6 +8,7 @@ import { textAction } from '../crisis';
 import { isPhone } from '../device';
 import { track } from '../usage';
 import { OUTSIDE, offerLabel } from '../empty';
+import { NOTHING_OPEN, closedLabel } from '../openNow';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
 const OPENS = /(?:· |: )opens /;
@@ -91,7 +92,15 @@ const ResourceList = ({
   showDistance = true,
   selectedForPrint,
   onTogglePrint,
-  askCost
+  askCost,
+  // With "Open now" on (B3c): `resources` are the shown places; these are the
+  // call-first ones (null with the switch off), how many closed ones are
+  // hidden, and what the first sentence and the last button do.
+  callFirst = null,
+  closedCount = 0,
+  nothingOpen = false,
+  onShowClosed,
+  listRef
 }) => {
   const itemRefs = useRef({});
 
@@ -104,7 +113,8 @@ const ResourceList = ({
   }, [selectedResource]);
 
   // Nothing at all: the lead above the list (ListLead) says why and what to do.
-  if (resources.length === 0) return null;
+  const later = callFirst || [];
+  if (resources.length === 0 && later.length === 0 && closedCount === 0) return null;
 
   // Phone and text lines have no distance, so a distance-sorted list dumps
   // them at the bottom looking like the least relevant results. They are not —
@@ -113,6 +123,9 @@ const ResourceList = ({
   // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
   const phoneOnly = resources.filter(isPhoneOnly);
+  // The call-first group holds both kinds, places you can go to first.
+  const laterPlaced = later.filter((r) => !isPhoneOnly(r));
+  const laterPhone = later.filter(isPhoneOnly);
 
   const card = (resource) => {
     const cat = categoryOf(resource.type);
@@ -248,7 +261,8 @@ const ResourceList = ({
   };
 
   return (
-    <div className="resource-list">
+    <div className="resource-list" ref={listRef} tabIndex={listRef ? -1 : undefined}>
+      {nothingOpen && <p className="list-lead-text open-none">{NOTHING_OPEN}</p>}
       {placed.map(card)}
 
       {phoneOnly.length > 0 && (
@@ -258,6 +272,22 @@ const ResourceList = ({
           </h2>
           {phoneOnly.map(card)}
         </>
+      )}
+
+      {later.length > 0 && (
+        <>
+          <h2 className="list-group-head">
+            Check first: may be open, or by appointment ({later.length})
+          </h2>
+          {laterPlaced.map(card)}
+          {laterPhone.map(card)}
+        </>
+      )}
+
+      {closedCount > 0 && (
+        <button className="list-lead-button show-closed" type="button" onClick={onShowClosed}>
+          {closedLabel(closedCount)}
+        </button>
       )}
     </div>
   );

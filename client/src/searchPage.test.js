@@ -67,8 +67,11 @@ test('another day or time: the places of "food" under one line', async () => {
   type(container, 'food on sunday');
   expect(cards(container).length).toBe(123);
   expect(notes(container)).toEqual(['Not filtered by day or time. Check the hours on each card.']);
+  // B3c: these words turn "Open now" on, so the closed places wait behind a
+  // button, and at any hour the cards and the button make all 123.
   type(container, 'food open now');
-  expect(cards(container).length).toBe(123);
+  const closed = container.querySelector('.show-closed');
+  expect(cards(container).length + (closed ? Number(/\d+/.exec(closed.textContent)[0]) : 0)).toBe(123);
   expect(notes(container)).toEqual([]);
 });
 

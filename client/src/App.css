@@ -302,6 +302,55 @@ body {
   font-size: 13px;
 }
 
+/* "Open now" is a switch, not another category: a clock and square corners,
+   the other chips' grey while off (an accent outline would read as already on,
+   beside the filled All), filled with the accent colour when on. It is 44 px
+   tall to tap; the negative margins take back the 11 px it has over the other
+   chips (33 px), which hang into the gaps around them, so the head is no
+   taller. Fitting in the first row with All, Food and Shelter at 360 px is why
+   its sides are tight on a phone. */
+.chip-switch {
+  border-radius: 8px;
+  min-height: 44px;
+  margin: -5.5px 0;
+}
+
+@media (max-width: 390px) {
+  .chip.chip-switch {
+    padding-left: 8px;
+    padding-right: 8px;
+    gap: 4px;
+  }
+}
+
+/* At 360 px the clock is what keeps the first row from holding All, Food and
+   Shelter beside the switch, so it goes there, as the other icons do under it. */
+@media (max-width: 360px) {
+  .chip-switch svg {
+    display: none;
+  }
+}
+
+.chip-switch-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.found-count:focus,
+.resource-list:focus {
+  outline: none;
+}
+
+.open-none {
+  margin: 12px 0 8px;
+}
+
+.show-closed {
+  display: block;
+  margin: 16px auto;
+}
+
 /* ---------- Radius row ---------- */
 .radius-row {
   display: flex;

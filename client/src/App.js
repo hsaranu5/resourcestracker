@@ -5,7 +5,8 @@ import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import MapView, { tilesNeedDarkFilter } from './components/MapView';
 import { createSearch } from './search';
-import { SearchContext } from './clock';
+import { SearchContext, currentClock } from './clock';
+import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
 import ResourceList, { ListLead } from './components/ResourceList';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
@@ -125,6 +126,10 @@ function PublicApp() {
   const [category, setCategory] = useState('all');
   const [radius, setRadius] = useState(DEFAULT_RADIUS);
   const [query, setQuery] = useState('');
+  // The "Open now" switch, and how many times its list was worked out again by
+  // a tap on "2 more" (B3c).
+  const [openChip, setOpenChip] = useState(false);
+  const [openAgain, setOpenAgain] = useState(0);
   const [userLocation, setUserLocation] = useState(KC_CENTER);
   // Where distances are measured from. 'unknown' until the visitor answers —
   // and while it is unknown we show no distances at all rather than quietly
@@ -323,24 +328,48 @@ function PublicApp() {
   );
   const filtered = found.rows;
 
+  // While a search is on, the badges read a searched service's own hours.
+  const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
+
+  // "Open now": the chip, or words in the search that ask for it. Which places
+  // it keeps is worked out here and nowhere else, when the filters change or a
+  // tap on "2 more" asks again; a minute ticking changes the badges and the
+  // count but never the list, so a card can't move under a finger (openNow.js).
+  const openNowOn = openChip || found.openNow;
+  const openSplit = useMemo(
+    () => (openNowOn ? { ...splitOpenNow(filtered, currentClock(), asked), again: openAgain } : null),
+    [openNowOn, filtered, asked, openAgain]
+  );
+  const visible = openSplit ? keptRows(openSplit) : filtered;
+  const openCounts = useOpenCounts(openSplit, asked);
+
   // Nothing to walk to under the filters: the radius to widen to, or that the
   // origin is somewhere the directory doesn't cover (empty.js has the rules).
-  // Worked out only when the list has no full match to walk to.
+  // Worked out only when the list has no full match to walk to. With the
+  // switch on, a wider radius is offered with the number of places the switch
+  // would show there, so the button never promises closed places.
   const outside = useMemo(() => showDistance && outsideArea(withDistance), [withDistance, showDistance]);
   const offer = useMemo(() => {
     if (!showDistance || outside) return null;
     if (!found.closest && found.rows.some(isPlace)) return null;
-    return widerOffer(radius, (mi) =>
-      search.run(query, within(withDistance, { category, radius: mi, showDistance })));
-  }, [showDistance, outside, found, radius, search, query, withDistance, category]);
+    return widerOffer(radius, (mi) => {
+      const answer = search.run(query, within(withDistance, { category, radius: mi, showDistance }));
+      if (!openNowOn) return answer;
+      const clock = currentClock();
+      return { ...answer, rows: answer.rows.filter((row) => keeps(row, clock, asked)) };
+    });
+  }, [showDistance, outside, found, radius, search, query, withDistance, category, openNowOn, asked]);
   const lead = leadFor({
     showDistance, outside, category, radius, query, rows: filtered, closest: found.closest, offer
   });
-  // While a search is on, the badges read a searched service's own hours.
-  const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
+  // Nothing shown, no phone line either: one sentence says so, over what is
+  // call-first and the button for the closed ones. B3a's lines, higher in the
+  // order of what stands at the start of a list, take its place when they apply.
+  const nothingOpen = Boolean(openSplit) && !lead && filtered.length > 0 && openSplit.shown.length === 0;
 
   // Closest matches are not what was asked for: the usage record says 0
   // found, so the admin's list of missing words keeps filling.
+  // (before the "Open now" switch: "food open now" at night did find food.)
   shownCount.current = found.closest ? 0 : filtered.length;
 
   // Search is reported once typing has stopped, not per keystroke, with how
@@ -426,7 +455,37 @@ function PublicApp() {
     setCategory('all');
     setRadius(DEFAULT_RADIUS);
     setQuery('');
+    setOpenChip(false);
     keepFocus();
+  };
+
+  // A tap on the switch while it is on, whether the chip or typed words turned
+  // it on, takes both away and leaves the rest of the search ("food open now"
+  // is "food"). While off it turns on, and the tap is counted like a category.
+  const toggleOpenNow = () => {
+    if (openNowOn) {
+      setOpenChip(false);
+      if (found.openNow) setQuery(withoutOpenNow(query, search));
+    } else {
+      setOpenChip(true);
+      track('category', { label: 'open_now' });
+    }
+  };
+
+  // The button for the closed ones turns the switch off the same way. The
+  // button leaves with the tap, so focus goes to the list instead of the page.
+  const listRef = useRef(null);
+  const showClosed = () => {
+    toggleOpenNow();
+    if (listRef.current) listRef.current.focus({ preventScroll: true });
+  };
+
+  // "2 more": places have opened since the list was worked out. The count's
+  // button leaves with the tap, so focus goes to the count.
+  const countRef = useRef(null);
+  const showOpened = () => {
+    setOpenAgain((n) => n + 1);
+    if (countRef.current) countRef.current.focus({ preventScroll: true });
   };
 
   const showOffer = () => {
@@ -437,7 +496,9 @@ function PublicApp() {
   // Search leads: it is the highest-intent control, and it used to sit third,
   // below two rows of filters. The chips wrap rather than scroll — five of the
   // nine categories, Crisis among them, used to be off-screen at every width.
-  const countText = list.rows ? `${filtered.length} found` : '';
+  // With the switch on the count says only what we know: the shown cards that
+  // read open this minute, never the call-first ones.
+  const countText = !list.rows ? '' : openSplit ? `${openCounts.open} open now` : `${filtered.length} found`;
 
   const findControls = (
     <div className="find-controls">
@@ -458,6 +519,17 @@ function PublicApp() {
       <Call911 kind={found.call911} />
 
       <div className="chip-row">
+        {/* A switch, not a tenth category: it combines with the category, the
+            radius and the search, so it looks different (clock, square corners,
+            grey until on) and is first, before All. */}
+        <button
+          type="button"
+          className={`chip chip-switch${openNowOn ? ' chip-switch-on' : ''}`}
+          aria-pressed={openNowOn}
+          onClick={toggleOpenNow}
+        >
+          <Icon name="clock" size={13} /> Open now
+        </button>
         <button
           className={`chip ${category === 'all' ? 'chip-active' : ''}`}
           onClick={() => pickCategory('all')}
@@ -529,7 +601,12 @@ function PublicApp() {
         {/* No number while the list is on its way (that is not 0), and the
             slot keeps its size either way. A screen reader hears it from the
             status line beside it, once typing has stopped. */}
-        <span className={`found-count${line || list.update ? ' found-count-line' : ''}`} role="status">
+        <span
+          className={`found-count${line || list.update || openCounts.more > 0 ? ' found-count-line' : ''}`}
+          role="status"
+          ref={countRef}
+          tabIndex={-1}
+        >
           {list.update ? (
             // The server has answered but the page is held still under a
             // finger: the line becomes this button (A4d).
@@ -543,6 +620,19 @@ function PublicApp() {
                 {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}
               </button>
             </span>
+          ) : openCounts.more > 0 ? (
+            // Places have opened since the list was worked out. The button
+            // takes the count's own slot, so nothing moves until it is tapped.
+            <span className="found-line">
+              <button
+                className="location-link"
+                type="button"
+                aria-label={`${openCounts.more} more open`}
+                onClick={showOpened}
+              >
+                {openCounts.more} more
+              </button>
+            </span>
           ) : <span aria-hidden="true">{countText}</span>}
         </span>
         <CountStatus text={countText} />
@@ -554,8 +644,8 @@ function PublicApp() {
           <Icon name="print" size={13} />
           {selectedForPrint.size > 0
             ? ` Take ${selectedForPrint.size} with me`
-            : filtered.length <= PRINT_WITHOUT_TICKS_MAX
-              ? ` Take these ${filtered.length} with me`
+            : visible.length <= PRINT_WITHOUT_TICKS_MAX
+              ? ` Take these ${visible.length} with me`
               : ' Take a list with me'}
         </button>
       </div>
@@ -621,7 +711,12 @@ function PublicApp() {
       />
       <SearchNotes found={found} />
       <ResourceList
-        resources={filtered}
+        resources={openSplit ? openSplit.shown : filtered}
+        callFirst={openSplit ? openSplit.callFirst : null}
+        closedCount={openSplit ? openSplit.hidden.length : 0}
+        nothingOpen={nothingOpen}
+        onShowClosed={showClosed}
+        listRef={listRef}
         onSelectResource={selectResource}
         selectedResource={selectedResource}
         onShowDetail={showDetail}
@@ -639,7 +734,7 @@ function PublicApp() {
   const renderMap = (compact) => (
     <>
       <MapView
-        resources={filtered}
+        resources={visible}
         userLocation={userLocation}
         showDistance={showDistance}
         radiusMiles={radius}
@@ -659,7 +754,7 @@ function PublicApp() {
     // the button is the count on the page.
     const picked = selectedForPrint.size > 0
       ? withDistance.filter((r) => selectedForPrint.has(r.id)).sort(inOrder)
-      : filtered;
+      : visible;
     printCount.current = picked.length;
     return (
       <TakeawayView

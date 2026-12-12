@@ -4,7 +4,7 @@ in the search box, and the Events chips. The rules are unit-tested
 (client/src/empty.test.js); these check layout, focus and real taps."""
 import os
 import re
-from harness import check, rect, set_zip, FIXTURE, BASE_URL
+from harness import check, rect, set_zip, card, fixture, FIXTURE, BASE_URL
 from checks.b1 import hold, RESOURCES
 
 CLOCK = '2026-12-14T16:00:00+00:00'
@@ -773,3 +773,192 @@ def no_copy_without_a_whole_page(h):
         finally:
             answer('/', 'file')
             answer('/admin', 'file')
+
+
+# ---------------------------------------------------------------------------
+# B3c: the "Open now" switch. The rules and the words are unit-tested
+# (client/src/openNow.test.js); these check the look, the taps, the clock
+# moving, and where the cards stand.
+
+MON_0829 = '2026-12-14T14:29:00+00:00'    # Monday 08:29 in Kansas City
+MON_1000 = CLOCK                           # Monday 10:00
+SUN_2200 = '2026-12-21T04:00:00+00:00'    # Sunday 22:00 (the 20th)
+
+OPEN_SWITCH = "button.chip-switch"
+BADGE = ".badge-open, .badge-closing, .badge-closed, .badge-check"
+TOPS = """(n) => [...document.querySelectorAll('.resource-item')].slice(0, n)
+  .map(e => [e.querySelector('h3').textContent, Math.round(e.getBoundingClientRect().top * 10) / 10])"""
+NAMES = "() => [...document.querySelectorAll('.resource-item h3')].map(h => h.textContent)"
+COLOURS = """(e) => { const s = getComputedStyle(e);
+  return {border: s.borderTopColor, text: s.color, background: s.backgroundColor, height: e.getBoundingClientRect().height}; }"""
+
+
+def switch(page):
+    return page.locator(OPEN_SWITCH)
+
+
+def skip(page):
+    page.get_by_role('button', name='Skip').click()
+    page.wait_for_selector('.location-bar-settled')
+    page.wait_for_timeout(300)
+
+
+@check('B3c the switch is 44 px tall at 390, 375, 360 and 1280, first before All, adds no height to the head, and is grey until on', live=False)
+def open_now_switch_look(h):
+    heads = {}
+    for phone, size in ((True, (390, 664)), (True, (375, 667)), (True, (360, 640)), (False, (1280, 800))):
+        with h.session(phone=phone, fixture=True, viewport=size, clock=CLOCK) as s:
+            page = s.open()
+            skip(page)
+            assert page.locator('.find-controls .chip').first.inner_text().strip() == 'Open now'
+            assert page.locator('.find-controls .chip').nth(1).inner_text().strip() == 'All'
+            box = rect(page, OPEN_SWITCH)
+            assert abs(box['height'] - 44) <= 0.5, (size, box)
+            assert switch(page).get_attribute('aria-pressed') == 'false'
+            # Off: the Food chip's own border and text colours; on: the filled All chip's background.
+            food = chip(page, 'Food').evaluate(COLOURS)
+            off = switch(page).evaluate(COLOURS)
+            assert off['border'] == food['border'] and off['text'] == food['text'], (off, food)
+            assert off['background'] == food['background'], (off, food)
+            assert page.evaluate("getComputedStyle(document.querySelector('.chip-switch')).borderRadius") == '8px'
+            with_it = rect(page, '.find-head' if phone else '.find-controls')['height']
+            switch(page).click()
+            page.wait_for_timeout(250)
+            assert switch(page).get_attribute('aria-pressed') == 'true'
+            on = switch(page).evaluate(COLOURS)
+            all_chip = chip(page, 'All').evaluate(COLOURS)
+            assert on['background'] == all_chip['background'], (on, all_chip)
+            assert on['background'] != off['background']
+            # The clock goes at 360 px, where the first row has no width to spare.
+            assert page.evaluate("getComputedStyle(document.querySelector('.chip-switch svg')).display !== 'none'") == (size[0] > 360)
+            # The same head with the switch taken away.
+            page.add_style_tag(content='.chip-switch{display:none !important}')
+            page.wait_for_timeout(100)
+            without = rect(page, '.find-head' if phone else '.find-controls')['height']
+            assert abs(with_it - without) <= 1, (size, with_it, without)
+            heads[size] = (round(with_it), round(without))
+    print('B3c head height with the switch / without it: ' + str(heads))
+
+
+@check('B3c with the time fixed, Food + "Open now" shows only Food cards, and the tap sends category open_now', live=False)
+def open_now_with_food(h):
+    food = {r['name'] for r in fixture() if r['type'] == 'food'}
+    with h.session(fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        chip(page, 'Food').click()
+        switch(page).click()
+        page.wait_for_timeout(300)
+        names = page.evaluate(NAMES)
+        assert names and set(names) <= food, [n for n in names if n not in food]
+        assert count(page).endswith('open now'), count(page)
+        s.flush_usage()
+        sent = [e for e in s.events('category') if e.get('label') == 'open_now']
+        assert len(sent) == 1, s.events('category')
+        # Typed words send only the search.
+        switch(page).click()
+        chip(page, 'All').click()
+        page.locator('.search-input').fill('food open now')
+        page.wait_for_timeout(1800)
+        s.flush_usage()
+        assert len([e for e in s.events('category') if e.get('label') == 'open_now']) == 1
+        assert [e for e in s.events('search') if e.get('label') == 'food open now'][-1].get('n') == 123
+
+
+@check('B3c at Sun 22:00 the list starts with the 17 phone lines, then the call-first heading, and ends with the closed button; typed words do the same', live=False)
+def open_now_at_night(h):
+    with h.session(fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        switch(page).click()
+        page.wait_for_timeout(300)
+        first = page.evaluate("document.querySelector('.resource-list').firstElementChild.textContent")
+        assert first == 'Call or text — no walk-in location (17)', first
+        assert count(page) == '17 open now', count(page)
+        assert 'Nothing listed as open right now.' not in page.inner_text('body')
+        heads = page.evaluate("[...document.querySelectorAll('.list-group-head')].map(e => e.textContent)")
+        assert heads[1].startswith('Check first: may be open, or by appointment ('), heads
+        last = page.locator('.resource-list > button').last
+        assert re.match(r'^Show \d+ closed places$', last.inner_text()), last.inner_text()
+        for name in ('Relentless Pursuit Outreach and Recovery Drop-In Center', 'Sheffield Place'):
+            assert card(page, name).locator('a[href^="tel:"]').count() == 1, name
+        # Typing it is the same list.
+        switch(page).click()
+        page.locator('.search-input').fill('food')
+        food_all = page.evaluate(NAMES)
+        assert len(food_all) == 123
+        page.locator('.search-input').fill('food open now')
+        page.wait_for_timeout(300)
+        assert switch(page).get_attribute('aria-pressed') == 'true'
+        typed = page.evaluate(NAMES)
+        switch(page).click()
+        assert page.locator('.search-input').input_value() == 'food'
+        assert page.evaluate(NAMES) == food_all
+        page.locator('.search-input').fill('')
+        switch(page).click()
+        page.locator('.search-input').fill('food')
+        assert page.evaluate(NAMES) == typed
+
+
+def five_places():
+    swope = next(r for r in fixture() if r['id'] == 35)
+
+    def place(i, name, hours):
+        return {**swope, 'id': 900 + i, 'name': name, 'organization': name, 'type': 'food', 'hours': hours,
+                'slug': f'b3c-{i}', 'services': 'Meals', 'description': '', 'eligibility': ''}
+    return [place(1, 'Early Door', 'Mon-Fri 6am-6pm'), swope, place(3, 'Late Door', 'Mon-Fri 6am-6pm'),
+            place(4, 'Saturday Door', 'Sat 9am-1pm'), place(5, 'Night Door', 'Mon-Fri 6am-8pm')]
+
+
+@check('B3c a place that opens waits behind "1 more": every card stays put, the count keeps its slot, a tap shows it', live=False)
+def open_now_one_more(h):
+    for phone, size in ((True, (390, 664)), (False, (1280, 800))):
+        with h.session(phone=phone, resources=five_places(), viewport=size, running_clock=MON_0829) as s:
+            page = s.open()
+            skip(page)
+            switch(page).click()
+            page.wait_for_timeout(300)
+            before = page.evaluate(TOPS, 10)
+            assert 'Swope Health' not in [n for n, _ in before]
+            assert count(page) == '3 open now', count(page)
+            slot = rect(page, '.found-count')
+            page.clock.fast_forward('02:00')
+            page.wait_for_function("document.querySelector('.found-count button')", timeout=5000)
+            more = page.locator('.found-count button')
+            assert more.inner_text().strip() == '1 more', more.inner_text()
+            assert more.get_attribute('aria-label') == '1 more open'
+            assert page.evaluate(TOPS, 10) == before
+            after = rect(page, '.found-count')
+            assert abs(after['top'] - slot['top']) <= 1 and abs(after['height'] - slot['height']) <= 1, (slot, after)
+            assert after['height'] >= 0 and rect(page, '.found-count button')['height'] >= 0
+            more.click()
+            page.wait_for_timeout(250)
+            assert 'Swope Health' in page.evaluate(NAMES)
+            assert count(page) == '4 open now', count(page)
+            assert page.evaluate("document.activeElement.className") .startswith('found-count')
+
+
+@check('B3c with the switch on, a tap on a Call and the page hidden and shown again 10 minutes later: same cards, same order, same scrollTop', live=False)
+def open_now_stays_put(h):
+    with h.session(fixture=True, running_clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        switch(page).click()
+        page.wait_for_timeout(300)
+        scroller = "document.querySelector('.find-column')"
+        page.evaluate(f"{scroller}.scrollTop = 700")
+        page.wait_for_function(f"{scroller}.scrollTop === 700")
+        page.wait_for_timeout(200)
+        names = page.evaluate(NAMES)
+        before = page.evaluate(TOPS, 40)
+        page.locator('.resource-item').nth(2).locator('a[href^="tel:"]').first.evaluate(
+            "e => e.addEventListener('click', ev => ev.preventDefault(), {once: true})")
+        page.locator('.resource-item').nth(2).locator('a[href^="tel:"]').first.click(force=True)
+        page.evaluate("Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'hidden'}); document.dispatchEvent(new Event('visibilitychange'))")
+        page.clock.fast_forward('10:00')
+        page.evaluate("Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'visible'}); document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(400)
+        assert page.evaluate(NAMES) == names
+        assert page.evaluate(f"{scroller}.scrollTop") == 700
+        moved = [(a[0], a[1], b[1]) for a, b in zip(before, page.evaluate(TOPS, 40)) if abs(a[1] - b[1]) > 1]
+        assert not moved, moved
