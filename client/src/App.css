@@ -608,6 +608,41 @@ body {
   white-space: nowrap;
 }
 
+/* What the search says about its own results, above them. */
+.search-notes {
+  margin: 10px 14px 0;
+  flex-shrink: 0;
+}
+
+.search-note {
+  margin: 0;
+  padding: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.search-note-911 {
+  margin: 8px 14px 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.search-note-911 a {
+  display: inline-block;
+  /* 44 px to the thumb, without making the line taller. */
+  padding: 14px 10px;
+  margin: -14px -4px;
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* "Ask what it costs": with "free" searched, on a place that doesn't say. */
+.resource-item .ask-cost {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* Who it's for or what to bring: one line under the badges, cut short with
    an ellipsis; the detail sheet and the printout show it whole. */
 .resource-item .eligibility {

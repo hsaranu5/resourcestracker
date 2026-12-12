@@ -53,7 +53,8 @@ const ResourceList = ({
   onShowDetail,
   showDistance = true,
   selectedForPrint,
-  onTogglePrint
+  onTogglePrint,
+  askCost
 }) => {
   const itemRefs = useRef({});
 
@@ -132,6 +133,9 @@ const ResourceList = ({
           <VerifiedWarning resource={resource} />
           {isPhoneOnly(resource) && <span className="badge badge-phone">Phone only</span>}
         </div>
+
+        {/* With "free" searched: the record doesn't say that this is free. */}
+        {askCost && askCost.has(resource.id) && <div className="ask-cost">Ask what it costs</div>}
 
         {/* Under the badge row, so it can't push the badge down. */}
         {eligibilityNote(resource) && (

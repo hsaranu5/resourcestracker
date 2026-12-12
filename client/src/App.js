@@ -4,6 +4,7 @@ import './App.css';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import MapView, { tilesNeedDarkFilter } from './components/MapView';
+import { createSearch } from './search';
 import ResourceList from './components/ResourceList';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
@@ -19,7 +20,7 @@ import { loadZipTable } from './zipTable';
 import {
   CATEGORIES, KC_CENTER,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
-  isFindable, WALK_MILES, PRECISE_METERS
+  isFindable, WALK_MILES, PRECISE_METERS, telHref
 } from './lib';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
@@ -32,6 +33,28 @@ const ZIP_SLACK_MI = 3;
 // One extra path, so no router dependency. The dev server and the production
 // catch-all both serve index.html for unknown paths.
 const IS_ADMIN = typeof window !== 'undefined' && /^\/admin(\/|$)/.test(window.location.pathname);
+
+// No record covers an overdose as it happens, or an emergency room, so the
+// search says the one thing to do. It stands right under the search box, not
+// with the other notes above the results: on a phone the map lies between,
+// and this line can't be a scroll away.
+const Call911 = ({ kind }) => (kind ? (
+  <p className="search-note search-note-911" role="status">
+    {kind === 'overdose' ? "If someone won't wake up, call " : 'In an emergency, call '}
+    <a href={telHref('911')}>911</a> now.
+  </p>
+) : null);
+
+// What the search has to say about its own results, above them.
+const SearchNotes = ({ found }) => {
+  if (!found.otherTime && !found.closest) return null;
+  return (
+    <div className="search-notes" role="status">
+      {found.otherTime && <p className="search-note">Not filtered by day or time. Check the hours on each card.</p>}
+      {found.closest && <p className="search-note">No place matches every word. Closest matches:</p>}
+    </div>
+  );
+};
 
 function App() {
   if (IS_ADMIN) return <AdminApp />;
@@ -250,9 +273,13 @@ function PublicApp() {
 
   // Out-of-range locations are hidden until the radius is widened — what's
   // walkable/drivable comes first. Phone/text lines (no location) always stay.
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return withDistance
+  // The records' words are split once, when they load, not on every keystroke.
+  const search = useMemo(() => createSearch(resources), [resources]);
+
+  // The search looks inside the category and radius in force: its closest
+  // matches are the closest among the places those leave.
+  const found = useMemo(() => {
+    const rows = withDistance
       .filter((r) => {
         if (category !== 'all' && r.type !== category) return false;
         // No origin means no honest radius: show everything rather than trim
@@ -262,17 +289,16 @@ function PublicApp() {
         // and never call it near. 99 % of mapped places lie within 3.3 miles
         // of their ZIP's centre, so the ZIP gets the radius plus this much.
         if (showDistance && r.zipMiles != null && r.zipMiles > radius + ZIP_SLACK_MI) return false;
-        if (q) {
-          const haystack = [r.name, r.organization, r.services, r.description, r.zip_code, r.address]
-            .filter(Boolean).join(' ').toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
         return true;
       })
       .sort(inOrder);
-  }, [withDistance, category, radius, query, showDistance, inOrder]);
+    return search.run(query, rows);
+  }, [withDistance, category, radius, query, showDistance, inOrder, search]);
+  const filtered = found.rows;
 
-  shownCount.current = filtered.length;
+  // Closest matches are not what was asked for: the usage record says 0
+  // found, so the admin's list of missing words keeps filling.
+  shownCount.current = found.closest ? 0 : filtered.length;
 
   // Search is reported once typing has stopped, not per keystroke, with how
   // many results the visitor was left looking at.
@@ -344,6 +370,7 @@ function PublicApp() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
+      <Call911 kind={found.call911} />
 
       <div className="chip-row">
         <button
@@ -485,15 +512,19 @@ function PublicApp() {
         </>
       )
   ) : (
-    <ResourceList
-      resources={filtered}
-      onSelectResource={selectResource}
-      selectedResource={selectedResource}
-      onShowDetail={showDetail}
-      showDistance={showDistance}
-      selectedForPrint={selectedForPrint}
-      onTogglePrint={togglePrint}
-    />
+    <>
+      <SearchNotes found={found} />
+      <ResourceList
+        resources={filtered}
+        onSelectResource={selectResource}
+        selectedResource={selectedResource}
+        onShowDetail={showDetail}
+        showDistance={showDistance}
+        selectedForPrint={selectedForPrint}
+        onTogglePrint={togglePrint}
+        askCost={found.askCost}
+      />
+    </>
   );
 
   const renderMap = (compact) => (
