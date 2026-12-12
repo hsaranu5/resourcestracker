@@ -19,6 +19,7 @@ import Icon from './icons';
 import { track, startUsage } from './usage';
 import { useServerList, ListNotice } from './serverList';
 import { loadZipTable } from './zipTable';
+import { crisisLines } from './crisis';
 import {
   CATEGORIES, KC_CENTER,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
@@ -561,7 +562,7 @@ function PublicApp() {
       <TakeawayView
         resources={picked}
         ticked={selectedForPrint.size > 0}
-        crisisLines={resources.filter((r) => r.type === 'crisis' && r.phone)}
+        crisisLines={crisisLines(resources).filter((r) => r.phone)}
         origin={origin}
         onBack={() => setShowTakeaway(false)}
       />

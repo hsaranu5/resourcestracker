@@ -1,39 +1,26 @@
 import React, { useState, useMemo } from 'react';
 import Icon from '../icons';
-import { PRIORITY_LINES, telHref } from '../lib';
+import { telHref } from '../lib';
+import { crisisLines, featuredLines, crisisLabel } from '../crisis';
 import { track } from '../usage';
 
 /**
  * Crisis lines, always on screen — no filter, no tab, no scroll required.
  *
- * Every one of the 19 crisis records is a hotline with no address, so they can
- * never appear on the map and they sort to the bottom of a distance-ordered
- * list. If someone opens this app at a library terminal in a bad moment, the
- * number should already be in front of them. Three sit inline; the rest are
- * one click away.
+ * Every crisis record is a hotline with no address, so they can never appear
+ * on the map and they sort to the bottom of a distance-ordered list. If
+ * someone opens this app at a library terminal in a bad moment, the number
+ * should already be in front of them. Three sit inline, each with a short
+ * name under it saying what it is for; the rest are one click away.
+ *
+ * The numbers don't wait for the list: they come from the copy bundled with
+ * the page (crisis.js), and the server's records take over when they arrive.
  */
 const CrisisStrip = ({ resources }) => {
   const [open, setOpen] = useState(false);
 
-  const lines = useMemo(
-    () => resources.filter((r) => r.type === 'crisis' && r.phone),
-    [resources]
-  );
-
-  const featured = useMemo(() => {
-    const picked = [];
-    for (const want of PRIORITY_LINES) {
-      const match = lines.find(
-        (r) => r.phone.replace(/\D/g, '') === want || r.name.toLowerCase().includes(want.toLowerCase())
-      );
-      if (match && !picked.includes(match)) picked.push(match);
-    }
-    for (const line of lines) {
-      if (picked.length >= 3) break;
-      if (!picked.includes(line)) picked.push(line);
-    }
-    return picked;
-  }, [lines]);
+  const lines = useMemo(() => crisisLines(resources).filter((l) => l.phone), [resources]);
+  const featured = useMemo(() => featuredLines(lines), [lines]);
 
   if (lines.length === 0) return null;
 
@@ -42,21 +29,22 @@ const CrisisStrip = ({ resources }) => {
   return (
     <section className="crisis-strip" aria-label="Crisis lines">
       <div className="crisis-row">
+        {/* Gone on phones, where the names under the numbers say it and the
+            row has no room; the section keeps its name for screen readers. */}
         <span className="crisis-label">
           <Icon name="crisis" size={13} /> Crisis lines
         </span>
         {featured.map((line) => (
           <a
-            key={line.id}
+            key={line.name}
             className="crisis-line"
             href={telHref(line.phone)}
             title={line.name}
+            aria-label={crisisLabel(line)}
             onClick={() => track('crisis', { label: line.name })}
           >
             <strong>{line.phone}</strong>
-            {/* Hidden on phones, where three name-and-number pairs wrapped to
-                three rows and pushed the first result off the screen. */}
-            <span className="crisis-name">{line.name}</span>
+            {line.short && <span className="crisis-name">{line.short}</span>}
           </a>
         ))}
         {rest.length > 0 && (
@@ -69,7 +57,7 @@ const CrisisStrip = ({ resources }) => {
       {open && (
         <ul className="crisis-all">
           {rest.map((line) => (
-            <li key={line.id}>
+            <li key={line.name}>
               <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
                 <strong>{line.phone}</strong>
               </a>{' '}

@@ -717,23 +717,33 @@ body {
   color: #ef8a80;
 }
 
+/* A number with a short name under it, one 44 px tap target. */
 .crisis-line {
-  font-size: 13px;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
   color: var(--text);
   text-decoration: none;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .crisis-line strong {
+  font-size: 15px;
   color: #c0392b;
-  margin-right: 5px;
 }
 
 [data-theme='dark'] .crisis-line strong {
   color: #ef8a80;
 }
 
-.crisis-line:hover {
+.crisis-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.crisis-line:hover strong {
   text-decoration: underline;
 }
 
@@ -743,7 +753,7 @@ body {
   background: var(--panel);
   color: var(--text);
   border-radius: 999px;
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 12px;
   font-size: 12px;
   font-weight: 700;
@@ -1647,27 +1657,26 @@ body {
     height: 170px;
   }
 
+  /* One row: three numbers with their names, and "N more" at its end. The
+     words "Crisis lines" go; the names under the numbers say it. */
   .crisis-strip {
     padding: 7px 14px;
   }
 
-  .crisis-name {
+  .crisis-label {
     display: none;
   }
 
-  .crisis-label {
-    font-size: 11px;
-  }
-
+  /* No fixed gap: the room left over is shared out between the four, so
+     the row holds at every phone width. */
   .crisis-row {
-    gap: 6px 12px;
+    gap: 6px 0;
+    justify-content: space-between;
   }
 
-  /* margin-left:auto pushed this onto a row of its own on a phone. */
   .crisis-more {
     margin-left: 0;
-    min-height: 28px;
-    padding: 0 9px;
+    padding: 0 8px;
   }
 
   /* Nine chips wrap to three rows at 375px, which costs a row of the fold.
@@ -1730,6 +1739,41 @@ body {
   .map-container {
     height: 45vh;
     order: 1;
+  }
+}
+
+/* Narrow phones keep the crisis strip on one row, with room between the
+   names so they don't read as one sentence: under 390 px "N more" breaks
+   onto two lines, and under 360 px the type is a little smaller (13 px names
+   would not fit). */
+@media (max-width: 389px) {
+  .crisis-more {
+    flex: 0 1 auto;
+    width: min-content;
+    min-width: 44px;
+    padding: 0 5px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
+
+@media (max-width: 374px) {
+  .crisis-strip {
+    padding: 7px 9px;
+  }
+}
+
+@media (max-width: 359px) {
+  .crisis-strip {
+    padding: 7px 8px;
+  }
+
+  .crisis-line strong {
+    font-size: 14px;
+  }
+
+  .crisis-name {
+    font-size: 11px;
   }
 }
 
