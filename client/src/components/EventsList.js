@@ -41,6 +41,16 @@ const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = f
   const turn = useClock((now) =>
     `${now.year}-${now.month}-${now.date}|${events.filter((e) => eventOver(e, now.ms)).length}`);
 
+  // The chips filter what is loaded: with nothing upcoming loaded they have
+  // nothing to filter, and a chosen category with no match keeps them (the
+  // events are still there to come back to).
+  const hasUpcoming = useMemo(() => {
+    const now = currentClock().ms;
+    return events.some((e) => !eventOver(e, now));
+    // `turn` is the reason to work it out again, not a value used inside.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, turn]);
+
   const groups = useMemo(() => {
     const now = currentClock().ms;
     const filtered = events.filter((e) => (category === 'all' || e.category === category) && !eventOver(e, now));
@@ -71,24 +81,26 @@ const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = f
   return (
     <div className="events-wrap">
       <ListNotice list={list} />
-      <div className="chip-row">
-        <button
-          className={`chip ${category === 'all' ? 'chip-active' : ''}`}
-          onClick={() => setCategory('all')}
-        >
-          <Icon name="grid" size={13} /> All
-        </button>
-        {CATEGORIES.map((c) => (
+      {hasUpcoming && (
+        <div className="chip-row">
           <button
-            key={c.key}
-            className={`chip ${category === c.key ? 'chip-active' : ''}`}
-            style={category === c.key ? { background: c.color, borderColor: c.color, color: '#fff' } : undefined}
-            onClick={() => setCategory(category === c.key ? 'all' : c.key)}
+            className={`chip ${category === 'all' ? 'chip-active' : ''}`}
+            onClick={() => setCategory('all')}
           >
-            <Icon name={c.key} size={13} /> {c.label}
+            <Icon name="grid" size={13} /> All
           </button>
-        ))}
-      </div>
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.key}
+              className={`chip ${category === c.key ? 'chip-active' : ''}`}
+              style={category === c.key ? { background: c.color, borderColor: c.color, color: '#fff' } : undefined}
+              onClick={() => setCategory(category === c.key ? 'all' : c.key)}
+            >
+              <Icon name={c.key} size={13} /> {c.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {groups.length === 0 && (
         <div className="empty-state">

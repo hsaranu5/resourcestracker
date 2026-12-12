@@ -6,7 +6,7 @@ import BottomNav from './components/BottomNav';
 import MapView, { tilesNeedDarkFilter } from './components/MapView';
 import { createSearch } from './search';
 import { SearchContext } from './clock';
-import ResourceList from './components/ResourceList';
+import ResourceList, { ListLead } from './components/ResourceList';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
@@ -20,6 +20,10 @@ import { track, startUsage } from './usage';
 import { useServerList, ListNotice } from './serverList';
 import { loadZipTable } from './zipTable';
 import { crisisLines } from './crisis';
+import { isPhone } from './device';
+import {
+  RADII, DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
+} from './empty';
 import {
   CATEGORIES, KC_CENTER,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
@@ -42,9 +46,6 @@ const fetchResources = (signal) => {
   }
   return axios.get(`${API_URL}/resources`, { signal }).then((res) => res.data || []);
 };
-const RADII = [1, 3, 5, 10, 25];
-// How far past the radius a place known only by its ZIP may be and still show.
-const ZIP_SLACK_MI = 3;
 
 // One extra path, so no router dependency. The dev server and the production
 // catch-all both serve index.html for unknown paths.
@@ -70,6 +71,18 @@ const SearchNotes = ({ found }) => {
       {found.closest && <p className="search-note">No place matches every word. Closest matches:</p>}
     </div>
   );
+};
+
+// The count, said to a screen reader: a status line out of sight that holds
+// the count a second after it last changed, so typing doesn't make it chatter.
+const COUNT_SAID_AFTER_MS = 1000;
+const CountStatus = ({ text }) => {
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(text), COUNT_SAID_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return <span className="visually-hidden count-status" role="status">{said}</span>;
 };
 
 function App() {
@@ -109,7 +122,7 @@ function PublicApp() {
   const [sidebarWidth, setSidebarWidth] = useState(420);
   const [communityView, setCommunityView] = useState('events');
   const [category, setCategory] = useState('all');
-  const [radius, setRadius] = useState(10);
+  const [radius, setRadius] = useState(DEFAULT_RADIUS);
   const [query, setQuery] = useState('');
   const [userLocation, setUserLocation] = useState(KC_CENTER);
   // Where distances are measured from. 'unknown' until the visitor answers —
@@ -298,23 +311,25 @@ function PublicApp() {
 
   // The search looks inside the category and radius in force: its closest
   // matches are the closest among the places those leave.
-  const found = useMemo(() => {
-    const rows = withDistance
-      .filter((r) => {
-        if (category !== 'all' && r.type !== category) return false;
-        // No origin means no honest radius: show everything rather than trim
-        // the list against a point the visitor never chose.
-        if (showDistance && r.distanceMiles != null && r.distanceMiles > radius) return false;
-        // No coordinates, only a ZIP: drop it when it is clearly out of reach,
-        // and never call it near. 99 % of mapped places lie within 3.3 miles
-        // of their ZIP's centre, so the ZIP gets the radius plus this much.
-        if (showDistance && r.zipMiles != null && r.zipMiles > radius + ZIP_SLACK_MI) return false;
-        return true;
-      })
-      .sort(inOrder);
-    return search.run(query, rows);
-  }, [withDistance, category, radius, query, showDistance, inOrder, search]);
+  const found = useMemo(
+    () => search.run(query, within(withDistance, { category, radius, showDistance }).sort(inOrder)),
+    [withDistance, category, radius, query, showDistance, inOrder, search]
+  );
   const filtered = found.rows;
+
+  // Nothing to walk to under the filters: the radius to widen to, or that the
+  // origin is somewhere the directory doesn't cover (empty.js has the rules).
+  // Worked out only when the list has no full match to walk to.
+  const outside = useMemo(() => showDistance && outsideArea(withDistance), [withDistance, showDistance]);
+  const offer = useMemo(() => {
+    if (!showDistance || outside) return null;
+    if (!found.closest && found.rows.some(isPlace)) return null;
+    return widerOffer(radius, (mi) =>
+      search.run(query, within(withDistance, { category, radius: mi, showDistance })));
+  }, [showDistance, outside, found, radius, search, query, withDistance, category]);
+  const lead = leadFor({
+    showDistance, outside, category, radius, query, rows: filtered, closest: found.closest, offer
+  });
   // While a search is on, the badges read a searched service's own hours.
   const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
 
@@ -377,9 +392,47 @@ function PublicApp() {
     window.addEventListener('touchend', stop);
   };
 
+  // The visitor chose Skip, or "Show all places" under the outside-the-area line.
+  const skipLocation = () => {
+    newLocationChoice();
+    setOrigin({ kind: 'skipped' });
+    setLocationError('');
+    track('location', { label: 'skipped' });
+  };
+
+  // "Enter a ZIP" under the outside-the-area line: back to the question, with
+  // the ZIP form open and the cursor in it (LocationBar's askZip).
+  const enterZip = () => {
+    newLocationChoice();
+    setOrigin({ kind: 'unknown' });
+    setLocationError('');
+    setAskZip((n) => n + 1);
+  };
+
+  // The button that was pressed leaves the page with the answer, and focus
+  // with it: a keyboard goes on from the search box. A phone is left alone,
+  // so its keyboard doesn't open for nothing.
+  const searchRef = useRef(null);
+  const keepFocus = () => { if (!isPhone() && searchRef.current) searchRef.current.focus(); };
+
+  // Every filter back to how the page starts. The location stays.
+  const clearFilters = () => {
+    setCategory('all');
+    setRadius(DEFAULT_RADIUS);
+    setQuery('');
+    keepFocus();
+  };
+
+  const showOffer = () => {
+    if (offer) setRadius(offer.radius);
+    keepFocus();
+  };
+
   // Search leads: it is the highest-intent control, and it used to sit third,
   // below two rows of filters. The chips wrap rather than scroll — five of the
   // nine categories, Crisis among them, used to be off-screen at every width.
+  const countText = list.rows ? `${filtered.length} found` : '';
+
   const findControls = (
     <div className="find-controls">
       <div className="search-row">
@@ -389,7 +442,11 @@ function PublicApp() {
           type="search"
           placeholder="Search name, service, or ZIP"
           value={query}
+          ref={searchRef}
           onChange={(e) => setQuery(e.target.value)}
+          // On a phone Enter means "done typing": the keyboard closes and the
+          // first result isn't left under it.
+          onKeyDown={(e) => { if (e.key === 'Enter' && isPhone()) e.currentTarget.blur(); }}
         />
       </div>
       <Call911 kind={found.call911} />
@@ -459,18 +516,15 @@ function PublicApp() {
             if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list', retried: true });
             else list.retry();
           }}
-          onSkip={() => {
-            newLocationChoice();
-            setOrigin({ kind: 'skipped' });
-            setLocationError('');
-            track('location', { label: 'skipped' });
-          }}
+          onSkip={skipLocation}
           onReset={() => { newLocationChoice(); setOrigin({ kind: 'unknown' }); setLocationError(''); }}
         />
 
-        <span className="found-count">
-          {filtered.length} found
-        </span>
+        {/* No number while the list is on its way (that is not 0), and the
+            slot keeps its size either way. A screen reader hears it from the
+            status line beside it, once typing has stopped. */}
+        <span className="found-count">{countText}</span>
+        <CountStatus text={countText} />
 
         {/* Ticked items if any were ticked. Unticked, a short list prints as
             it stands and a long one hits a warning first — printing 114
@@ -537,6 +591,13 @@ function PublicApp() {
       )
   ) : (
     <>
+      <ListLead
+        lead={lead}
+        onOffer={showOffer}
+        onClear={clearFilters}
+        onShowAll={skipLocation}
+        onEnterZip={enterZip}
+      />
       <SearchNotes found={found} />
       <ResourceList
         resources={filtered}

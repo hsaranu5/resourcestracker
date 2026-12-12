@@ -310,6 +310,9 @@ body {
   gap: 10px;
   padding: 8px 14px;
   flex-shrink: 0;
+  /* The hidden status line (.count-status) is placed against this row, not
+     the page: against the page its spot could add to the page's height. */
+  position: relative;
 }
 
 .radius-label {
@@ -347,6 +350,15 @@ body {
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
+  /* Its own width and height: "0 found" and "267 found", or nothing while the
+     list loads, can't move the buttons beside it (B3b puts a line in here). */
+  box-sizing: border-box;
+  min-width: 72px;
+  height: 20px;
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Search ---------- */
@@ -1366,6 +1378,48 @@ body {
 
 .empty-state p {
   margin: 10px 0;
+}
+
+/* The top of the list when the filters leave nothing to walk to: a sentence
+   and the buttons that fix it. Over the empty state's own centring. */
+.list-lead {
+  margin: 12px 14px 0;
+  padding: 0;
+  text-align: left;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.list-lead-text {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.list-lead-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list-lead-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.list-lead-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
 }
 
 /* ---------- A list that couldn't be refreshed, or couldn't be loaded ---------- */

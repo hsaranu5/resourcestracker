@@ -7,6 +7,7 @@ import { useOpenStatus } from '../clock';
 import { textAction } from '../crisis';
 import { isPhone } from '../device';
 import { track } from '../usage';
+import { OUTSIDE, offerLabel } from '../empty';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
 const OPENS = /(?:· |: )opens /;
@@ -50,6 +51,38 @@ export const VerifiedWarning = ({ resource, className = 'badge badge-warn' }) =>
 /** Nowhere to walk in: a phone or text line, useful from anywhere, or a place that gives its address by phone. */
 export const isPhoneOnly = (r) => !isFindable(r);
 
+/**
+ * What stands at the top of the list when the filters leave nothing to walk
+ * to (empty.js leadFor): the sentence, the wider radius that has a match, and
+ * Clear filters; or, outside the area, "Show all places" and "Enter a ZIP".
+ * Phone lines follow it, because they answer from anywhere. With nothing at
+ * all left it is the empty state.
+ */
+export const ListLead = ({ lead, onOffer, onClear, onShowAll, onEnterZip }) => {
+  if (!lead) return null;
+  return (
+    <div className={`list-lead ${lead.empty ? 'empty-state' : ''}`}>
+      {lead.kind === 'outside' && <p className="list-lead-text">{OUTSIDE}</p>}
+      {lead.kind === 'none' && <p className="list-lead-text">{lead.sentence}</p>}
+      <div className="list-lead-buttons">
+        {lead.kind === 'outside' ? (
+          <>
+            <button className="list-lead-button list-lead-primary" onClick={onShowAll}>Show all places</button>
+            <button className="list-lead-button" onClick={onEnterZip}>Enter a ZIP</button>
+          </>
+        ) : (
+          <>
+            {lead.offer && (
+              <button className="list-lead-button list-lead-primary" onClick={onOffer}>{offerLabel(lead.offer)}</button>
+            )}
+            {lead.kind === 'none' && <button className="list-lead-button" onClick={onClear}>Clear filters</button>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ResourceList = ({
   resources,
   onSelectResource,
@@ -70,14 +103,8 @@ const ResourceList = ({
     }
   }, [selectedResource]);
 
-  if (resources.length === 0) {
-    return (
-      <div className="empty-state">
-        <p>No resources match</p>
-        <p style={{ fontSize: '12px' }}>Try a wider radius or another category.</p>
-      </div>
-    );
-  }
+  // Nothing at all: the lead above the list (ListLead) says why and what to do.
+  if (resources.length === 0) return null;
 
   // Phone and text lines have no distance, so a distance-sorted list dumps
   // them at the bottom looking like the least relevant results. They are not —
