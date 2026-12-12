@@ -314,3 +314,58 @@ def without_javascript(h):
         assert 'Suicide, crisis' in text and 'Homeless hotline' in text
     finally:
         ctx.close()
+
+
+# ---- B1d: the opened list ----
+
+OPENED = """() => {
+    const list = document.querySelector('.crisis-all');
+    const box = e => { const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, width: r.width, height: r.height}; };
+    return { list: box(list), nav: box(document.querySelector('.bottom-nav')),
+        links: [...list.querySelectorAll('a')].map(a => ({ ...box(a), href: a.getAttribute('href'), text: a.innerText.replace(/\\s+/g, ' ').trim() })),
+        scrolls: list.scrollHeight > list.clientHeight,
+        docHeight: document.documentElement.scrollHeight, height: innerHeight,
+        docWidth: document.documentElement.scrollWidth, width: innerWidth };
+}"""
+
+
+def open_crisis_list(page):
+    page.locator('.crisis-more').tap()
+    page.wait_for_selector('.crisis-all')
+    page.wait_for_timeout(200)
+    return page.evaluate(OPENED)
+
+
+@check('B1d "N more" opens every line, the three featured ones first with their names and hours')
+def opened_list_has_everyone(h):
+    with h.session(viewport=(390, 664)) as s:
+        page = s.open()
+        assert page.locator('.crisis-more').get_attribute('aria-expanded') == 'false'
+        opened = open_crisis_list(page)
+        assert page.locator('.crisis-more').get_attribute('aria-expanded') == 'true'
+        texts = [l['text'] for l in opened['links'] if l['href'].startswith('tel:')]
+        assert texts[:3] == ['988 988 Suicide & Crisis Lifeline · 24/7', '211 United Way 211 · 24/7',
+                             '(816) 474-4599 Hotline for the Homeless · Call for availability'], texts[:3]
+        assert len(texts) >= 21 and len(set(texts)) == len(texts), len(texts)
+        assert any('Hope House' in t and '24/7 hotline' in t for t in texts)
+        page.locator('.crisis-more').tap()
+        assert page.locator('.crisis-all').count() == 0
+
+
+@check('B1d at 390x664 and 375x553 the opened list ends above the nav, scrolls to its last row, and every link is 44 px')
+def opened_list_stays_on_screen(h):
+    for size in ((390, 664), (375, 553)):
+        with h.session(viewport=size) as s:
+            page = s.open()
+            opened = open_crisis_list(page)
+            assert opened['list']['bottom'] <= opened['nav']['top'], (size, opened['list'], opened['nav'])
+            assert opened['list']['height'] <= size[1] / 2 + 1 and opened['scrolls'], opened['list']
+            assert opened['docHeight'] <= opened['height'] and opened['docWidth'] <= opened['width'], opened
+            small = [l for l in opened['links'] if l['height'] < 44 or l['width'] < 44]
+            assert not small, small[:2]
+            last = page.locator('.crisis-all a').last
+            last.scroll_into_view_if_needed()
+            page.wait_for_timeout(200)
+            box, frame = last.bounding_box(), page.evaluate(OPENED)['list']
+            assert box['y'] >= frame['top'] - 0.5 and box['y'] + box['height'] <= frame['bottom'] + 0.5, (size, box, frame)
+            assert page.evaluate("document.documentElement.scrollTop") == 0

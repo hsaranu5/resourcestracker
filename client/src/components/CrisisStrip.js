@@ -54,15 +54,20 @@ const CrisisStrip = ({ resources }) => {
         )}
       </div>
 
+      {/* Every line, the three above included: this is the only place a
+          phone shows their full names and hours. Each row is one link, 44 px
+          tall, like the numbers in the strip. */}
       {open && (
         <ul className="crisis-all">
-          {rest.map((line) => (
+          {[...featured, ...rest].map((line) => (
             <li key={line.name}>
               <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
                 <strong>{line.phone}</strong>
-              </a>{' '}
-              {line.name}
-              {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+                <span className="crisis-all-name">
+                  {line.name}
+                  {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+                </span>
+              </a>
             </li>
           ))}
         </ul>

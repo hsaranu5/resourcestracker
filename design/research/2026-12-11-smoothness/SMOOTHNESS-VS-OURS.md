@@ -861,7 +861,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with JavaScript off, the page shows the three numbers and the 211 sentence
   - [ ] `CI=true npm test` passes: the numbers and names in `index.html` equal the three featured ones in `crisisLines.json`
   - [ ] **Once:** `node qa/scripts/first-paint.cjs <playwright> <preview url> <preview url of the commit before this run>` exits 0: it changes nothing in flight, loads both builds five times in turn and asks for a median first card at least 0.4 s sooner than the older build (tried in round 30 on local copies of the live page, without and with the head script: 2,624 → 2,030 ms, S26). It refuses to run when the new build doesn't ask for the list in its HTML, or when the older one already does. What stays in the suite is the check above that the list request leaves while the main script is held back
-- **B1d Expanded crisis list** (`CrisisStrip.js:40,73-78`, `App.css`).
+- **B1d Expanded crisis list** (`CrisisStrip.js:40,73-78`, `App.css`). As built: each row is one link (number, name, hours), 44 px tall; on phones the name stands under the number in every row. "N more" still counts the lines not in the strip. Measured: the opened list ends at 454 at 390×664 (nav 603, seven whole rows) and 399 at 375×553 (nav 492, six). Checks: `e2e/checks/b1.py`.
 
   **Build.**
   - After B1b.
