@@ -4,6 +4,7 @@ import Icon from '../icons';
 import { POST_CATEGORIES, relativeTime } from '../lib';
 import { useClock, currentClock } from '../clock';
 import { useServerList, ListNotice } from '../serverList';
+import SkeletonList from './Skeleton';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -36,8 +37,8 @@ const CommunityPosts = forwardRef((props, ref) => {
           ? <ListNotice list={list} failed="Couldn't load posts." />
           : (
             <>
-              <div className="empty-state"><p>Loading posts...</p></div>
               <ListNotice list={list} />
+              <SkeletonList kind="post" rows={4} label="Loading posts..." />
             </>
           )}
       </div>

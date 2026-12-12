@@ -388,7 +388,8 @@ body {
   padding: 4px 14px 20px;
 }
 
-.resource-item {
+.resource-item,
+.skeleton-place {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -428,7 +429,8 @@ body {
   min-width: 0;
 }
 
-.resource-item h3 {
+.resource-item h3,
+.skeleton-place h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
@@ -666,7 +668,8 @@ body {
   white-space: nowrap;
 }
 
-.resource-item .address {
+.resource-item .address,
+.skeleton-place .address {
   color: var(--muted);
   font-size: 13px;
   margin-top: 6px;
@@ -944,7 +947,8 @@ body {
   cursor: pointer;
 }
 
-.resource-item .hours {
+.resource-item .hours,
+.skeleton-place .hours {
   color: var(--muted);
   font-size: 12px;
   margin-top: 4px;
@@ -1215,10 +1219,10 @@ body {
   font-weight: 700;
 }
 
-/* "This is taking long." under the loading words, with nothing else to show. */
+/* "This is taking long." above the grey rows, with nothing else to show. */
 .list-notice-alone {
   justify-content: center;
-  margin-top: 0;
+  margin-bottom: 10px;
 }
 
 .list-error {
@@ -1865,6 +1869,55 @@ body {
   padding-left: 20px;
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* ---------- Rows on their way (Skeleton.js) ----------
+   The real card's classes with blank text inside, so each row is as tall as
+   a plain card at every width. Only the tint moves, and only when the
+   visitor hasn't asked for less motion. */
+.skeleton-row {
+  cursor: default;
+  pointer-events: none;
+}
+.skeleton-bar,
+.skeleton-block {
+  border-color: transparent;
+  color: transparent;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+.skeleton-block {
+  background: var(--border);
+}
+/* The bar keeps the line's own box, so the row is exactly as tall as text
+   would make it; only the middle two thirds of it are tinted. */
+.skeleton-bar {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  background: linear-gradient(var(--border), var(--border)) left center / 100% 64% no-repeat;
+}
+.skeleton-row .skeleton-block .skeleton-bar {
+  background: none;
+  animation: none;
+}
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* The one off switch for motion: every transition and animation on the page,
+   this item's and every later one's. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* The paper's margins, said out loud. Browsers each pick their own otherwise

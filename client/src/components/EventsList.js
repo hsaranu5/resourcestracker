@@ -8,6 +8,7 @@ import {
 import { track } from '../usage';
 import { useClock, currentClock } from '../clock';
 import { useServerList, ListNotice } from '../serverList';
+import SkeletonList from './Skeleton';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -61,8 +62,8 @@ const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = f
       ? <ListNotice list={list} failed="Couldn't load events." />
       : (
         <>
-          <div className="empty-state"><p>Loading events...</p></div>
           <ListNotice list={list} />
+          <div className="events-wrap"><SkeletonList kind="event" rows={4} label="Loading events..." /></div>
         </>
       );
   }

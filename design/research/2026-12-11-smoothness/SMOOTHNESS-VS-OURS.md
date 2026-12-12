@@ -814,7 +814,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with "women shower" typed no place's status changes
 
 **Group B — first paint holds still**
-- **B1a Skeletons** (`ResourceList.js`, `EventsList.js:67`, `CommunityPosts.js:42`, `App.css`).
+- **B1a Skeletons** (`ResourceList.js`, `EventsList.js:67`, `CommunityPosts.js:42`, `App.css`). As built: the rows are `client/src/components/Skeleton.js`, made from the real card's parts with blank text (class `skeleton-place`, never `resource-item`, so nothing counts them as cards), so a row is as tall as a plain card (name, badge, one line of address, one of hours, buttons: 178 px at 390 and 1280 px wide); the loading sentence stays for screen readers only (`role="status"`, visually hidden), and A4d's "This is taking long." now stands above the rows, not under them. Checks: `e2e/checks/b1.py`.
 
   **Build.** Skeleton rows the height of real cards while resources, events or posts load (until A4d's line or the saved copy takes over), in place of "No resources match" and the "Loading…" text. The first animation in the app ships here, so its off switch does too: one `@media (prefers-reduced-motion: reduce)` rule sets every CSS transition and animation duration to 0, later items included.
 

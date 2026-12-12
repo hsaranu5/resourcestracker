@@ -13,6 +13,7 @@ import CommunityPosts from './components/CommunityPosts';
 import AdminApp from './components/AdminApp';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
+import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
@@ -510,8 +511,8 @@ function PublicApp() {
       ? <ListNotice list={list} failed="Couldn't load the list of places." />
       : (
         <>
-          <div className="empty-state"><p>Loading places...</p></div>
           <ListNotice list={list} />
+          <div className="resource-list"><SkeletonList kind="place" label="Loading places..." /></div>
         </>
       )
   ) : (
