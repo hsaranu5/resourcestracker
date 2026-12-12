@@ -22,6 +22,23 @@ export const categoryOf = (key) =>
   CATEGORIES.find((c) => c.key === key) || { key: 'pin', label: key, color: '#7B8794' };
 
 /**
+ * The organization, for the line under a place's name, or '' when the name
+ * already holds it: the same words ("Hope Faith" by "Hope Faith") or the
+ * name's own beginning ("Swope Health" under "Swope Health West").
+ */
+export const organizationLine = (r) => {
+  const organization = (r.organization || '').trim();
+  if (!organization) return '';
+  return (r.name || '').trim().toLowerCase().startsWith(organization.toLowerCase()) ? '' : organization;
+};
+
+/** What a place offers, on one line: its services, or its category when none are written down. */
+export const offersLine = (r) => {
+  const services = (r.services || '').split(';').map((s) => s.trim()).filter(Boolean);
+  return services.length > 0 ? services.join(', ') : categoryOf(r.type).label;
+};
+
+/**
  * Google Maps handoff. Coordinates when we have them, address search otherwise.
  */
 export const googleMapsUrl = (r) => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine } from '../lib';
 import { useOpenStatus } from '../clock';
 import { track } from '../usage';
 
@@ -104,7 +104,7 @@ const ResourceList = ({
           </span>
           <div className="resource-titles">
             <h3>{resource.name}</h3>
-            {resource.organization && <div className="organization">{resource.organization}</div>}
+            {organizationLine(resource) && <div className="organization">{organizationLine(resource)}</div>}
           </div>
           {showDistance && resource.distanceMiles != null && (
             <span className="distance">

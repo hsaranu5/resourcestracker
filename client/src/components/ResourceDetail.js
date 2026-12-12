@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl, placeStatus } from '../lib';
+import { categoryOf, googleMapsUrl, placeStatus, organizationLine } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { track } from '../usage';
 
@@ -34,7 +34,7 @@ const ResourceDetail = ({ resource, onClose }) => {
           </span>
           <div>
             <h2>{resource.name}</h2>
-            {resource.organization && <div className="organization">{resource.organization}</div>}
+            {organizationLine(resource) && <div className="organization">{organizationLine(resource)}</div>}
           </div>
         </div>
 

@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { openStatus, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, organizationLine, offersLine, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
-// Roughly five entries fit a Letter page once name, phone, address, hours,
-// eligibility and the gap between them are counted, and the crisis footer
-// takes most of a page on its own. Deliberately pessimistic: the estimate
-// exists to stop someone feeding coins into a library printer, so it should
-// never come in under what actually prints.
-const ENTRIES_PER_PAGE = 5;
-export const estimatePages = (n) => Math.ceil(n / ENTRIES_PER_PAGE) + 1;
+// How many Letter pages a list of n places prints on, with the half-inch
+// margins App.css sets: about four entries to a page, and the crisis footer
+// takes the room of two. Measured with page.pdf() on the list of 2026-12-12,
+// over slices of it for 1 to 80 places: right for 1, 5 and 12 on every slice,
+// and elsewhere it leans to the high side, because the estimate exists to
+// stop someone feeding coins into a library printer. It came in one page
+// under on one slice in four at 13 and 25 places; hence "about".
+export const estimatePages = (n) => Math.ceil((n * 1.04 + 1.7) / 4);
 
 // Below this, an unticked list is already narrow enough to print as it is.
 // Above it, printing everything is almost certainly not what was meant.
@@ -129,7 +130,8 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
               return (
                 <li key={r.id}>
                   <h2>{r.name}</h2>
-                  {r.organization && <p className="takeaway-org">{r.organization}</p>}
+                  {organizationLine(r) && <p className="takeaway-org">{organizationLine(r)}</p>}
+                  <p className="takeaway-offers">{offersLine(r)}</p>
                   {r.phone && <p className="takeaway-phone">{r.phone}</p>}
                   {r.address && (
                     <p>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
@@ -184,6 +184,14 @@ function PublicApp() {
     [resources, userLocation]
   );
 
+  // Nearest first from a real origin, by name without one.
+  const inOrder = useCallback((a, b) => {
+    if (!showDistance) return a.name.localeCompare(b.name);
+    if (a.distanceMiles == null) return 1;
+    if (b.distanceMiles == null) return -1;
+    return a.distanceMiles - b.distanceMiles;
+  }, [showDistance]);
+
   // Out-of-range locations are hidden until the radius is widened — what's
   // walkable/drivable comes first. Phone/text lines (no location) always stay.
   const filtered = useMemo(() => {
@@ -201,13 +209,8 @@ function PublicApp() {
         }
         return true;
       })
-      .sort((a, b) => {
-        if (!showDistance) return a.name.localeCompare(b.name);
-        if (a.distanceMiles == null) return 1;
-        if (b.distanceMiles == null) return -1;
-        return a.distanceMiles - b.distanceMiles;
-      });
-  }, [withDistance, category, radius, query, showDistance]);
+      .sort(inOrder);
+  }, [withDistance, category, radius, query, showDistance, inOrder]);
 
   shownCount.current = filtered.length;
 
@@ -233,7 +236,13 @@ function PublicApp() {
   // Shared computers: wipe everything this browser is holding — the standby
   // copy, the theme, the saved org email — and reload clean for the next
   // person. Most library terminals reset themselves, but not all of them do.
+  //
+  // With a place ticked or a location set there is something to lose, and on
+  // a phone the button sits where it can be taken for "clear filters": ask
+  // first, in the browser's own dialog. With neither, clear at once.
   const startOver = () => {
+    const somethingToLose = selectedForPrint.size > 0 || origin.kind === 'device' || origin.kind === 'zip';
+    if (somethingToLose && !window.confirm('Clear your list, location and filters from this device?')) return;
     try { localStorage.clear(); } catch (e) { /* storage unavailable */ }
     try { sessionStorage.clear(); } catch (e) { /* storage unavailable */ }
     window.location.reload();
@@ -406,8 +415,11 @@ function PublicApp() {
   ) : null;
 
   if (showTakeaway) {
+    // Every tick goes along, whatever the filters show now: a Food place
+    // ticked before choosing Shelter is still on the list, and the count on
+    // the button is the count on the page.
     const picked = selectedForPrint.size > 0
-      ? filtered.filter((r) => selectedForPrint.has(r.id))
+      ? withDistance.filter((r) => selectedForPrint.has(r.id)).sort(inOrder)
       : filtered;
     printCount.current = picked.length;
     return (

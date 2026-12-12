@@ -1609,6 +1609,11 @@ body {
   color: var(--muted);
 }
 
+/* What the place offers: under the name, before the number to call. */
+.takeaway-offers {
+  font-weight: 600;
+}
+
 /* Deliberately the largest thing on the entry: on a shared terminal you cannot
    dial, so this is the number you copy down or photograph. */
 .takeaway-phone {
@@ -1647,6 +1652,13 @@ body {
   padding-left: 20px;
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* The paper's margins, said out loud. Browsers each pick their own otherwise
+   (Chrome about 0.4 in, Firefox 0.5 in), and the page count the takeaway
+   states (estimatePages) is measured with these. */
+@page {
+  margin: 0.5in;
 }
 
 @media print {

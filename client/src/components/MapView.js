@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
-import { categoryOf, googleMapsUrl } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine } from '../lib';
 import { track } from '../usage';
 import { OpenBadge } from './ResourceList';
 
@@ -132,7 +132,7 @@ const PopupResource = ({ resource }) => {
   return (
     <div className="popup-body">
       <h3>{resource.name}</h3>
-      {resource.organization && <p className="popup-org">{resource.organization}</p>}
+      {organizationLine(resource) && <p className="popup-org">{organizationLine(resource)}</p>}
       <span className="popup-type" style={{ background: cat.color }}>
         <Icon name={cat.key} size={11} /> {cat.label}
       </span>
