@@ -17,7 +17,7 @@ import { track, startUsage } from './usage';
 import {
   CATEGORIES, KC_CENTER, OFFLINE_RADIUS_MI,
   haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE, learnServices,
-  isFindable
+  isFindable, WALK_MILES, PRECISE_METERS
 } from './lib';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
@@ -79,7 +79,8 @@ function PublicApp() {
   const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
-  const [detailResource, setDetailResource] = useState(null);
+  // The open sheet, by id, with the copy it was opened from (see detailResource).
+  const [detail, setDetail] = useState(null);
   const [offlineSince, setOfflineSince] = useState(null); // savedAt of the standby copy in use
   const postsRef = useRef(null);
   const eventsRef = useRef(null);
@@ -148,7 +149,8 @@ function PublicApp() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        setOrigin({ kind: 'device' });
+        // `rough`: good enough to sort by, not to call a place a short walk.
+        setOrigin(pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true });
         setLocating(false);
         // Only the nearest ZIP leaves the browser, never the fix itself.
         track('location', { label: 'device', area: nearestZip(zipCentroids, pos.coords.latitude, pos.coords.longitude) });
@@ -173,7 +175,13 @@ function PublicApp() {
     track('location', { label: 'zip', area: zip });
   };
 
+  // Distances exist only from a real origin: the device or a ZIP. Before the
+  // visitor answers, and after Skip, nothing anywhere shows miles from downtown.
   const showDistance = origin.kind === 'device' || origin.kind === 'zip';
+  // The walk is offered only from the device's own, precise position. A ZIP's
+  // centre is the middle of the places listed in it, up to 4.2 miles from
+  // some of them, so a "short walk" from it could be a long one.
+  const canWalk = origin.kind === 'device' && !origin.rough;
 
   const withDistance = useMemo(
     () =>
@@ -181,17 +189,20 @@ function PublicApp() {
         const mapped = r.latitude != null && r.longitude != null;
         // A walk-in place we have no coordinates for: all we know is its ZIP.
         const centre = !mapped && isFindable(r) ? zipCentroids[(r.zip_code || '').trim().slice(0, 5)] : null;
+        const distanceMiles = showDistance && mapped
+          ? haversineMiles(userLocation.latitude, userLocation.longitude, r.latitude, r.longitude)
+          : null;
         return {
           ...r,
-          distanceMiles: mapped
-            ? haversineMiles(userLocation.latitude, userLocation.longitude, r.latitude, r.longitude)
-            : null,
-          zipMiles: centre
+          distanceMiles,
+          zipMiles: showDistance && centre
             ? haversineMiles(userLocation.latitude, userLocation.longitude, centre.latitude, centre.longitude)
-            : null
+            : null,
+          // Directions ask for the walk (lib.js googleMapsUrl).
+          walkable: canWalk && distanceMiles != null && distanceMiles <= WALK_MILES
         };
       }),
-    [resources, userLocation, zipCentroids]
+    [resources, userLocation, zipCentroids, showDistance, canWalk]
   );
 
   // Nearest first from a real origin, by name without one.
@@ -386,8 +397,16 @@ function PublicApp() {
 
   const showDetail = (resource) => {
     if (resource && resource.id != null) track('detail', { label: String(resource.id) });
-    setDetailResource(resource);
+    setDetail(resource ? { id: resource.id, copy: resource } : null);
   };
+
+  // The sheet reads its place from the list as it is now, not as it was when
+  // tapped: a GPS fix or a ZIP that arrives while it is open changes the
+  // distance and the Directions on it. The copy is only for a place that has
+  // since left the catalogue.
+  const detailResource = detail
+    ? withDistance.find((r) => r.id === detail.id) || detail.copy
+    : null;
 
   const togglePrint = (id) => {
     setSelectedForPrint((prev) => {
@@ -413,6 +432,7 @@ function PublicApp() {
     <MapView
       resources={filtered}
       userLocation={userLocation}
+      showDistance={showDistance}
       radiusMiles={radius}
       selectedResource={selectedResource}
       onResourceSelect={selectResource}
@@ -538,7 +558,7 @@ function PublicApp() {
           </div>
 
           {communityView === 'events' ? (
-            <EventsList ref={eventsRef} userLocation={userLocation} />
+            <EventsList ref={eventsRef} userLocation={userLocation} showDistance={showDistance} canWalk={canWalk} />
           ) : (
             <CommunityPosts ref={postsRef} />
           )}
@@ -555,7 +575,7 @@ function PublicApp() {
       <BottomNav activeTab={activeTab} onTabChange={changeTab} />
 
       {detailResource && (
-        <ResourceDetail resource={detailResource} onClose={() => setDetailResource(null)} />
+        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={() => setDetail(null)} />
       )}
     </div>
   );

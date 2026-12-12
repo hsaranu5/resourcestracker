@@ -35,7 +35,7 @@ exports.reactLeaflet = {
   __esModule: true,
   MapContainer: pass('map'),
   TileLayer: () => null,
-  Circle: () => null,
+  Circle: () => React.createElement('div', { 'data-testid': 'radius-circle' }),
   CircleMarker: () => null,
   Marker: pass('marker'),
   Popup: pass('popup'),

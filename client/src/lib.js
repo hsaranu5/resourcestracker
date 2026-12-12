@@ -117,14 +117,23 @@ const mapsTo = (destination, mode) =>
  * Google Maps handoff, for a findable place only: coordinates when we have
  * them, the address otherwise. It asks for the bus route, because many of the
  * people this serves have no car; driving and walking stay one tap away
- * inside Google Maps.
+ * inside Google Maps. A place marked `walkable` (App.js: within WALK_MILES of
+ * the device's own, precise position) gets the walk instead.
  */
-export const googleMapsUrl = (r, mode = 'transit') => {
+export const googleMapsUrl = (r, mode = r.walkable ? 'walking' : 'transit') => {
   if (!isFindable(r)) return null;
   if (r.latitude != null && r.longitude != null) return mapsTo(`${r.latitude},${r.longitude}`, mode);
   const q = [r.address, r.city, r.state, r.zip_code || r.zipCode].filter(Boolean).join(', ');
   return mapsTo(encodeURIComponent(q), mode);
 };
+
+// One mile in a straight line is roughly a 20 to 30 minute walk: about when
+// waiting for a bus stops paying.
+export const WALK_MILES = 1;
+// A device position counts for the walk only when the browser says it is good
+// to a mile or better. An iPhone with Precise Location off, or a library
+// computer placed by its network, can be miles out.
+export const PRECISE_METERS = 1609;
 
 // "(at 1200 Energy Center Dr)": a bracket in the hours that names another street address.
 const AT_ADDRESS = /\(\s*at\s+(\d+[a-z]?\s+[^)]+)\)/i;

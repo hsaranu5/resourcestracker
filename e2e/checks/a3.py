@@ -69,3 +69,41 @@ def website_tap(h):
         assert [e.get('label') for e in sent] == ['53'], sent
         tel = page.locator('.sheet a[href^="tel:"]').first.get_attribute('href')
         assert re.match(r'^tel:\+?\d+(,\d+)?$', tel), tel
+
+
+CIRCLE = "document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive').length"
+MILES = r"/\d+(\.\d+)?\s?mi\b|Less than 0\.1 mi/"
+NEAR_OLATHE = 'First Christian Church of Olathe Food Pantry'
+OLATHE = {'latitude': 38.8814, 'longitude': -94.8191}
+
+
+@check('A3b no miles and no radius circle before an answer; both after a ZIP')
+def distances_need_an_origin(h):
+    with h.session(fixture=True, phone=False, clock='2026-12-14T16:00:00+00:00') as s:
+        page = s.open()
+        page.get_by_role('button', name='Expand map').click()
+        page.wait_for_selector('.leaflet-marker-icon')
+        assert page.evaluate(CIRCLE) == 0, 'a radius circle around downtown'
+        card(page, 'Swope Health').locator('h3').click()
+        page.wait_for_selector('.leaflet-popup-content .popup-body', timeout=10000)
+        assert not page.evaluate(MILES + ".test(document.querySelector('.leaflet-popup-content').innerText)")
+        card(page, 'Swope Health').get_by_role('button', name='Details').click()
+        assert not page.evaluate(MILES + ".test(document.querySelector('.sheet').innerText)")
+        page.locator('.sheet-done').click()
+        set_zip(page, '64127')
+        page.wait_for_function(CIRCLE + '===1', timeout=5000)
+        card(page, 'Swope Health').get_by_role('button', name='Details').click()
+        assert page.evaluate(MILES + ".test(document.querySelector('.sheet .sheet-distance').innerText)")
+
+
+@check('A3b from a precise device position a place under a mile gets the walk; from a rough one, the bus')
+def walk_when_near(h):
+    for accuracy, mode in ((20, 'walking'), (5000, 'transit')):
+        with h.session(fixture=True, geolocation={**OLATHE, 'accuracy': accuracy}, clock='2026-12-14T16:00:00+00:00') as s:
+            page = s.open()
+            page.get_by_role('button', name='Use my location').click()
+            page.wait_for_selector('.location-bar-settled', timeout=10000)
+            item = card(page, NEAR_OLATHE)
+            href = item.locator('a[href*="google.com/maps"]').get_attribute('href')
+            assert 'travelmode=' + mode in href, (accuracy, href)
+            assert item.locator('.distance').inner_text().strip() == '< 0.1 mi'

@@ -3,7 +3,7 @@ import axios from 'axios';
 import Icon from '../icons';
 import {
   CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline,
-  eventOver, eventDayLabel, eventTimeRange, telHref
+  eventOver, eventDayLabel, eventTimeRange, telHref, WALK_MILES
 } from '../lib';
 import { track } from '../usage';
 import { useClock, currentClock } from '../clock';
@@ -15,7 +15,7 @@ const API_URL = process.env.REACT_APP_API_URL || '/api';
  * clinic buses, resource fairs. Reads /community/events (which the server
  * keeps mirrored in data/events.json and archives a week after they end).
  */
-const EventsList = forwardRef(({ userLocation }, ref) => {
+const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = false }, ref) => {
   const [events, setEvents] = useState([]);
   const [category, setCategory] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -100,11 +100,14 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
           {dayEvents.map((event) => {
             const cat = categoryOf(event.category);
             const cancelled = event.status === 'cancelled';
-            const maps = googleMapsUrl(event);
+            // Miles only from a real origin (App.js showDistance), and the walk
+            // only from the device's own precise position, as for places.
             const distance =
-              event.latitude != null && userLocation
+              showDistance && event.latitude != null && event.longitude != null && userLocation
                 ? haversineMiles(userLocation.latitude, userLocation.longitude, event.latitude, event.longitude)
                 : null;
+            const walkable = canWalk && distance != null && distance <= WALK_MILES;
+            const maps = googleMapsUrl(event, walkable ? 'walking' : 'transit');
             return (
               <div key={event.id} className={`event-card ${cancelled ? 'event-cancelled' : ''}`}>
                 <div className="resource-top">

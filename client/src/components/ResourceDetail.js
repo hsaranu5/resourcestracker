@@ -11,7 +11,7 @@ import { track } from '../usage';
  * Detail sheet for a resource — mirrors the iOS info screen:
  * header, maps handoff, SERVICES chips, ABOUT, DETAILS rows, source footer.
  */
-const ResourceDetail = ({ resource, onClose }) => {
+const ResourceDetail = ({ resource, onClose, showDistance = false }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
   const addresses = addressesInHours(resource);
@@ -48,7 +48,7 @@ const ResourceDetail = ({ resource, onClose }) => {
         <div className="sheet-badges">
           <OpenBadge resource={resource} />
           <VerifiedWarning resource={resource} />
-          {resource.distanceMiles != null && (
+          {showDistance && resource.distanceMiles != null && (
             <span className="sheet-distance">
               {resource.distanceMiles < 0.1 ? 'Less than 0.1' : resource.distanceMiles.toFixed(1)} mi away
             </span>

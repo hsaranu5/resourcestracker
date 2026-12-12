@@ -573,7 +573,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] `telHref` gives `tel:8162310227,101` for id 178, `tel:8168427425,2` for id 169, `tel:9134324141` for id 202, `tel:988` and `tel:211`, and no other code builds a `tel:` link
   - [ ] Veronica's Voice detail shows a Website link with that `rel`, and tapping it sends `website` with its id
   - [ ] a fixture record with a `javascript:` website renders no link
-- **A3b Distances only from a real origin** (`App.js:171-183,362-365,381,528-529`, `ResourceDetail.js`, `MapView.js:144,194-198`, `EventsList.js:105`).
+- **A3b Distances only from a real origin** (`App.js:171-183,362-365,381,528-529`, `ResourceDetail.js`, `MapView.js:144,194-198`, `EventsList.js:105`). As built: besides passing `showDistance` on, `App.js` gives a place no distance at all without a real origin, and marks it `walkable` when the walk applies, which `googleMapsUrl` reads; an event's Directions follow the same walk rule. A device position with no `accuracy` counts as rough. Swope Health West is 18.2 miles from C2's Olathe location, so the sheet check widens the radius to 25 miles to have its card to compare with. Unit checks in `client/src/origin.test.js`, browser checks in `e2e/checks/a3.py`.
 
   **Build.**
   - After A3.

@@ -124,7 +124,7 @@ const FlyToSelection = ({ selectedResource, markerRefs, clusterFor, compact }) =
 };
 
 // One resource inside a popup — shared by single pins and cluster stacks.
-export const PopupResource = ({ resource, onShowDetail }) => {
+export const PopupResource = ({ resource, onShowDetail, showDistance = false }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
   const twoAddresses = Boolean(addressesInHours(resource));
@@ -140,7 +140,7 @@ export const PopupResource = ({ resource, onShowDetail }) => {
       {resource.address && <p>{resource.address}</p>}
       {resource.phone && <p><Icon name="phone" size={11} /> {resource.phone}</p>}
       {resource.hours && <p><Icon name="clock" size={11} /> {resource.hours}</p>}
-      {resource.distanceMiles != null && (
+      {showDistance && resource.distanceMiles != null && (
         <p className="popup-distance">{resource.distanceMiles.toFixed(1)} mi away</p>
       )}
       {twoAddresses && (
@@ -165,7 +165,7 @@ export const PopupResource = ({ resource, onShowDetail }) => {
 
 const MapView = ({
   resources, userLocation, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
-  compact = false
+  showDistance = false, compact = false
 }) => {
   const center = [userLocation.latitude, userLocation.longitude];
   const markerRefs = useRef({});
@@ -195,11 +195,15 @@ const MapView = ({
         compact={compact}
       />
 
-      <Circle
-        center={center}
-        radius={radiusMiles * 1609.34}
-        pathOptions={{ color: '#4A80E8', fillColor: '#4A80E8', fillOpacity: 0.05, weight: 1 }}
-      />
+      {/* The radius is drawn around a real origin only: before the visitor
+          answers, a circle around downtown would claim one. */}
+      {showDistance && (
+        <Circle
+          center={center}
+          radius={radiusMiles * 1609.34}
+          pathOptions={{ color: '#4A80E8', fillColor: '#4A80E8', fillOpacity: 0.05, weight: 1 }}
+        />
+      )}
 
       {clusters.map((cluster) => {
         const lead = cluster.members[0];
@@ -229,7 +233,7 @@ const MapView = ({
                 )}
                 <div className={cluster.members.length > 1 ? 'popup-cluster-list' : ''}>
                   {cluster.members.map((member) => (
-                    <PopupResource key={member.id} resource={member} onShowDetail={onShowDetail} />
+                    <PopupResource key={member.id} resource={member} onShowDetail={onShowDetail} showDistance={showDistance} />
                   ))}
                 </div>
               </Popup>
