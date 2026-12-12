@@ -1,6 +1,5 @@
 from lib import *
-SP='/private/tmp/claude-501/-Users-shankyshako-Documents-Homework-AI-resourcestracker/9b9c6ee1-dd32-426d-8c8a-f316b71ae1fb/scratchpad/qa/'
-OUTD=str(__import__("pathlib").Path(__file__).resolve().parents[1])+"/"
+OUTD=SP
 R={}
 def setzip(page):
     page.tap("text=Enter a ZIP"); time.sleep(0.3); page.keyboard.type('64127',delay=40); page.tap("text=Use this ZIP"); time.sleep(1.5)

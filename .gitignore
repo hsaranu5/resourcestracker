@@ -13,3 +13,7 @@ client/.env
 
 # graphify knowledge graph output
 graphify-out/
+
+# e2e: Python caches (the venv lives outside the repo, see e2e/run.sh)
+__pycache__/
+e2e/.venv/

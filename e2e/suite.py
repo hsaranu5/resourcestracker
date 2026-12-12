@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Run every browser check:  python e2e/suite.py [--only words ...]
+
+The base URL comes from E2E_BASE_URL (run.sh sets it). Checks live in
+e2e/checks/, one file per group of plan items, and register themselves in the
+order the plan builds them.
+"""
+import importlib, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import harness  # noqa: E402
+
+ORDER = ['q0', 'c6', 'a1', 'a2', 'a3', 'a4', 'a6', 'a7']
+
+if __name__ == '__main__':
+    for mod in ORDER:
+        if (Path(__file__).resolve().parent / 'checks' / f'{mod}.py').exists():
+            importlib.import_module(f'checks.{mod}')
+    only = sys.argv[sys.argv.index('--only') + 1:] if '--only' in sys.argv else None
+    sys.exit(harness.run(only))

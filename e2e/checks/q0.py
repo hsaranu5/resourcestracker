@@ -1,0 +1,57 @@
+"""Q0: the study's baselines (S3, S7). Each is flipped to its target by the
+item that fixes it: cards above the fold by B4, tab scroll by C1, Back by D1a."""
+import json, time
+from harness import check, ncards, BASELINE, BASE_URL
+
+
+@check('Q0 cold load shows the list (at least 200 cards)')
+def cold_load(h):
+    with h.session() as s:
+        page = s.open()
+        n = ncards(page)
+        assert n >= 200, f'{n} cards'
+
+
+@check('Q0 baseline: no card above the fold at 390x664')
+def none_above_fold(h):
+    with h.session() as s:
+        page = s.open()
+        above = page.evaluate("""()=>{const nav=document.querySelector('.bottom-nav').getBoundingClientRect().top;
+            return [...document.querySelectorAll('.resource-item')].filter(e=>e.getBoundingClientRect().top<nav).length}""")
+        assert above == 0, f'{above} cards start above the bottom nav (B4 flips this check)'
+
+
+@check('Q0 baseline: tab switch loses the list scroll (3000 -> 0)')
+def tab_switch_scroll(h):
+    with h.session() as s:
+        page = s.open()
+        page.evaluate("document.querySelector('.find-column').scrollTop=3000")
+        time.sleep(0.3)
+        before = page.evaluate("document.querySelector('.find-column').scrollTop")
+        assert before == 3000, before
+        page.locator('.bottom-nav button', has_text='Community').tap()
+        page.wait_for_selector('.segmented')
+        page.locator('.bottom-nav button', has_text='Find').tap()
+        page.wait_for_selector('.resource-item')
+        time.sleep(0.5)
+        after = page.evaluate("document.querySelector('.find-column').scrollTop")
+        assert after == 0, f'scrollTop {after} (C1 flips this check)'
+
+
+@check('Q0 baseline: Back from a detail leaves the site')
+def back_leaves(h):
+    with h.session() as s:
+        page = s.open()
+        page.locator('.resource-item .card-actions button.action').first.tap()
+        page.wait_for_selector('.sheet-overlay')
+        page.go_back()
+        time.sleep(0.5)
+        assert page.url == 'about:blank', f'landed on {page.url} (D1a flips this check)'
+        assert not page.url.startswith(BASE_URL)
+
+
+@check('Q0 baseline.json holds mainJs, mainCss and firstVisitBytes')
+def baseline_file(h):
+    data = json.loads(BASELINE.read_text())
+    for key in ('mainJs', 'mainCss', 'firstVisitBytes'):
+        assert isinstance(data.get(key), int) and data[key] > 0, f'{key} missing'

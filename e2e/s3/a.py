@@ -29,7 +29,7 @@ with sync_playwright() as p:
     print([ (u.split('/')[-1][:40],enc.get(k)) for k,(u,t) in sizes.items() if t=='Script'])
     print('cls',cls(page), page.evaluate("window.__cls"))
     print(page.evaluate("document.activeElement.tagName"))
-    page.screenshot(path='/private/tmp/claude-501/-Users-shankyshako-Documents-Homework-AI-resourcestracker/9b9c6ee1-dd32-426d-8c8a-f316b71ae1fb/scratchpad/qa/a.png')
+    page.screenshot(path=SP+'a.png')
     print(page.evaluate("""()=>{const out=[];document.querySelectorAll('*').forEach(e=>{const s=getComputedStyle(e);if((s.overflowY=='auto'||s.overflowY=='scroll')&&e.scrollHeight>e.clientHeight)out.push(e.className+' '+e.scrollHeight+'/'+e.clientHeight)});return out}"""))
     print(page.evaluate("document.scrollingElement.scrollHeight"), page.evaluate("innerHeight"))
     b.close()

@@ -1,6 +1,5 @@
 from lib import *
 import sys
-SP='/private/tmp/claude-501/-Users-shankyshako-Documents-Homework-AI-resourcestracker/9b9c6ee1-dd32-426d-8c8a-f316b71ae1fb/scratchpad/qa/'
 R={}
 def waitcount(page, before, timeout=8):
     t=time.time()

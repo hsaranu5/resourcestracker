@@ -1,0 +1,211 @@
+"""Shared plumbing for the browser checks (see e2e/README.md).
+
+Method, from the study's QA (S3): Chromium headless, the iPhone 13 descriptor
+(390x664, touch), CPU slowed 4x, network at 150 ms latency / 1.6 Mbps down /
+750 kbps up, and every POST to /api/usage aborted so a run never adds to the
+site's statistics. CLS counts only shifts with hadRecentInput=false, so any
+check that follows a tap measures element positions instead.
+"""
+import base64, json, os, re, time, traceback
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+FIXTURE = ROOT / 'design' / 'research' / '2026-12-11-smoothness' / 'qa' / 'fixtures' / 'resources-2026-12-12.json'
+BASELINE = HERE / 'baseline.json'
+
+BASE_URL = os.environ.get('E2E_BASE_URL', 'https://checkpointkc.com').rstrip('/')
+LOCAL = bool(re.match(r'^https?://(localhost|127\.0\.0\.1)(:|/|$)', BASE_URL))
+THROTTLE = os.environ.get('E2E_THROTTLE', '1') != '0'
+
+INIT = """
+window.__cls=[];window.__lt=[];
+try{new PerformanceObserver(l=>{for(const e of l.getEntries()){window.__cls.push({t:e.startTime,v:e.value,inp:e.hadRecentInput})}}).observe({type:'layout-shift',buffered:true})}catch(e){}
+try{new PerformanceObserver(l=>{for(const e of l.getEntries()){window.__lt.push({t:e.startTime,d:e.duration})}}).observe({type:'longtask',buffered:true})}catch(e){}
+"""
+
+# A 1x1 transparent PNG, served in place of map tiles so a run neither waits
+# on nor loads a tile server.
+BLANK_PNG = base64.b64decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')
+
+_checks = []
+
+
+def check(name, live=True):
+    """Register a check. live=False: needs the local build (run.sh local)."""
+    def wrap(fn):
+        _checks.append((name, fn, live))
+        return fn
+    return wrap
+
+
+def fixture():
+    return json.loads(FIXTURE.read_text())
+
+
+class Session:
+    """One fresh browser profile. Close it (or use `with`)."""
+
+    def __init__(self, pw_browser, playwright, phone=True, viewport=None, throttle=None,
+                 fixture=False, clock=None, tz=None, tiles=False, geolocation=None,
+                 resources=None, has_touch=None, user_agent=None, service_workers='allow',
+                 reduced_motion=None):
+        opts = {}
+        if phone:
+            opts.update(playwright.devices['iPhone 13'])
+        else:
+            opts['viewport'] = {'width': 1440, 'height': 900}
+        if viewport:
+            opts['viewport'] = {'width': viewport[0], 'height': viewport[1]}
+        if tz:
+            opts['timezone_id'] = tz
+        if has_touch is not None:
+            opts['has_touch'] = has_touch
+        if user_agent:
+            opts['user_agent'] = user_agent
+        if reduced_motion:
+            opts['reduced_motion'] = reduced_motion
+        if geolocation:
+            opts['geolocation'] = geolocation
+            opts['permissions'] = ['geolocation']
+        opts['service_workers'] = service_workers
+        self.ctx = pw_browser.new_context(**opts)
+        self.ctx.add_init_script(INIT)
+        self.usage = []          # every usage batch the page tried to send
+        self.console_errors = []
+
+        def on_usage(route):
+            try:
+                body = route.request.post_data
+                if body:
+                    self.usage.append(json.loads(body))
+            except Exception:
+                pass
+            route.abort()
+        self.ctx.route('**/api/usage*', on_usage)
+
+        if not tiles:
+            self.ctx.route(re.compile(r'https://(tile\.openstreetmap\.org|tiles\.stadiamaps\.com)/'),
+                           lambda r: r.fulfill(status=200, content_type='image/png', body=BLANK_PNG))
+        if fixture or resources is not None:
+            body = json.dumps(resources) if resources is not None else FIXTURE.read_text()
+            self.ctx.route('**/api/resources', lambda r: r.fulfill(
+                status=200, content_type='application/json', body=body))
+
+        self.page = self.ctx.new_page()
+        self.page.on('console', lambda m: self.console_errors.append(m.text) if m.type == 'error' else None)
+        self.page.on('pageerror', lambda e: self.console_errors.append(str(e)))
+        if clock:
+            # Date only: timers keep running, so the app behaves as usual.
+            self.page.clock.set_fixed_time(clock if isinstance(clock, datetime) else datetime.fromisoformat(clock))
+        self.cdp = self.ctx.new_cdp_session(self.page)
+        if THROTTLE if throttle is None else throttle:
+            self.cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})
+            self.cdp.send('Network.enable')
+            self.cdp.send('Network.emulateNetworkConditions', {
+                'offline': False, 'latency': 150,
+                'downloadThroughput': 1.6 * 1024 * 1024 / 8, 'uploadThroughput': 750 * 1024 / 8})
+
+    def open(self, path='/', wait='.resource-item', settle=0.4):
+        self.page.goto(BASE_URL + path)
+        if wait:
+            self.page.wait_for_selector(wait, timeout=30000)
+        if settle:
+            time.sleep(settle)
+        return self.page
+
+    def events(self, kind=None):
+        """Usage events the page tried to send, flattened."""
+        out = [e for batch in self.usage for e in batch.get('events', [])]
+        return [e for e in out if e.get('kind') == kind] if kind else out
+
+    def flush_usage(self):
+        """Usage is batched every 5 s and on pagehide; ask for it now."""
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        self.page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        time.sleep(0.3)
+
+    def close(self):
+        self.ctx.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class Harness:
+    def __init__(self, playwright):
+        self.playwright = playwright
+        self.browser = playwright.chromium.launch()
+
+    def session(self, **kw):
+        return Session(self.browser, self.playwright, **kw)
+
+    def close(self):
+        self.browser.close()
+
+
+def cls(page):
+    return page.evaluate("window.__cls.filter(e=>!e.inp).reduce((a,e)=>a+e.v,0)")
+
+
+def ncards(page):
+    return page.evaluate("document.querySelectorAll('.resource-item').length")
+
+
+def rect(page, selector, nth=0):
+    """Bounding box of the nth match as {x,y,top,bottom,width,height}, or None."""
+    return page.evaluate(
+        """([s,n])=>{const e=document.querySelectorAll(s)[n];if(!e)return null;const r=e.getBoundingClientRect();
+        return {x:r.x,y:r.y,top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height}}""",
+        [selector, nth])
+
+
+def card(page, name):
+    """Locator for the card whose title is exactly `name`."""
+    return page.locator('.resource-item').filter(
+        has=page.locator('h3', has_text=re.compile('^' + re.escape(name) + '$')))
+
+
+def set_zip(page, zip_code='64127'):
+    page.get_by_role('button', name='Enter a ZIP').click()
+    page.locator('#zip-input').fill(zip_code)
+    page.locator('#zip-input').press('Enter')
+    page.wait_for_selector('.location-bar-settled', timeout=10000)
+    time.sleep(0.3)
+
+
+def run(only=None):
+    from playwright.sync_api import sync_playwright
+    failed, ran, skipped = [], 0, 0
+    with sync_playwright() as p:
+        h = Harness(p)
+        for name, fn, live in _checks:
+            if only and not any(o.lower() in name.lower() for o in only):
+                continue
+            if not live and not LOCAL:
+                skipped += 1
+                print(f'SKIP  {name} (local build only)')
+                continue
+            t = time.time()
+            for attempt in (1, 2):
+                try:
+                    fn(h)
+                    print(f'PASS  {name} ({time.time() - t:.1f}s)' + (' on retry' if attempt == 2 else ''))
+                    break
+                except Exception as e:  # noqa: BLE001
+                    if attempt == 1 and 'Timeout' in type(e).__name__:
+                        continue  # one retry, for a slow start under throttle only
+                    failed.append(name)
+                    print(f'FAIL  {name}: {e}')
+                    if os.environ.get('E2E_TRACE'):
+                        traceback.print_exc()
+                    break
+            ran += 1
+        h.close()
+    print(f'\n{ran - len(failed)} passed, {len(failed)} failed, {skipped} skipped  ({BASE_URL})')
+    return 1 if failed else 0

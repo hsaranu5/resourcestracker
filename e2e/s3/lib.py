@@ -1,7 +1,12 @@
-import json, time
+import json, os, tempfile, time
 from playwright.sync_api import sync_playwright
-URL="https://checkpointkc.com"
-OUT=str(__import__("pathlib").Path(__file__).resolve().parents[1])
+# The study's own measuring scripts (S3), kept as they ran. They print numbers and
+# assert nothing: the checks that pass or fail are in e2e/checks/.
+#   E2E_BASE_URL=https://checkpointkc.com python e2e/s3/a.py
+URL=os.environ.get("E2E_BASE_URL","https://checkpointkc.com")
+SP=os.path.join(tempfile.gettempdir(),"checkpointkc-e2e","")
+os.makedirs(SP,exist_ok=True)
+OUT=SP
 INIT = """
 window.__cls=[];window.__lt=[];window.__t0=performance.now();
 try{new PerformanceObserver(l=>{for(const e of l.getEntries()){window.__cls.push({t:e.startTime,v:e.value,inp:e.hadRecentInput})}}).observe({type:'layout-shift',buffered:true})}catch(e){}

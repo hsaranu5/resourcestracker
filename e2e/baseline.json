@@ -1,0 +1,10 @@
+{
+  "mainJs": 558802,
+  "mainCss": 55178,
+  "firstVisitBytes": 373700,
+  "firstVisitTileBytes": 147793,
+  "firstVisitRequests": 12,
+  "measuredAt": "2026-12-12",
+  "measuredOn": "https://checkpointkc.com",
+  "note": "Sizes of the build at commit 0518d94 (code as 435a12c). Not overwritten by later items."
+}
