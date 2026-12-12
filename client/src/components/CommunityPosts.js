@@ -2,6 +2,7 @@ import React, { useState, useEffect, useImperativeHandle, forwardRef } from 'rea
 import axios from 'axios';
 import Icon from '../icons';
 import { POST_CATEGORIES, relativeTime, saveOffline, loadOffline, KC_CENTER } from '../lib';
+import { useClock, currentClock } from '../clock';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -9,6 +10,8 @@ const API_URL = process.env.REACT_APP_API_URL || '/api';
  * Verified community feed (/community/posts): org-authored, pinned-first,
  * expired posts filtered server-side (and archived to /data a week out).
  */
+const expired = (post, now) => Boolean(post.expiresAt) && new Date(post.expiresAt).getTime() <= now;
+
 const CommunityPosts = forwardRef((props, ref) => {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,7 +26,7 @@ const CommunityPosts = forwardRef((props, ref) => {
     } catch (error) {
       const cached = loadOffline('posts');
       if (cached) {
-        setPosts(cached.items.filter((p) => !p.expiresAt || new Date(p.expiresAt) > new Date()));
+        setPosts(cached.items.filter((p) => !expired(p, Date.now())));
       }
     } finally {
       setLoading(false);
@@ -36,6 +39,12 @@ const CommunityPosts = forwardRef((props, ref) => {
 
   useImperativeHandle(ref, () => ({ refresh: fetchPosts }));
 
+  // The shared clock, read as the number of loaded posts whose time is up: a
+  // closure notice that ends at noon leaves the screen by 12:01, not when the
+  // tab is next left. The server would no longer send it either.
+  useClock((now) => posts.filter((p) => expired(p, now.ms)).length);
+  const current = posts.filter((p) => !expired(p, currentClock().ms));
+
   if (loading) {
     return (
       <div className="posts-container">
@@ -46,13 +55,13 @@ const CommunityPosts = forwardRef((props, ref) => {
 
   return (
     <div className="posts-container">
-      {posts.length === 0 ? (
+      {current.length === 0 ? (
         <div className="empty-state">
           <p>No posts yet</p>
           <p style={{ fontSize: '12px' }}>Updates from verified organizations will appear here.</p>
         </div>
       ) : (
-        posts.map((post) => {
+        current.map((post) => {
           const cat = POST_CATEGORIES[post.category] || POST_CATEGORIES.update;
           return (
             <div key={post.id} className="post-item">

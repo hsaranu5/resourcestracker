@@ -6,6 +6,7 @@ import {
   eventOver, eventDayLabel, eventTimeRange
 } from '../lib';
 import { track } from '../usage';
+import { useClock, currentClock } from '../clock';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -40,17 +41,26 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
   useEffect(fetchEvents, []);
   useImperativeHandle(ref, () => ({ refresh: fetchEvents }));
 
+  // The shared clock (clock.js), read as Kansas City's date plus how many of
+  // the loaded events are over: the list is worked out again only when an
+  // event ends or the day turns, so one left on screen past midnight drops
+  // yesterday's start-only event and renames "Tomorrow".
+  const turn = useClock((now) =>
+    `${now.year}-${now.month}-${now.date}|${events.filter((e) => eventOver(e, now.ms)).length}`);
+
   const groups = useMemo(() => {
-    // Over-events are dropped again here, each time the list is worked out.
-    const filtered = events.filter((e) => (category === 'all' || e.category === category) && !eventOver(e));
+    const now = currentClock().ms;
+    const filtered = events.filter((e) => (category === 'all' || e.category === category) && !eventOver(e, now));
     const byDay = new Map();
     for (const event of filtered) {
-      const label = eventDayLabel(event.startsAt);
+      const label = eventDayLabel(event.startsAt, now);
       if (!byDay.has(label)) byDay.set(label, []);
       byDay.get(label).push(event);
     }
     return [...byDay.entries()];
-  }, [events, category]);
+    // `turn` is the reason to work it out again, not a value used inside.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, category, turn]);
 
   if (loading) {
     return <div className="empty-state"><p>Loading events...</p></div>;
