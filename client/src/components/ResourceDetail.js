@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import Icon from '../icons';
 import {
-  categoryOf, googleMapsUrl, placeStatus, organizationLine, confirmNote, addressesInHours, FARES_URL
+  categoryOf, googleMapsUrl, placeStatus, organizationLine, confirmNote, addressesInHours, FARES_URL,
+  telHref, websiteLink
 } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { track } from '../usage';
@@ -14,6 +15,8 @@ const ResourceDetail = ({ resource, onClose }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
   const addresses = addressesInHours(resource);
+  const tel = telHref(resource.phone);
+  const website = websiteLink(resource.website);
   const services = (resource.services || '').split(';').map((s) => s.trim()).filter(Boolean);
   const read = placeStatus(resource);
   const hotlineToo = Boolean(read.hotline) && read.status !== 'hotline';
@@ -139,10 +142,30 @@ const ResourceDetail = ({ resource, onClose }) => {
                 <div>
                   <div className="detail-label">Phone</div>
                   <div>
-                    <a href={`tel:${resource.phone}`} onClick={() => track('call', { label: String(resource.id) })}>
-                      {resource.phone}
-                    </a>
+                    {tel ? (
+                      <a href={tel} onClick={() => track('call', { label: String(resource.id) })}>
+                        {resource.phone}
+                      </a>
+                    ) : resource.phone}
                   </div>
+                </div>
+              </div>
+            )}
+            {website && (
+              <div className="detail-row">
+                <Icon name="info" size={15} />
+                <div>
+                  <div className="detail-label">Website</div>
+                  <a
+                    className="website-pill"
+                    href={website.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Website: ${website.host}`}
+                    onClick={() => track('website', { label: String(resource.id) })}
+                  >
+                    {website.host}
+                  </a>
                 </div>
               </div>
             )}

@@ -1405,6 +1405,22 @@ body {
   margin-bottom: 2px;
 }
 
+/* The place's own website, as a pill: it opens in a new tab. */
+.detail-row .website-pill {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(74, 128, 232, 0.15);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 /* "Hotline: 24/7" under the hours of a place that also has drop-in hours. */
 .detail-hotline {
   margin-top: 2px;

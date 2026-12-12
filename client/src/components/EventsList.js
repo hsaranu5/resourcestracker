@@ -3,7 +3,7 @@ import axios from 'axios';
 import Icon from '../icons';
 import {
   CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline,
-  eventOver, eventDayLabel, eventTimeRange
+  eventOver, eventDayLabel, eventTimeRange, telHref
 } from '../lib';
 import { track } from '../usage';
 import { useClock, currentClock } from '../clock';
@@ -143,10 +143,10 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
                       <Icon name="directions" size={14} /> Directions
                     </a>
                   )}
-                  {event.contactPhone && (
+                  {telHref(event.contactPhone) && (
                     <a
                       className="action-primary action-neutral"
-                      href={`tel:${event.contactPhone}`}
+                      href={telHref(event.contactPhone)}
                       onClick={() => track('event_call', { label: event.title })}
                     >
                       <Icon name="phone" size={14} /> Call

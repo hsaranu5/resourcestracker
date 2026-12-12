@@ -50,3 +50,22 @@ def distance_not_known(h):
                       before:!head||!!(c.compareDocumentPosition(head)&Node.DOCUMENT_POSITION_FOLLOWING),
                       overflow:document.documentElement.scrollWidth>window.innerWidth}}""", NEW_HOPE)
             assert got['inside'] and got['before'] and not got['overflow'] and got['title'] >= 100, (width, got)
+
+
+@check("A3c Veronica's Voice has a Website link in its sheet, and a tap sends `website` with its id", live=False)
+def website_tap(h):
+    import re
+    with h.session(fixture=True, clock='2026-12-14T16:00:00+00:00') as s:
+        # The provider's own site is not ours to load from a test.
+        s.ctx.route(re.compile(r'veronicasvoice'), lambda r: r.abort())
+        page = s.open()
+        card(page, "Veronica's Voice").get_by_role('button', name='Details').click()
+        link = page.get_by_role('link', name=re.compile('^Website'))
+        assert link.get_attribute('href').startswith('https://www.veronicasvoice.org'), link.get_attribute('href')
+        assert link.get_attribute('rel') == 'noopener noreferrer' and link.get_attribute('target') == '_blank'
+        link.click()
+        s.flush_usage()
+        sent = s.events('website')
+        assert [e.get('label') for e in sent] == ['53'], sent
+        tel = page.locator('.sheet a[href^="tel:"]').first.get_attribute('href')
+        assert re.match(r'^tel:\+?\d+(,\d+)?$', tel), tel

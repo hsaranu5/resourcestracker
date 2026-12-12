@@ -152,6 +152,43 @@ export const addressesInHours = (resource) => {
   });
 };
 
+/**
+ * The link that dials a number, or null when the text holds none. Every phone
+ * link is built here.
+ *
+ *   "(816) 231-0227 ext. 101"    tel:8162310227,101   the extension after a pause
+ *   "(913) 432-4141 (option 2)"  tel:9134324141       a note is shown, not dialled
+ *   "988"                        tel:988
+ *
+ * Stripping every non-digit, as each link used to, dialled a longer, wrong
+ * number for the records with an extension or a note.
+ */
+export const telHref = (phone) => {
+  // A bracket with a letter in it is a note; "(816)" is part of the number.
+  const text = String(phone || '').replace(/\((?=[^)]*[a-z])[^)]*\)/gi, ' ');
+  const extension = /\b(?:ext(?:ension)?|x)\.?\s*(\d+)/i.exec(text);
+  const number = (extension ? text.slice(0, extension.index) : text).replace(/[^\d+]/g, '');
+  if (!/\d/.test(number)) return null;
+  return `tel:${number}${extension ? `,${extension[1]}` : ''}`;
+};
+
+/**
+ * A record's website as a link we are willing to render, or null: only http:
+ * and https: addresses, so a "javascript:" value in the data can never become
+ * something to tap. `host` is what the pill shows.
+ */
+export const websiteLink = (website) => {
+  const text = String(website || '').trim();
+  if (!/^https?:\/\//i.test(text)) return null;
+  try {
+    const url = new URL(text);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return { href: url.href, host: url.hostname.replace(/^www\./, '') };
+  } catch (e) {
+    return null;
+  }
+};
+
 // Where the fares are. The sheet says it under Directions: someone about to
 // open a bus route needs to know first that the bus costs money again.
 export const FARES_URL = 'https://ridekc.org/fares';

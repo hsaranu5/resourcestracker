@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import Icon from '../icons';
-import { PRIORITY_LINES } from '../lib';
+import { PRIORITY_LINES, telHref } from '../lib';
 import { track } from '../usage';
 
 /**
@@ -49,7 +49,7 @@ const CrisisStrip = ({ resources }) => {
           <a
             key={line.id}
             className="crisis-line"
-            href={`tel:${line.phone.replace(/[^\d+]/g, '')}`}
+            href={telHref(line.phone)}
             title={line.name}
             onClick={() => track('crisis', { label: line.name })}
           >
@@ -70,7 +70,7 @@ const CrisisStrip = ({ resources }) => {
         <ul className="crisis-all">
           {rest.map((line) => (
             <li key={line.id}>
-              <a href={`tel:${line.phone.replace(/[^\d+]/g, '')}`} onClick={() => track('crisis', { label: line.name })}>
+              <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
                 <strong>{line.phone}</strong>
               </a>{' '}
               {line.name}

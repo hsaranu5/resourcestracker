@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
 import {
-  categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours
+  categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours, telHref
 } from '../lib';
 import { useOpenStatus } from '../clock';
 import { track } from '../usage';
@@ -88,7 +88,7 @@ const ResourceList = ({
     // Hours that name a second address: one Directions link would send some
     // visitors to the wrong one. The sheet has a link for each.
     const twoAddresses = Boolean(addressesInHours(resource));
-    const tel = resource.phone ? resource.phone.replace(/[^\d+]/g, '') : null;
+    const tel = telHref(resource.phone);
     return (
       <div
         key={resource.id}
@@ -161,7 +161,7 @@ const ResourceList = ({
           {tel && (
             <a
               className="action"
-              href={`tel:${tel}`}
+              href={tel}
               onClick={(e) => { e.stopPropagation(); track('call', { label: String(resource.id) }); }}
             >
               <Icon name="phone" size={13} /> {resource.phone}
