@@ -45,7 +45,7 @@ describe('A1b, A1i: the badge and the printout say what the hours say', () => {
     setNow(at('Mon 15:30'));
     expect(badgeText(swope)).toBe('Closing soon');
     setNow(at('Mon 12:30'));
-    expect(badgeText(swope)).toBe('Closed now');
+    expect(badgeText(swope)).toBe('Closed · opens 1 pm');
   });
 
   test('Project 10/20 in July reads "Closed for the season", in January "Check hours"', () => {
@@ -161,5 +161,26 @@ describe('A1h: beds, "Call for hours", and one status everywhere', () => {
     const printed = [...footer.querySelectorAll('li')].map((li) => li.textContent);
     expect(printed.find((line) => line.includes('Hotline for the Homeless'))).toContain('Call for availability');
     expect(printed.find((line) => line.includes('988'))).toContain('24/7');
+  });
+});
+
+describe('A1f: when it opens next', () => {
+  test('the badge says when, the printout still says "Closed (as of printing)"', () => {
+    const swope = byId(35);
+    setNow(at('Mon 12:30'));
+    expect(badgeText(swope)).toBe('Closed · opens 1 pm');
+    expect(takeawayLine(swope)).toBe('Closed (as of printing)');
+    setNow(at('Sun 22:00'));
+    expect(badgeText(swope)).toBe('Closed · opens Mon 8:30 am');
+    expect(badgeText(byId(30))).toBe('Closed · by appointment');
+    expect(takeawayLine(byId(30))).toBe('Closed (as of printing)');
+  });
+
+  test('"opens" is its own element, so a narrow phone can hide it from the eye and not from a screen reader', () => {
+    setNow(at('Sun 22:00'));
+    const { container } = render(<OpenBadge resource={byId(35)} />);
+    expect(container.querySelector('.badge .badge-opens').textContent).toBe('opens ');
+    expect(container.querySelector('.badge').textContent).toBe('Closed · opens Mon 8:30 am');
+    expect(container.querySelector('.badge-opens').getAttribute('aria-hidden')).toBeNull();
   });
 });

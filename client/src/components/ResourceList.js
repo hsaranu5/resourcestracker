@@ -4,6 +4,8 @@ import { categoryOf, googleMapsUrl } from '../lib';
 import { useOpenStatus } from '../clock';
 import { track } from '../usage';
 
+const OPENS = '· opens ';
+
 /**
  * The status badge of a place: what placeStatus() says, in the words of
  * statusLabel(), kept true by the shared clock (clock.js). It re-renders only
@@ -12,7 +14,16 @@ import { track } from '../usage';
 export const OpenBadge = ({ resource }) => {
   const { words, tone } = useOpenStatus(resource);
   if (!words) return null;
-  return <span className={`badge ${tone}`}>{words}</span>;
+  // "Closed · opens Mon 8:30 am": on the narrowest phones the word "opens" is
+  // hidden from the eye (App.css) so the badge keeps to its row; a screen
+  // reader still says it.
+  const cut = words.indexOf(OPENS);
+  if (cut < 0) return <span className={`badge ${tone}`}>{words}</span>;
+  return (
+    <span className={`badge ${tone}`}>
+      {words.slice(0, cut + 2)}<span className="badge-opens">opens </span>{words.slice(cut + OPENS.length)}
+    </span>
+  );
 };
 
 // Shown on entries we haven't been able to confirm directly with the provider.

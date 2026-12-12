@@ -6,7 +6,7 @@
  * the kind on a hotline, and some records ask for an appointment only in
  * their description. placeStatus() adds what the rest of the record says.
  */
-import { openStatus, asksSignUp } from './hours';
+import { openStatus, nextOpening, asksSignUp } from './hours';
 import { servicesNamed } from './services';
 
 // A sentence that asks for an appointment. "Appointments encouraged",
@@ -55,11 +55,14 @@ const isShelter = (resource) =>
 const hasPhone = (resource) => Boolean((resource.phone || '').trim());
 
 /**
- * { status, hotline, overnight, season, signUp, beds, askHours }
+ * { status, hotline, overnight, season, signUp, beds, askHours, next }
  *
  *   beds      a shelter whose hours say to call: the badge reads "Call about
  *             beds". It never says "open": we don't know whether a bed is free.
  *   askHours  hours that are just "Call for hours", on a record with a phone
+ *   next      on a closed place, when it next opens to a walk-in, or that it
+ *             never does: see nextOpening() in hours.js. What the description
+ *             asks for counts here as it does while the place is open.
  */
 export const placeStatus = (resource, clock) => {
   const hours = resource.hours || '';
@@ -77,6 +80,14 @@ export const placeStatus = (resource, clock) => {
     if (note === 'appointment') return { status: 'appointment', ...hotline };
     if (note === 'signUp') return { status: 'appointment', signUp: true, ...hotline };
     if (note === 'check') return { status: 'check', ...hotline };
+  }
+
+  if (read.status === 'closed' && !read.season && !read.hotline) {
+    const note = placeNote(resource);
+    // "Call or check before going": we can't promise the door opens at all.
+    if (note === 'check') return read;
+    const next = note === 'appointment' || note === 'signUp' ? { only: note } : nextOpening(hours, clock);
+    if (next) return { ...read, next };
   }
   return read;
 };

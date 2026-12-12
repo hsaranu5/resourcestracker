@@ -84,3 +84,44 @@ def badge_follows_the_clock(h):
         page.wait_for_function(
             """(name)=>[...document.querySelectorAll('.resource-item')].some(c=>c.querySelector('h3').innerText===name&&/^Closed/.test(c.querySelector('.badge-row .badge').innerText))""",
             arg=SWOPE, timeout=5000)
+
+
+@check('A1f at 320 px no closed badge takes a row it did not have, and "opens" stays in the page')
+def opens_fits_a_small_phone(h):
+    # Sunday 22:00 in Kansas City, when most places are closed.
+    measure = """()=>{
+      const out={closed:0,opens:0,changed:0,taller:[],shown:0,unsaid:0};
+      for(const c of document.querySelectorAll('.resource-item')){
+        const row=c.querySelector('.badge-row'); const b=row&&row.querySelector('.badge-closed');
+        if(!b) continue;
+        out.closed++;
+        const word=b.querySelector('.badge-opens');
+        if(word){
+          out.opens++;
+          if(!/opens/.test(b.textContent)) out.unsaid++;
+          if(word.getBoundingClientRect().width>2) out.shown++;
+        }
+        // Only the words A1f changed: these read "Closed now" before it.
+        if(!/^Closed · /.test(b.textContent)) continue;
+        out.changed++;
+        const with_=row.getBoundingClientRect().height;
+        const copy=b.cloneNode(true); const keep=b.innerHTML;
+        b.textContent='Closed now';
+        const without=row.getBoundingClientRect().height;
+        b.innerHTML=keep;
+        if(with_>without+1) out.taller.push(c.querySelector('h3').innerText+' '+copy.textContent);
+      }
+      return out;}"""
+    with h.session(fixture=True, viewport=(320, 568), clock='2026-12-21T04:00:00+00:00') as s:
+        page = s.open()
+        got = page.evaluate(measure)
+        assert got['closed'] >= 100 and got['opens'] >= 60 and got['changed'] > got['opens'], got
+        assert got['unsaid'] == 0, got
+        assert got['shown'] == 0, 'the word "opens" is drawn at 320 px: %r' % got
+        assert got['taller'] == [], got['taller']
+        text = badge(page, SWOPE)
+        assert text.replace('\n', ' ').replace('  ', ' ') in ('Closed · Mon 8:30 am', 'Closed · opens Mon 8:30 am'), text
+    # At 390 px the word is drawn.
+    with h.session(fixture=True, clock='2026-12-21T04:00:00+00:00') as s:
+        page = s.open()
+        assert badge(page, SWOPE) == 'Closed · opens Mon 8:30 am', badge(page, SWOPE)

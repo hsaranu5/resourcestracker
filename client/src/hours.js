@@ -588,6 +588,77 @@ export const openStatus = (hours, clock) => {
   return { status: 'closed', ...hotline };
 };
 
+/** A clock's calendar date moved on by whole days, as { day, year, month, date }. */
+const dayAfter = (clock, days) => {
+  const d = new Date(Date.UTC(clock.year, clock.month - 1, clock.date + days));
+  return { day: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
+};
+
+/**
+ * When a closed place next opens its door to someone who just walks up:
+ *
+ *   { day, minutes, today }   the next start within seven days
+ *   { only: 'appointment' }   every range is by appointment: it never opens to a walk-in
+ *   { only: 'signUp' }        the text asks people to sign up, register or order first
+ *   { only: 'phone' }         every range is by phone
+ *   null                      nothing to say
+ *
+ * It answers for the hours alone, and is asked only of a place that is closed
+ * (placeStatus). Ranges by appointment or by phone are passed over, so a
+ * center whose office takes appointments from 9 and whose pantry opens at 1
+ * says 1. Times whose days can't be pinned down ("every other week", no days
+ * at all) and nights give no answer: saying "opens" of them would promise
+ * more than the text does. A start with no end ("Lunch 12:00pm") counts; it
+ * is when to be there.
+ */
+export const nextOpening = (hours, clock) => {
+  if (!hours || !hours.trim()) return null;
+  const parsed = parseHours(hours);
+  if (parsed.always || !parsed.timed) return null;
+  if (parsed.signUp) return { only: 'signUp' };
+
+  const doors = parsed.pairs.filter((pair) => !pair.allDay);
+  if (doors.length > 0 && doors.every((pair) => pair.note)) {
+    return { only: doors.some((pair) => pair.note === 'appointment') ? 'appointment' : 'phone' };
+  }
+  const walkIn = doors.filter((pair) => !pair.note && !pair.noDays && !pair.unpinned && pair.nights.length === 0);
+  if (walkIn.length === 0) return null;
+
+  const today = asClock(clock);
+  for (let ahead = 0; ahead <= 7; ahead += 1) {
+    const when = ahead === 0 ? today : dayAfter(today, ahead);
+    let first = -1;
+    for (const pair of walkIn) {
+      if (!inSeason(pair.season, when) || !pairOn(pair, when)) continue;
+      for (const start of rangesOn(pair, when).map((r) => r.start).concat(pair.starts)) {
+        // Today only what is still to come; a week from today only what is under seven days off.
+        if (ahead === 0 && start <= today.minutes) continue;
+        if (ahead === 7 && start >= today.minutes) continue;
+        if (first < 0 || start < first) first = start;
+      }
+    }
+    if (first >= 0) return { day: when.day, minutes: first, today: ahead === 0 };
+  }
+  return null;
+};
+
+const DAY_NAME = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "1 pm", "8:30 am", "12 pm". */
+const clockWords = (minutes) => {
+  const hour = Math.floor(minutes / 60) % 24;
+  const minute = minutes % 60;
+  return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''} ${hour < 12 ? 'am' : 'pm'}`;
+};
+
+/** The second half of a closed badge: "opens 1 pm", "opens Mon 8:30 am", "by appointment". */
+const nextWords = (next) => {
+  if (next.only === 'appointment') return 'by appointment';
+  if (next.only === 'signUp') return 'sign up first';
+  if (next.only === 'phone') return 'by phone';
+  return `opens ${next.today ? '' : `${DAY_NAME[next.day]} `}${clockWords(next.minutes)}`;
+};
+
 /** The badge's words for a status, or '' when there is nothing to say. */
 export const statusLabel = (read) => {
   switch (read.status) {
@@ -602,7 +673,9 @@ export const statusLabel = (read) => {
     case 'phone': return 'By phone';
     case 'closed':
       if (read.season) return 'Closed for the season';
-      return read.hotline ? 'Closed now · Hotline 24/7' : 'Closed now';
+      // The phone line is the useful half, so it keeps its place.
+      if (read.hotline) return 'Closed now · Hotline 24/7';
+      return read.next ? `Closed · ${nextWords(read.next)}` : 'Closed now';
     default: return '';
   }
 };

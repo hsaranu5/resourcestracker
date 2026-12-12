@@ -500,6 +500,21 @@ body {
   margin: 0;
 }
 
+/* "Closed · opens Mon 8:30 am" is the longest badge. On a 320 px phone the
+   word "opens" is taken out of sight, not out of the page, so the badge stays
+   on its row and a screen reader still reads it. */
+@media (max-width: 359px) {
+  .badge-opens {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* "Call before you travel" block in the detail sheet. */
 .sheet-warn {
   display: flex;

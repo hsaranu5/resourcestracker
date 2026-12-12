@@ -438,7 +438,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with `window.print` stubbed to record the takeaway line's `textContent` at the moment it is called, the same setup and a click on "Print this page" records "Closed (as of printing)" (without `flushSync` it records "Open now")
   - [ ] with `TZ=UTC`, the takeaway rendered at 2026-12-14T23:00Z (Mon 17:00 in Kansas City), then `jest.setSystemTime` to 2026-12-15T06:30Z (Tue 00:30) and a click on Print, records "Tuesday, December 15" in the heading when `window.print` is called
   - [ ] with `TZ=UTC`, the takeaway rendered and printed at 2026-12-15T03:00Z (Mon 21:00 in Kansas City) records "Monday, December 14" (today's code and a browser-zone refresh both record Tuesday)
-- **A1k Events and posts on the same clock** (`EventsList.js:56-65`, `CommunityPosts.js:18-26,55`). After A1d.
+- **A1k Events and posts on the same clock** (`EventsList.js:56-65`, `CommunityPosts.js:18-26,55`). After A1d. As built: the three checks are in `client/src/community.test.js`.
 
   **Build.** The events list reads A1d's store, through a snapshot that is Kansas City's date plus the number of loaded events `eventOver` marks over at that tick, so it re-renders only when an event ends or the day turns (the list is short, 0 live events today, S6, so checking each event every minute costs nothing measurable): its grouping today depends only on the events and the category (`EventsList.js:56-65`), so with C1 keeping Events mounted, a list left on screen past midnight keeps yesterday's start-only event and its "Today" header. Posts read the store the same way, through the number of loaded posts whose `expiresAt` has passed, so a closure notice that ends at noon leaves the screen by 12:01; today it stays until the tab is left (`CommunityPosts.js:18-26,55`), though the server would no longer send it (`communityController.js:272`).
 
@@ -446,7 +446,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with fake timers, a post expiring at 12:00 is on screen at 11:59 and gone at 12:01 with no input
   - [ ] with fake timers, Events rendered at Mon 23:59 Kansas City with a start-only event at Mon 20:00 and one at Tue 10:00, advancing to Tue 00:01 with no other input removes the Monday event and moves the Tuesday one from "Tomorrow" to "Today"
   - [ ] an event Mon 10:00–12:00 rendered at 11:59 is gone at 12:01 with no other input
-- **A1f Say when it opens next** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge, `ResourceDetail.js`, `client/src/lib.test.js`).
+- **A1f Say when it opens next** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge, `ResourceDetail.js`, `client/src/lib.test.js`). As built: `nextOpening` is in `client/src/hours.js` and answers `{ day, minutes, today }`, `{ only: 'appointment' | 'signUp' | 'phone' }` or nothing; `placeStatus` (`status.js`) adds what the description asks for. A range that runs past midnight gives no opening time either, because A1i never calls a night open. "Seven days" is measured to the minute: SouthWoods says "opens Sat 10 am" from 10:01 the Saturday before. The 320 px check is in `e2e/checks/a1.py`. The admin editor's preview badge, which A1h had left passing only the hours, now passes the whole form.
 
   **Build.**
   - After A1d.

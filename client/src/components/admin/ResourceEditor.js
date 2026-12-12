@@ -371,7 +371,7 @@ const ResourceEditor = ({ id, go, onExpired, onSaved, prefill, overrides, import
             <strong>{form.name || 'Name'}</strong>
             {form.organization && <span className="adm-muted">{form.organization}</span>}
             <div className="adm-preview-badges">
-              <OpenBadge hours={form.hours} />
+              <OpenBadge resource={form} />
               <VerifiedWarning verified={form.verified} />
             </div>
             <span className="adm-muted"><Icon name="pin" size={12} /> {form.address || 'Address'}</span>

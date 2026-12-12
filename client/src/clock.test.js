@@ -65,7 +65,7 @@ test('at 12:30 Swope turns closed by itself, and only the badges whose words cha
     jest.advanceTimersByTime(MINUTE);
   });
 
-  expect(badgeOf(35)).toBe('Closed now');
+  expect(badgeOf(35)).toBe('Closed · opens 1 pm');
   expect(renders.get('35') - first.get('35')).toBe(1);
   const same = fixture.filter((r) =>
     statusLabel(placeStatus(r, at('Mon 10:00'))) === statusLabel(placeStatus(r, at('Mon 12:31'))));
@@ -123,5 +123,13 @@ test('coming back to the tab re-reads the time', () => {
   expect(container.textContent).toBe('Open now');
   jest.setSystemTime(at('Mon 12:30'));
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
-  expect(container.textContent).toBe('Closed now');
+  expect(container.textContent).toBe('Closed · opens 1 pm');
+});
+
+test('A1f: Swope goes from "Closed · opens 1 pm" at 12:59 to open at 13:00 with no input', () => {
+  jest.setSystemTime(at('Mon 12:59'));
+  const { container } = render(<OpenBadge resource={swope} />);
+  expect(container.textContent).toBe('Closed · opens 1 pm');
+  act(() => { jest.advanceTimersByTime(MINUTE); });
+  expect(container.textContent).toBe('Open now');
 });

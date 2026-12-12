@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { openStatus, kcClock } from './lib';
+import { openStatus, kcClock, placeStatus, statusLabel, learnServices } from './lib';
 import { parseHours } from './hours';
 import { at, kc } from './testClock';
 import fixture from './__fixtures__/resources.live.json';
@@ -426,7 +426,7 @@ describe('A1h place status: beds, and what the rest of the record says', () => {
   test('a sentence outside the hours that asks for an appointment speaks for the whole place (179)', () => {
     // Women's Employment Network: hours "Mon-Fri 9:00am-4:00pm", description "Call for an appointment or email from the website."
     expect(placeStatus(byId(179), at('Tue 10:00'))).toEqual({ status: 'appointment' });
-    expect(placeStatus(byId(179), at('Tue 20:00'))).toEqual({ status: 'closed' });
+    expect(placeStatus(byId(179), at('Tue 20:00'))).toEqual({ status: 'closed', next: { only: 'appointment' } });
   });
 
   test('"sign-up required" in the eligibility reads sign up first (103)', () => {
@@ -444,7 +444,7 @@ describe('A1h place status: beds, and what the rest of the record says', () => {
     // 163 "Apply online", 207 "Register for a Link2feed card"
     for (const id of [21, 100, 197, 163, 207]) {
       for (const when of [kc('2026-12-15 17:30'), kc('2026-12-16 11:30'), at('Tue 10:30')]) {
-        expect(placeStatus(byId(id), when)).toEqual(openStatus(byId(id).hours, when));
+        expect(placeStatus(byId(id), when)).toMatchObject(openStatus(byId(id).hours, when));
       }
     }
   });
@@ -495,5 +495,96 @@ describe('A1e events in Kansas City time', () => {
     expect(eventDayLabel('2026-12-26T18:00:00Z', now)).toBe('Saturday, Dec 26');
     expect(eventTimeRange('2026-12-14T18:00:00Z')).toBe('12:00 PM');
     expect(eventTimeRange('2026-12-14T18:00:00Z', '2026-12-14T20:30:00Z')).toBe('12:00 PM – 2:30 PM');
+  });
+});
+
+describe('A1f say when it opens next', () => {
+  beforeAll(() => learnServices(fixture));
+  const words = (id, when) => statusLabel(placeStatus(byId(id), when));
+  const HOURS = Array.from({ length: 24 }, (x, h) => h);
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const everyHour = (fn) => {
+    for (const day of DAYS) for (const h of HOURS) fn(at(`${day} ${String(h).padStart(2, '0')}:00`), `${day} ${h}:00`);
+  };
+
+  test('Swope: after lunch today, Monday morning from the weekend and from Friday evening', () => {
+    expect(words(35, at('Mon 12:30'))).toBe('Closed · opens 1 pm');
+    expect(words(35, at('Sun 22:00'))).toBe('Closed · opens Mon 8:30 am');
+    expect(words(35, at('Fri 17:00'))).toBe('Closed · opens Mon 8:30 am');
+    expect(words(35, at('Mon 07:00'))).toBe('Closed · opens 8:30 am');
+  });
+
+  test('an exclusion is respected: Catholic Charities at Mon 12:30 opens at 1 pm', () => {
+    expect(words(86, at('Mon 12:30'))).toBe('Closed · opens 1 pm');
+  });
+
+  test('only a closed place gets an opening time', () => {
+    const quiet = new Set(['check', 'unknown', 'phone', 'appointment', 'hotline', 'always', 'open', 'closing']);
+    everyHour((when, label) => {
+      for (const r of fixture) {
+        const read = placeStatus(r, when);
+        if (quiet.has(read.status) && read.next) throw new Error(`${r.id} ${r.name} at ${label}: ${read.status} with an opening time`);
+        if (read.next && (read.hotline || read.season)) throw new Error(`${r.id} at ${label}: an opening time beside a hotline or a season`);
+      }
+    });
+    expect(words(46, at('Sun 22:00'))).toBe('Closed now · Hotline 24/7');
+  });
+
+  test('a start with no end counts: TLFRC lunch at 12 pm, Hope City dinner at 7:30 pm', () => {
+    expect(words(16, at('Mon 10:30'))).toBe('Closed · opens 12 pm');
+    expect(words(128, at('Mon 16:00'))).toBe('Closed · opens 7:30 pm');
+  });
+
+  test('a week of the month: SouthWoods opens Saturday the 19th, and says nothing twelve days ahead', () => {
+    expect(words(213, kc('2026-12-14 10:00'))).toBe('Closed · opens Sat 10 am');
+    expect(words(213, kc('2026-12-07 10:00'))).toBe('Closed now');
+    // Seven days exactly is the edge: Saturday the 12th at 9:59 is over seven days off, at 10:01 under.
+    expect(words(213, kc('2026-12-12 09:59'))).toBe('Closed now');
+    expect(words(213, kc('2026-12-12 10:01'))).toBe('Closed · opens Sat 10 am');
+  });
+
+  test('a place that takes no walk-ins never "opens"', () => {
+    const closedWords = new Map();
+    const ids = [30, 93, 123, 137, 154, 179, 184, 212, 220, 229, 265, 103, 216, 18, 266];
+    everyHour((when) => {
+      for (const id of ids) {
+        const read = placeStatus(byId(id), when);
+        if (read.status !== 'closed') continue;
+        if (!closedWords.has(id)) closedWords.set(id, new Set());
+        closedWords.get(id).add(statusLabel(read));
+      }
+    });
+    const said = (id) => [...(closedWords.get(id) || [])];
+    for (const id of [30, 93, 123, 137, 154, 179, 184, 212, 220, 229, 265]) expect([id, said(id)]).toEqual([id, ['Closed · by appointment']]);
+    for (const id of [103, 216]) expect([id, said(id)]).toEqual([id, ['Closed · sign up first']]);
+    expect(said(18)).toEqual(['Closed now']);
+    expect(said(266)).toEqual(['Closed · by phone']);
+  });
+
+  test('ranges by appointment are passed over: Bishop Sullivan says its pantry hours', () => {
+    expect(words(22, at('Sun 22:00'))).toBe('Closed · opens Mon 1 pm');
+    expect(words(23, at('Sun 22:00'))).toBe('Closed · opens Mon 9 am');
+  });
+
+  test('Shelter KC between intake and check-in opens at 3:30 pm', () => {
+    expect(words(47, at('Mon 15:10'))).toBe('Closed · opens 3:30 pm');
+  });
+
+  test('the opening time is always ahead, within seven days, and the place really is not closed then', () => {
+    const DAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    everyHour((when, label) => {
+      const now = kcClock(when);
+      for (const r of fixture) {
+        const { next } = placeStatus(r, when);
+        if (!next || next.only) continue;
+        const ahead = (next.day - now.day + 7) % 7 || (next.today ? 0 : 7);
+        const then = new Date(when.getTime() + (ahead * 1440 + next.minutes - now.minutes) * 60000);
+        const gap = then.getTime() - when.getTime();
+        if (gap <= 0 || gap >= 7 * 86400000) throw new Error(`${r.id} at ${label}: ${JSON.stringify(next)}`);
+        const read = placeStatus(r, then);
+        if (read.status === 'closed') throw new Error(`${r.id} ${r.hours} at ${label}: says ${JSON.stringify(next)} but is closed then`);
+      }
+    });
+    expect(DAY.Mon).toBe(1);
   });
 });
