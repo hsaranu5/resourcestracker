@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl, placeStatus, organizationLine, confirmNote } from '../lib';
+import {
+  categoryOf, googleMapsUrl, placeStatus, organizationLine, confirmNote, addressesInHours, FARES_URL
+} from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { track } from '../usage';
 
@@ -11,6 +13,7 @@ import { track } from '../usage';
 const ResourceDetail = ({ resource, onClose }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
+  const addresses = addressesInHours(resource);
   const services = (resource.services || '').split(';').map((s) => s.trim()).filter(Boolean);
   const read = placeStatus(resource);
   const hotlineToo = Boolean(read.hotline) && read.status !== 'hotline';
@@ -49,7 +52,24 @@ const ResourceDetail = ({ resource, onClose }) => {
           )}
         </div>
 
-        {maps && (
+        {addresses ? (
+          // Hours that name a second address: each gets its own link, said
+          // with the hours it belongs to.
+          <div className="sheet-addresses">
+            {addresses.map((a) => (
+              <a
+                key={a.address}
+                className="sheet-maps-button"
+                href={a.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track('directions', { label: String(resource.id) })}
+              >
+                <Icon name="directions" size={16} /> {a.when} · {a.address}
+              </a>
+            ))}
+          </div>
+        ) : maps && (
           <a
             className="sheet-maps-button"
             href={maps}
@@ -59,6 +79,12 @@ const ResourceDetail = ({ resource, onClose }) => {
           >
             <Icon name="directions" size={16} /> Google Maps
           </a>
+        )}
+        {(addresses || maps) && (
+          <p className="sheet-fare">
+            KC buses are no longer fare-free. Fares:{' '}
+            <a href={FARES_URL} target="_blank" rel="noopener noreferrer">ridekc.org/fares</a>
+          </p>
         )}
 
         {services.length > 0 && (

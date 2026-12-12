@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
-import { categoryOf, googleMapsUrl, organizationLine } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine, addressesInHours } from '../lib';
 import { track } from '../usage';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 
@@ -124,9 +124,10 @@ const FlyToSelection = ({ selectedResource, markerRefs, clusterFor, compact }) =
 };
 
 // One resource inside a popup — shared by single pins and cluster stacks.
-export const PopupResource = ({ resource }) => {
+export const PopupResource = ({ resource, onShowDetail }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
+  const twoAddresses = Boolean(addressesInHours(resource));
   return (
     <div className="popup-body">
       <h3>{resource.name}</h3>
@@ -142,7 +143,12 @@ export const PopupResource = ({ resource }) => {
       {resource.distanceMiles != null && (
         <p className="popup-distance">{resource.distanceMiles.toFixed(1)} mi away</p>
       )}
-      {maps && (
+      {twoAddresses && (
+        <button className="popup-directions popup-two" onClick={() => onShowDetail && onShowDetail(resource)}>
+          <Icon name="directions" size={12} /> Two addresses: see details
+        </button>
+      )}
+      {maps && !twoAddresses && (
         <a
           className="popup-directions"
           href={maps}
@@ -158,7 +164,7 @@ export const PopupResource = ({ resource }) => {
 };
 
 const MapView = ({
-  resources, userLocation, radiusMiles, selectedResource, onResourceSelect, theme,
+  resources, userLocation, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
   compact = false
 }) => {
   const center = [userLocation.latitude, userLocation.longitude];
@@ -223,7 +229,7 @@ const MapView = ({
                 )}
                 <div className={cluster.members.length > 1 ? 'popup-cluster-list' : ''}>
                   {cluster.members.map((member) => (
-                    <PopupResource key={member.id} resource={member} />
+                    <PopupResource key={member.id} resource={member} onShowDetail={onShowDetail} />
                   ))}
                 </div>
               </Popup>

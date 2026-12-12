@@ -16,11 +16,14 @@ import Icon from './icons';
 import { track, startUsage } from './usage';
 import {
   CATEGORIES, KC_CENTER, OFFLINE_RADIUS_MI,
-  haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE, learnServices
+  haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE, learnServices,
+  isFindable
 } from './lib';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 const RADII = [1, 3, 5, 10, 25];
+// How far past the radius a place known only by its ZIP may be and still show.
+const ZIP_SLACK_MI = 3;
 
 // One extra path, so no router dependency. The dev server and the production
 // catch-all both serve index.html for unknown paths.
@@ -174,14 +177,21 @@ function PublicApp() {
 
   const withDistance = useMemo(
     () =>
-      resources.map((r) => ({
-        ...r,
-        distanceMiles:
-          r.latitude != null && r.longitude != null
+      resources.map((r) => {
+        const mapped = r.latitude != null && r.longitude != null;
+        // A walk-in place we have no coordinates for: all we know is its ZIP.
+        const centre = !mapped && isFindable(r) ? zipCentroids[(r.zip_code || '').trim().slice(0, 5)] : null;
+        return {
+          ...r,
+          distanceMiles: mapped
             ? haversineMiles(userLocation.latitude, userLocation.longitude, r.latitude, r.longitude)
+            : null,
+          zipMiles: centre
+            ? haversineMiles(userLocation.latitude, userLocation.longitude, centre.latitude, centre.longitude)
             : null
-      })),
-    [resources, userLocation]
+        };
+      }),
+    [resources, userLocation, zipCentroids]
   );
 
   // Nearest first from a real origin, by name without one.
@@ -202,6 +212,10 @@ function PublicApp() {
         // No origin means no honest radius: show everything rather than trim
         // the list against a point the visitor never chose.
         if (showDistance && r.distanceMiles != null && r.distanceMiles > radius) return false;
+        // No coordinates, only a ZIP: drop it when it is clearly out of reach,
+        // and never call it near. 99 % of mapped places lie within 3.3 miles
+        // of their ZIP's centre, so the ZIP gets the radius plus this much.
+        if (showDistance && r.zipMiles != null && r.zipMiles > radius + ZIP_SLACK_MI) return false;
         if (q) {
           const haystack = [r.name, r.organization, r.services, r.description, r.zip_code, r.address]
             .filter(Boolean).join(' ').toLowerCase();
@@ -402,6 +416,7 @@ function PublicApp() {
       radiusMiles={radius}
       selectedResource={selectedResource}
       onResourceSelect={selectResource}
+      onShowDetail={showDetail}
       theme={theme}
       compact={compact}
     />

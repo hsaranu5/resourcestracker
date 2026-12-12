@@ -1,10 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote } from '../lib';
+import {
+  categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours
+} from '../lib';
 import { useOpenStatus } from '../clock';
 import { track } from '../usage';
 
 const OPENS = '· opens ';
+
+const zipOf = (r) => (r.zip_code || '').trim().slice(0, 5);
 
 /**
  * The status badge of a place: what placeStatus() says, in the words of
@@ -39,8 +43,8 @@ export const VerifiedWarning = ({ resource, className = 'badge badge-warn' }) =>
   );
 };
 
-/** No street address: a phone or text line, useful from anywhere. */
-export const isPhoneOnly = (r) => r.latitude == null || r.longitude == null;
+/** Nowhere to walk in: a phone or text line, useful from anywhere, or a place that gives its address by phone. */
+export const isPhoneOnly = (r) => !isFindable(r);
 
 const ResourceList = ({
   resources,
@@ -73,12 +77,17 @@ const ResourceList = ({
   // Phone and text lines have no distance, so a distance-sorted list dumps
   // them at the bottom looking like the least relevant results. They are not —
   // they work from anywhere. Give them their own labelled block instead.
+  // A walk-in place whose coordinates we lack is not one of them: it stays in
+  // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
   const phoneOnly = resources.filter(isPhoneOnly);
 
   const card = (resource) => {
     const cat = categoryOf(resource.type);
     const maps = googleMapsUrl(resource);
+    // Hours that name a second address: one Directions link would send some
+    // visitors to the wrong one. The sheet has a link for each.
+    const twoAddresses = Boolean(addressesInHours(resource));
     const tel = resource.phone ? resource.phone.replace(/[^\d+]/g, '') : null;
     return (
       <div
@@ -108,6 +117,12 @@ const ResourceList = ({
           {showDistance && resource.distanceMiles != null && (
             <span className="distance">
               {resource.distanceMiles < 0.1 ? '< 0.1' : resource.distanceMiles.toFixed(1)} mi
+            </span>
+          )}
+          {/* A walk-in place we have no coordinates for: say so, don't guess. */}
+          {showDistance && resource.distanceMiles == null && !isPhoneOnly(resource) && (
+            <span className="distance distance-unknown">
+              {zipOf(resource) ? `In ${zipOf(resource)} · ` : ''}distance not known
             </span>
           )}
         </div>
@@ -152,7 +167,15 @@ const ResourceList = ({
               <Icon name="phone" size={13} /> {resource.phone}
             </a>
           )}
-          {maps && (
+          {twoAddresses && (
+            <button
+              className="action"
+              onClick={(e) => { e.stopPropagation(); onShowDetail(resource); }}
+            >
+              <Icon name="directions" size={13} /> Two addresses: see details
+            </button>
+          )}
+          {maps && !twoAddresses && (
             <a
               className="action"
               href={maps}

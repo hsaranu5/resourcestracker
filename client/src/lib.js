@@ -90,16 +90,71 @@ export const confirmNote = (place) => {
   };
 };
 
+// "407 S Claiborne Road", "2301 Holmes Street, 5th Floor".
+const STREET_NUMBER = /^\s*\d+[a-z]?\s+\S/i;
+// "Independence Ave & Monroe Ave", "39th and Troost": two names joined, one of
+// them a street by its word or its number. "Call for location" is neither.
+const JOINED = /[a-z0-9.]\s*(?:&|\band\b|\bat\b)\s*[a-z0-9]/i;
+const STREET_WORD = /\b(?:ave(?:nue)?|st(?:reet)?|blvd|boulevard|rd|road|dr(?:ive)?|pkwy|parkway|hwy|highway|ln|lane|ter(?:race)?|pl(?:ace)?|trfy|trafficway|ct|court|\d+(?:st|nd|rd|th))\b/i;
+
 /**
- * Google Maps handoff. Coordinates when we have them, address search otherwise.
+ * Whether a place (or an event) can be found on a map: it has coordinates, or
+ * its address starts with a street number, or it names an intersection.
+ * "Confidential - call hotline", "Phone only" and a bare city are none of
+ * these, and get no Directions link and no pin: such a place is reached by
+ * phone.
  */
-export const googleMapsUrl = (r) => {
-  if (r.latitude != null && r.longitude != null) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}`;
-  }
-  const q = [r.address, r.city, r.state, r.zip_code || r.zipCode].filter(Boolean).join(', ');
-  return q ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}` : null;
+export const isFindable = (place) => {
+  if (place.latitude != null && place.longitude != null) return true;
+  const address = place.address || '';
+  return STREET_NUMBER.test(address) || (JOINED.test(address) && STREET_WORD.test(address));
 };
+
+const mapsTo = (destination, mode) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${mode}`;
+
+/**
+ * Google Maps handoff, for a findable place only: coordinates when we have
+ * them, the address otherwise. It asks for the bus route, because many of the
+ * people this serves have no car; driving and walking stay one tap away
+ * inside Google Maps.
+ */
+export const googleMapsUrl = (r, mode = 'transit') => {
+  if (!isFindable(r)) return null;
+  if (r.latitude != null && r.longitude != null) return mapsTo(`${r.latitude},${r.longitude}`, mode);
+  const q = [r.address, r.city, r.state, r.zip_code || r.zipCode].filter(Boolean).join(', ');
+  return mapsTo(encodeURIComponent(q), mode);
+};
+
+// "(at 1200 Energy Center Dr)": a bracket in the hours that names another street address.
+const AT_ADDRESS = /\(\s*at\s+(\d+[a-z]?\s+[^)]+)\)/i;
+
+/**
+ * The addresses of a place whose hours name a second one, each with the hours
+ * it belongs to and its own Directions link, or null for every other place:
+ *
+ *   "2nd Thu 1:00pm; 3rd Sat 12:00pm (at 1200 Energy Center Dr)"
+ *   -> [{ when: '2nd Thu 1:00pm', address: '555 W Main Street', url },
+ *       { when: '3rd Sat 12:00pm', address: '1200 Energy Center Dr', url }]
+ *
+ * The second link searches for that street address with the record's city and
+ * state, never the stored coordinates: those are the first address's.
+ */
+export const addressesInHours = (resource) => {
+  const hours = resource.hours || '';
+  if (!AT_ADDRESS.test(hours)) return null;
+  return hours.split(/;|\n/).map((s) => s.trim()).filter(Boolean).map((segment) => {
+    const found = AT_ADDRESS.exec(segment);
+    if (!found) return { when: segment, address: resource.address || '', url: googleMapsUrl(resource) };
+    const address = found[1].trim();
+    const q = [address, resource.city, resource.state].filter(Boolean).join(', ');
+    return { when: segment.replace(AT_ADDRESS, '').trim(), address, url: mapsTo(encodeURIComponent(q), 'transit') };
+  });
+};
+
+// Where the fares are. The sheet says it under Directions: someone about to
+// open a bus route needs to know first that the bus costs money again.
+export const FARES_URL = 'https://ridekc.org/fares';
 
 // ---------------------------------------------------------------------------
 // ZIP → approximate centre, derived from the catalogue itself.
