@@ -4,7 +4,7 @@ in the search box, and the Events chips. The rules are unit-tested
 (client/src/empty.test.js); these check layout, focus and real taps."""
 import os
 import re
-from harness import check, rect, set_zip, FIXTURE
+from harness import check, rect, set_zip, FIXTURE, BASE_URL
 from checks.b1 import hold, RESOURCES
 
 CLOCK = '2026-12-14T16:00:00+00:00'
@@ -460,3 +460,182 @@ def offline_retry(h):
         page.wait_for_function("!document.querySelector('.found-line')", timeout=5000)
         assert len(asked) == 2, asked
         assert page.locator('.found-count').inner_text().strip() == '267 found'
+
+
+# ---------------------------------------------------------------- B3e
+# Offline start after one visit. The rules (which files a page names, what is
+# a stray) are unit-tested (client/src/serviceWorker.test.js). Here a real
+# worker stores a real build, the HTTP cache is cleared and the network is cut.
+# The stand-in (e2e/serve.js) plays the failing files and the second release,
+# because a worker's own requests can't be reached by a Playwright route.
+
+CACHED = """async () => { const out = [];
+  for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) out.push(new URL(r.url).pathname);
+  return out.sort(); }"""
+SAVED_PAGE = """async () => { const r = await caches.match('/index.html'); if (!r) return null;
+  return {text: await r.text(), cacheControl: r.headers.get('cache-control')}; }"""
+CRISIS = """() => [...document.querySelectorAll('.crisis-line')].map(a => a.getAttribute('href'))"""
+
+
+def build_files():
+    """The page's script and stylesheet and the ZIP table, as the local build names them."""
+    import json
+    from harness import ROOT
+    html = (ROOT / 'client' / 'build' / 'index.html').read_text()
+    script = re.search(r'src="(/static/js/main\.[^"]+\.js)"', html).group(1)
+    sheet = re.search(r'href="(/static/css/main\.[^"]+\.css)"', html).group(1)
+    files = json.loads((ROOT / 'client' / 'build' / 'asset-manifest.json').read_text())['files']
+    table = next(v for k, v in files.items() if k.startswith('kc-zips') and v.endswith('.js'))
+    return script, sheet, table
+
+
+def as_release_b(path):
+    """The name e2e/serve.js gives a file in its second release."""
+    return re.sub(r'([0-9a-f]{8})(\.chunk\.js|\.js|\.css)$', r'\1b\2', path)
+
+
+def release(which):
+    import urllib.request
+    from harness import BASE_URL
+    urllib.request.urlopen(BASE_URL + '/__e2e/release?as=' + which).read()
+
+
+def answer(path, how):
+    from checks.a4 import stand_in
+    stand_in(path, how)
+
+
+def visit(s, path='/'):
+    """Load the page and wait until the worker controls it: it has installed, and every file is stored."""
+    page = s.open(path)
+    page.wait_for_function('navigator.serviceWorker && navigator.serviceWorker.controller', timeout=30000)
+    return page
+
+
+def network(s, on):
+    """network(s, True) is online, network(s, False) offline. The throttled
+    sessions have their own network emulation, which a plain
+    ctx.set_offline() does not override: cut or restore it there too."""
+    s.ctx.set_offline(not on)
+    s.cdp.send('Network.enable')
+    s.cdp.send('Network.emulateNetworkConditions', {
+        'offline': not on, 'latency': 0, 'downloadThroughput': -1, 'uploadThroughput': -1})
+
+
+def go_offline_and_reload(s, page):
+    """Clear the HTTP cache (keeping site storage), cut the network, reload."""
+    s.cdp.send('Network.enable')
+    s.cdp.send('Network.clearBrowserCache')
+    network(s, False)
+    page.reload()
+    page.wait_for_selector('.resource-item', timeout=15000)
+    page.wait_for_selector('.found-line', timeout=5000)
+
+
+def assert_started(page, what):
+    """The app is running from the saved list, with B3b's line and the crisis numbers."""
+    line = page.locator('.found-line').inner_text().strip()
+    assert line.startswith('Offline · saved '), (what, line)
+    assert page.locator('.resource-item').count() > 100, (what, page.locator('.resource-item').count())
+    assert page.evaluate(CRISIS) == ['tel:988', 'tel:211', 'tel:8164744599'], (what, page.evaluate(CRISIS))
+
+
+@check('B3e after one online visit, with the HTTP cache cleared and the network off, a reload starts the app from the saved list with the crisis numbers; a ZIP still sets the origin; a page load with the same files changes nothing', live=False)
+def offline_start(h):
+    script, sheet, table = build_files()
+    for phone, size in ((True, (390, 664)), (False, (1280, 800))):
+        with h.session(phone=phone, viewport=size, clock=CLOCK) as s:
+            page = visit(s)
+            kept = page.evaluate(CACHED)
+            for need in (script, sheet, table, '/index.html', '/asset-manifest.json'):
+                assert need in kept, (need, kept)
+            # A second online load names the same files: the stored page is left alone.
+            page.reload()
+            page.wait_for_selector('.resource-item')
+            page.wait_for_timeout(1500)
+            saved = page.evaluate(SAVED_PAGE)
+            assert saved and saved['cacheControl'] == 'no-cache', 'the page was swapped though it names the same files: %s' % saved
+            go_offline_and_reload(s, page)
+            assert_started(page, size)
+            set_zip(page, '64102')
+            assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+
+
+@check('B3e with the ZIP table answering 404, the worker still becomes active and the same offline reload starts the app with the crisis numbers', live=False)
+def offline_start_without_the_table(h):
+    script, sheet, table = build_files()
+    answer(table, '404')
+    try:
+        with h.session(clock=CLOCK) as s:
+            page = visit(s)
+            kept = page.evaluate(CACHED)
+            assert table not in kept and script in kept and sheet in kept, kept
+            go_offline_and_reload(s, page)
+            assert_started(page, 'no table')
+    finally:
+        answer(table, 'file')
+
+
+@check('B3e when a file of the page fails (its stylesheet answers 404) the worker does not install and stores nothing; the next visit, with the file back, does', live=False)
+def install_needs_the_page_files(h):
+    script, sheet, table = build_files()
+    answer(sheet, '404')
+    try:
+        with h.session(clock=CLOCK) as s:
+            page = s.open()
+            page.wait_for_timeout(4000)
+            reg = page.evaluate("""async () => { const r = await navigator.serviceWorker.getRegistration();
+              return r ? {active: !!r.active} : null; }""")
+            assert not reg or not reg['active'], reg
+            assert page.evaluate("!navigator.serviceWorker.controller")
+            assert '/index.html' not in page.evaluate(CACHED)
+            answer(sheet, 'file')
+            page.reload()
+            page.wait_for_function('navigator.serviceWorker && navigator.serviceWorker.controller', timeout=30000)
+            assert sheet in page.evaluate(CACHED)
+    finally:
+        answer(sheet, 'file')
+
+
+@check('B3e across a release: B whose script fails leaves A starting offline; B in full is swapped in, B starts offline, and no file only an older build named is kept', live=False)
+def release_swap(h):
+    script, sheet, table = build_files()
+    b_script, b_sheet = as_release_b(script), as_release_b(sheet)
+    stray = '/static/js/main.00000000.js'
+    release('a')
+    try:
+        with h.session(clock=CLOCK) as s:
+            page = visit(s)
+            page.evaluate("""async (path) => { const c = await caches.open('kc-shell-v2');
+              await c.put(path, new Response('// an older build', {headers: {'Content-Type': 'application/javascript'}})); }""", stray)
+            assert stray in page.evaluate(CACHED)
+
+            # B's page arrives and its script does not: the visitor is left with A.
+            release('b')
+            answer(b_script, '404')
+            page.goto(BASE_URL + '/')
+            page.wait_for_timeout(2500)
+            saved = page.evaluate(SAVED_PAGE)
+            assert script in saved['text'] and b_script not in saved['text'], 'the page was swapped though its script failed'
+            assert b_script not in page.evaluate(CACHED)
+            go_offline_and_reload(s, page)
+            assert_started(page, 'A after a failed B')
+            assert page.evaluate("document.querySelector('script[src*=\"/static/js/main.\"]').getAttribute('src')") == script
+
+            # B in full: it is stored, then swapped in.
+            network(s, True)
+            answer(b_script, 'file')
+            page.goto(BASE_URL + '/')
+            page.wait_for_function("""async (name) => { const r = await caches.match('/index.html');
+              return !!r && (await r.text()).includes(name); }""", arg=b_script, timeout=20000)
+            page.wait_for_function("""async () => (await caches.keys()).length === 1""", timeout=5000)
+            kept = page.evaluate(CACHED)
+            assert b_script in kept and b_sheet in kept, kept
+            assert stray not in kept, 'a file only an older build named was kept: %s' % kept
+            assert script in kept, 'the build being replaced should stay for a tab that still runs it: %s' % kept
+            go_offline_and_reload(s, page)
+            assert_started(page, 'B')
+            assert page.evaluate("document.querySelector('script[src*=\"/static/js/main.\"]').getAttribute('src')") == b_script
+    finally:
+        release('a')
+        answer(b_script, 'file')

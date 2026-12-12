@@ -16,6 +16,12 @@
  *   /__e2e/answer?path=/static/js/x.js&as=page-once   the page, 200 text/html, once; then the file
  *   /__e2e/answer?path=/static/js/x.js&as=404         404 every time
  *   /__e2e/answer?path=/static/js/x.js&as=file        back to normal
+ *
+ * It can also play a second release: /__e2e/release?as=b serves index.html and
+ * asset-manifest.json naming every built file with a "b" added to its hash
+ * (main.1a2b3c4d.js -> main.1a2b3c4db.js; the same bytes), so two builds with
+ * different script names can be visited in one browser. ?as=a goes back. The
+ * renamed files can be made to fail with /__e2e/answer like any other path.
  */
 const http = require('http');
 const fs = require('fs');
@@ -49,6 +55,12 @@ const api = (req, res, pathname) => {
 };
 
 const odd = new Map();   // path -> 'page-once' | '404'
+let release = 'a';       // 'b': the build under other file names
+
+// "b" after the 8-digit hash of a file under /static/, in text that names them.
+const HASHED = /([0-9a-f]{8})(\.chunk\.js|\.js|\.css)(?!\.map)/g;
+const asRelease = (text) => text.replace(HASHED, '$1b$2');
+const BACK = /(\/static\/(?:js|css)\/[^/]*\.[0-9a-f]{8})b(\.chunk\.js|\.js|\.css)$/;
 
 http.createServer((req, res) => {
   const { pathname, searchParams } = new URL(req.url, 'http://localhost');
@@ -56,6 +68,11 @@ http.createServer((req, res) => {
   if (pathname === '/__e2e/answer') {
     if (searchParams.get('as') === 'file') odd.delete(searchParams.get('path'));
     else odd.set(searchParams.get('path'), searchParams.get('as'));
+    res.writeHead(204);
+    return res.end();
+  }
+  if (pathname === '/__e2e/release') {
+    release = searchParams.get('as') === 'b' ? 'b' : 'a';
     res.writeHead(204);
     return res.end();
   }
@@ -69,7 +86,9 @@ http.createServer((req, res) => {
     return res.end(fs.readFileSync(path.join(BUILD, 'index.html')));
   }
 
-  let file = path.join(BUILD, path.normalize(decodeURIComponent(pathname)));
+  const renamed = BACK.exec(pathname);
+  const real = renamed && release === 'b' ? renamed[1] + renamed[2] : pathname;
+  let file = path.join(BUILD, path.normalize(decodeURIComponent(real)));
   if (!file.startsWith(BUILD)) { res.writeHead(403); return res.end(); }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     if (pathname.startsWith('/static/')) {
@@ -77,6 +96,11 @@ http.createServer((req, res) => {
       return res.end('Not found');
     }
     file = path.join(BUILD, 'index.html');
+  }
+  if (release === 'b' && /(index\.html|asset-manifest\.json)$/.test(file)) {
+    const body = zlib.gzipSync(asRelease(fs.readFileSync(file, 'utf8')));
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)], 'Cache-Control': 'no-cache', 'Content-Encoding': 'gzip' });
+    return res.end(body);
   }
   const hashed = /\/static\//.test(file);
   const type = TYPES[path.extname(file)] || 'application/octet-stream';
