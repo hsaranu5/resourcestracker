@@ -4,7 +4,7 @@ import { categoryOf, openStatus, googleMapsUrl } from '../lib';
 import { track } from '../usage';
 
 export const OpenBadge = ({ hours }) => {
-  const status = openStatus(hours);
+  const { status } = openStatus(hours);
   if (status === 'always') return <span className="badge badge-open">Open 24/7</span>;
   if (status === 'open') return <span className="badge badge-open">Open now</span>;
   if (status === 'closing') return <span className="badge badge-closing">Closing soon</span>;

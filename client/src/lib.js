@@ -1,6 +1,6 @@
 /**
  * Shared helpers for the map-first UI, mirroring the iOS app's behavior:
- * category colors/icons, distance math, and "Open now" / "Open 24/7" badges.
+ * category colors/icons, distance math, and (from hours.js) the open-now badges.
  */
 
 export const KC_CENTER = { latitude: 39.0997, longitude: -94.5786 };
@@ -143,94 +143,6 @@ export const haversineMiles = (lat1, lon1, lat2, lon2) => {
   return 2 * R * Math.asin(Math.sqrt(a));
 };
 
-// ---------------------------------------------------------------------------
-// Open-now detection from free-text hours like:
-//   "Mon 10:00am-4:00pm; Tue-Thu 9:00am-4:00pm"
-//   "Showers Tue & Thu 7:00am-10:30am"
-//   "24/7"  ·  "Daily 8am-5pm"
-// Best effort: anything we can't parse simply gets no badge.
-// ---------------------------------------------------------------------------
-
-const DAY_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-const DAY_TOKEN = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/gi;
-const DAY_RANGE = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*(?:-|–|to)\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i;
-const TIME_RANGE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i;
-
-const toMinutes = (hourStr, minStr, meridiem, fallbackMeridiem) => {
-  let h = parseInt(hourStr, 10);
-  const m = minStr ? parseInt(minStr, 10) : 0;
-  const mer = (meridiem || fallbackMeridiem || '').toLowerCase();
-  if (mer === 'pm' && h !== 12) h += 12;
-  if (mer === 'am' && h === 12) h = 0;
-  return h * 60 + m;
-};
-
-const daysInSegment = (segment) => {
-  if (/\b(daily|every\s*day|7\s*days)\b/i.test(segment)) return new Set([0, 1, 2, 3, 4, 5, 6]);
-
-  const days = new Set();
-  const range = segment.match(DAY_RANGE);
-  if (range) {
-    let d = DAY_INDEX[range[1].slice(0, 3).toLowerCase()];
-    const end = DAY_INDEX[range[2].slice(0, 3).toLowerCase()];
-    days.add(d);
-    while (d !== end) { d = (d + 1) % 7; days.add(d); }
-    // Strip the range so lone tokens on either side ("Sat" in "Mon-Fri, Sat") still count below.
-    segment = segment.replace(DAY_RANGE, '');
-  }
-  for (const token of segment.match(DAY_TOKEN) || []) {
-    days.add(DAY_INDEX[token.slice(0, 3).toLowerCase()]);
-  }
-  return days;
-};
-
-// Week-of-month and every-other-week markers. When any of these appears, the
-// weekday-only parser below is not enough to know if a place is open — "2nd &
-// 4th Tue" read naively looks like *every* Tuesday, which would badge a clinic
-// "Open now" on a 1st Tuesday when it's shut. We deliberately return 'check'
-// instead of guessing, matching the iOS OpeningHours behavior. A wasted trip
-// here can mean miles on foot.
-const CONDITIONAL = /\b(1st|2nd|3rd|4th|first|second|third|fourth|every other|bi-?weekly|of (?:each|the) month|monthly)\b/i;
-
-// How close to closing time we start warning, in minutes.
-const CLOSING_SOON_MIN = 60;
-
-/**
- * Returns 'always' | 'open' | 'closing' | 'closed' | 'check' | 'unknown'.
- *
- *   always  — 24/7
- *   open    — open right now
- *   closing — open now, but within CLOSING_SOON_MIN of closing
- *   closed  — parseable hours, but not open right now
- *   check   — hours depend on week-of-month, or couldn't be parsed
- *   unknown — no hours string at all
- */
-export const openStatus = (hours, now = new Date()) => {
-  if (!hours || !hours.trim()) return 'unknown';
-  if (/24\s*\/\s*7|24\s*hours/i.test(hours)) return 'always';
-  if (CONDITIONAL.test(hours)) return 'check';
-
-  const today = now.getDay();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  let parsedAnything = false;
-
-  for (const segment of hours.split(/;|\n/)) {
-    const time = segment.match(TIME_RANGE);
-    if (!time) continue;
-    const days = daysInSegment(segment);
-    if (days.size === 0) continue;
-    parsedAnything = true;
-    if (!days.has(today)) continue;
-
-    // "10:00-4:00pm" style: infer a missing first meridiem from the second.
-    const start = toMinutes(time[1], time[2], time[3], time[6]);
-    const end = toMinutes(time[4], time[5], time[6]);
-    if (nowMin >= start && nowMin < end) {
-      return end - nowMin <= CLOSING_SOON_MIN ? 'closing' : 'open';
-    }
-  }
-
-  // Hours were written down but we couldn't line any up with a real time range —
-  // safer to say "check" than to assert "closed" and turn someone away.
-  return parsedAnything ? 'closed' : 'check';
-};
+// Open-now detection from the free-text hours lives in hours.js; it is handed
+// on from here so the components keep one place to import from.
+export { openStatus, kcClock, parseHours } from './hours';

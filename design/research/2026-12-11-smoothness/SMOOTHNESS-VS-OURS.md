@@ -282,7 +282,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   **Build.** `client/src/App.test.js` is the Create React App placeholder (it looks for "learn react" text, which the app doesn't have), so it fails today; replace it with a render smoke test. react-leaflet 5 and axios 1.13 ship as ESM, which Create React App's Jest won't transform, so set `jest.transformIgnorePatterns` in `client/package.json` and mock `leaflet` in the smoke test. Copy the frozen list `design/research/2026-12-11-smoothness/qa/fixtures/resources-2026-12-12.json` (the live `GET /api/resources` of 2026-12-12, 267 records) as the test fixture, not a fresh download: every count and id in this plan was read from that file, so an admin edit in the meantime can't fail a correct build. Only B1b and B1c read the live list.
 
   **Check:** `CI=true npm test` passes; the smoke test renders the Find and Community tab labels; the fixture holds exactly 267 records.
-- **A1b Open status: time ranges** (`client/src/lib.js:208-236`, new `client/src/lib.test.js`).
+- **A1b Open status: time ranges** (`client/src/lib.js:208-236`, new `client/src/lib.test.js`). As built: the parser is its own file, `client/src/hours.js`, handed on through `lib.js`; `openStatus(hours, clock)` returns an object, `{ status }` plus the flags later items add, and `client/src/testClock.js` gives the tests Kansas City times under any `TZ`.
 
   **Build.**
   - Pair each day group with its own time range ("Mon-Fri 9:30am-2:30pm or Sat 9:30am-11:00am" is two pairs, not the union of days with the first range) and evaluate every pair in a segment, not only the first.
@@ -306,7 +306,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] every resource's hours, both the 116 in `data/resources.json` and every record in the fixture, run through `openStatus` without throwing
   - [ ] with `TZ=UTC`, Swope at 2026-12-14T16:00Z (Mon 10:00 in Kansas City) → `open`
   - [ ] id 84 at Mon 14:00 → `open`, at Mon 18:00 → `closing`; id 76 at Fri 11:30 → `open` (its VSO hours run to 14:30)
-  - [ ] Shelter KC (id 47, "Intake daily 9:00am-3:00pm; check in 3:30pm-5:00pm") at Mon 15:45 → `open`, 16:15 → `closing`, 15:10 → `closed`; Neighbor2Neighbor (id 11, "Mon-Fri …; Breakfast …; Lunch 10:30am-11:45am") at Sun 11:00 → `closed` and at Mon 11:00 → `closing`. Over a whole week in 15-minute steps these two are the only records the day rule changes (S26)
+  - [ ] Shelter KC (id 47, "Intake daily 9:00am-3:00pm; check in 3:30pm-5:00pm") at Mon 15:45 → `open`, 16:15 → `closing`, 15:10 → `closed`; Neighbor2Neighbor (id 11, "Mon-Fri …; Breakfast …; Lunch 10:30am-11:45am") at Sun 11:00 → `closed` and at Mon 11:00 → `closing`. Over a whole week in 15-minute steps these two, and id 84 above, are the only records the day rule changes (S26; corrected when built: id 84's drop-in hours take their days by the same rule)
 - **A1i Open status: nights, seasons and bare start times** (`client/src/lib.js`, `client/src/lib.test.js`). After A1b.
 
   **Build.**
