@@ -15,6 +15,8 @@
  *
  *   /__e2e/answer?path=/static/js/x.js&as=page-once   the page, 200 text/html, once; then the file
  *   /__e2e/answer?path=/static/js/x.js&as=404         404 every time
+ *   /__e2e/answer?path=/&as=hold                      never answered (the socket stays open)
+ *   /__e2e/answer?path=/&as=delay:6000                answered after 6 s
  *   /__e2e/answer?path=/static/js/x.js&as=file        back to normal
  *
  * It can also play a second release: /__e2e/release?as=b serves index.html and
@@ -54,7 +56,7 @@ const api = (req, res, pathname) => {
   return json(res, { error: 'Not in the local stand-in.' }, 404);
 };
 
-const odd = new Map();   // path -> 'page-once' | '404'
+const odd = new Map();   // path -> 'page-once' | '404' | 'hold' | 'delay:<ms>'
 let release = 'a';       // 'b': the build under other file names
 
 // "b" after the 8-digit hash of a file under /static/, in text that names them.
@@ -62,7 +64,7 @@ const HASHED = /([0-9a-f]{8})(\.chunk\.js|\.js|\.css)(?!\.map)/g;
 const asRelease = (text) => text.replace(HASHED, '$1b$2');
 const BACK = /(\/static\/(?:js|css)\/[^/]*\.[0-9a-f]{8})b(\.chunk\.js|\.js|\.css)$/;
 
-http.createServer((req, res) => {
+const handler = (req, res, late) => {
   const { pathname, searchParams } = new URL(req.url, 'http://localhost');
   if (pathname.startsWith('/api/')) return api(req, res, pathname);
   if (pathname === '/__e2e/answer') {
@@ -76,6 +78,10 @@ http.createServer((req, res) => {
     res.writeHead(204);
     return res.end();
   }
+  const mode = odd.get(pathname) || '';
+  if (mode === 'hold') return undefined;
+  const wait = /^delay:(\d+)$/.exec(mode);
+  if (wait && !late) return setTimeout(() => handler(req, res, true), Number(wait[1]));
   if (odd.get(pathname) === '404') {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('Not found');
@@ -113,6 +119,7 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, headers);
   return fs.createReadStream(file).pipe(res);
-}).listen(PORT, '127.0.0.1', () => {
+};
+http.createServer((req, res) => handler(req, res, false)).listen(PORT, '127.0.0.1', () => {
   console.log(`e2e stand-in on http://127.0.0.1:${PORT}`);
 });

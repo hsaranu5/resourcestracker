@@ -70,6 +70,21 @@ function strayPaths(stored, kept) {
   return stored.filter((p) => p.indexOf('/static/') === 0 && kept.indexOf(p) === -1);
 }
 
+/** The admin page is never answered from the copy: its people need the live one. */
+function isAdminPath(pathname) {
+  return /^\/admin(\/|$)/.test(pathname);
+}
+
+/** A saved page is whole when it names at least one file and every one is stored. */
+function pageIsWhole(names, stored) {
+  return names.length > 0 && names.every((p) => stored.indexOf(p) !== -1);
+}
+
+// How long the network has to answer for the page before the saved page is
+// used. A4d gives the list 4 s more after that, so a dead signal ends in the
+// saved list within about 8 s.
+const PAGE_WAIT_MS = 4000;
+
 const isHtml = (response) => /^text\/html\b/i.test(response.headers.get('content-type') || '');
 
 /** One file of a page: it has to answer 200 and not be the page itself (A4c). */
@@ -161,6 +176,44 @@ async function swap(html) {
   await storeZipTable(cache, manifest);
 }
 
+/** The saved page, only when every file it names is stored too (B3e's rule). */
+async function wholeSavedPage() {
+  const cache = await caches.open(SHELL);
+  const saved = await cache.match(PAGE, { ignoreVary: true });
+  if (!saved) return null;
+  const names = pagePaths(await saved.clone().text());
+  const stored = [];
+  for (const p of names) {
+    if (await cache.match(p, { ignoreVary: true })) stored.push(p);
+  }
+  return pageIsWhole(names, stored) ? saved : null;
+}
+
+/**
+ * What a page load is answered with: the network's answer, or, when it hasn't
+ * come in PAGE_WAIT_MS and `mayUseCopy`, the saved page. With no whole saved
+ * page the wait is as long as the network takes. A failed request gets the
+ * saved page as it always did.
+ */
+function answerPage(answer, mayUseCopy) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (how, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      how(value);
+    };
+    const timer = mayUseCopy ? setTimeout(() => {
+      wholeSavedPage().then((saved) => { if (saved) finish(resolve, saved); }, () => {});
+    }, PAGE_WAIT_MS) : 0;
+    answer.then(
+      (response) => finish(resolve, response),
+      () => caches.match(PAGE, { ignoreVary: true }).then((saved) => finish(resolve, saved), (e) => finish(reject, e))
+    );
+  });
+}
+
 // One swap at a time: two page loads in a row would otherwise race over which
 // HTML is stored last.
 let swapping = Promise.resolve();
@@ -194,21 +247,19 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   // Navigations: network first so a released change is picked up, shell second
-  // so the app still boots with no connection.
+  // so the app still boots with no connection, and also when the network has
+  // not answered in PAGE_WAIT_MS and a whole saved page is there. The request
+  // goes on either way, and its answer is swapped in for the next visit.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Only a good page counts as a release; an error page must not
-          // replace the saved one.
-          if (response.ok && isHtml(response)) {
-            const copy = response.clone();
-            event.waitUntil(copy.text().then(swapLater));
-          }
-          return response;
-        })
-        .catch(() => caches.match(PAGE, { ignoreVary: true }))
-    );
+    let swapped = Promise.resolve();
+    const answer = fetch(request).then((response) => {
+      // Only a good page counts as a release; an error page must not
+      // replace the saved one.
+      if (response.ok && isHtml(response)) swapped = response.clone().text().then(swapLater);
+      return response;
+    });
+    event.waitUntil(answer.then(() => swapped, () => { /* nothing came */ }));
+    event.respondWith(answerPage(answer, !isAdminPath(url.pathname)));
     return;
   }
 

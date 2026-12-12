@@ -540,6 +540,23 @@ def assert_started(page, what):
     assert page.evaluate(CRISIS) == ['tel:988', 'tel:211', 'tel:8164744599'], (what, page.evaluate(CRISIS))
 
 
+def wait_for(page, test, what, seconds=20):
+    """Poll `test()` (Python; page.wait_for_function does not wait for an async
+    function, and the cache can only be read asynchronously)."""
+    import time
+    end = time.time() + seconds
+    while time.time() < end:
+        if test():
+            return
+        page.wait_for_timeout(200)
+    raise AssertionError('timed out waiting for ' + what)
+
+
+def saved_page_names(page, name):
+    saved = page.evaluate(SAVED_PAGE)
+    return bool(saved) and name in saved['text']
+
+
 @check('B3e after one online visit, with the HTTP cache cleared and the network off, a reload starts the app from the saved list with the crisis numbers; a ZIP still sets the origin; a page load with the same files changes nothing', live=False)
 def offline_start(h):
     script, sheet, table = build_files()
@@ -626,9 +643,9 @@ def release_swap(h):
             network(s, True)
             answer(b_script, 'file')
             page.goto(BASE_URL + '/')
-            page.wait_for_function("""async (name) => { const r = await caches.match('/index.html');
-              return !!r && (await r.text()).includes(name); }""", arg=b_script, timeout=20000)
-            page.wait_for_function("""async () => (await caches.keys()).length === 1""", timeout=5000)
+            wait_for(page, lambda: saved_page_names(page, b_script), 'the swap to B')
+            # The strays are dropped after the page is put, so wait for that too.
+            wait_for(page, lambda: stray not in page.evaluate(CACHED), 'the older build\'s file to go')
             kept = page.evaluate(CACHED)
             assert b_script in kept and b_sheet in kept, kept
             assert stray not in kept, 'a file only an older build named was kept: %s' % kept
@@ -639,3 +656,120 @@ def release_swap(h):
     finally:
         release('a')
         answer(b_script, 'file')
+
+
+# ---------------------------------------------------------------- B3i
+# A page load that never answers. The rules and the timing are unit-tested
+# against the worker's fetch handler (client/src/serviceWorker.test.js). Here
+# a real worker, after one full visit, meets a server that holds or delays the
+# page (e2e/serve.js: /__e2e/answer?path=/&as=hold or delay:<ms>).
+
+def away(page):
+    """Leave the page for a plain file of the same site, so the old document is gone
+    and the worker and its cache can still be read (about:blank has neither)."""
+    page.goto(BASE_URL + '/robots.txt')
+
+
+def commit_after(page, path='/', timeout=30000):
+    """Seconds until the page's own response arrives; the old document is gone first."""
+    import time
+    away(page)
+    start = time.time()
+    page.goto(BASE_URL + path, wait_until='commit', timeout=timeout)
+    return time.time() - start
+
+
+@check('B3i with the page\'s own request and the list\'s never answered, the crisis numbers show at about 4 s and the saved list within 10 s ("Still loading · saved"); nothing from a copy before 4 s', live=False)
+def page_never_answers(h):
+    import time
+    with h.session(clock=CLOCK) as s:
+        page = visit(s)
+        held = hold(s, RESOURCES)
+        answer('/', 'hold')
+        try:
+            away(page)
+            start = time.time()
+            nav = page.goto(BASE_URL + '/', wait_until='commit', timeout=30000)
+            shown = time.time() - start
+            assert shown >= 3.5, 'the saved page came after only %.1f s' % shown
+            page.wait_for_selector('.crisis-line', timeout=10000)
+            crisis = time.time() - start
+            assert page.evaluate(CRISIS) == ['tel:988', 'tel:211', 'tel:8164744599']
+            page.wait_for_selector('.found-line', timeout=10000)
+            listed = time.time() - start
+            line = page.locator('.found-line').inner_text().strip()
+            assert line.startswith('Still loading · saved '), line
+            assert page.locator('.resource-item').count() > 100, page.locator('.resource-item').count()
+            assert listed <= 10, 'the saved list took %.1f s' % listed
+            print('B3i page held, list held: saved page at %.1f s, crisis numbers at %.1f s, saved list at %.1f s' % (shown, crisis, listed))
+        finally:
+            answer('/', 'file')
+
+
+@check('B3i the page answered after 1 s: the new page is used; after 6 s: the saved one shows (at about 4 s) and the next load has the new one', live=False)
+def page_answers_late(h):
+    script, sheet, table = build_files()
+    b_script = as_release_b(script)
+    release('a')
+    try:
+        # After 1 s.
+        with h.session(clock=CLOCK) as s:
+            page = visit(s)
+            release('b')
+            answer('/', 'delay:1000')
+            took = commit_after(page)
+            page.wait_for_selector('.resource-item', timeout=15000)
+            src = page.evaluate("document.querySelector('script[src*=\"/static/js/main.\"]').getAttribute('src')")
+            assert src == b_script, (src, took)
+            assert 0.9 <= took < 3.5, took
+        release('a')
+        answer('/', 'file')
+        # After 6 s.
+        with h.session(clock=CLOCK) as s:
+            page = visit(s)
+            release('b')
+            answer('/', 'delay:6000')
+            took = commit_after(page)
+            assert 3.5 <= took < 6, 'the saved page came after %.1f s' % took
+            page.wait_for_selector('.resource-item', timeout=15000)
+            src = page.evaluate("document.querySelector('script[src*=\"/static/js/main.\"]').getAttribute('src')")
+            assert src == script, (src, took)
+            print('B3i page answered after 6 s: the saved page came at %.1f s' % took)
+            # The late answer is swapped in for the next visit.
+            wait_for(page, lambda: saved_page_names(page, b_script), 'the swap to B')
+            answer('/', 'file')
+            go_offline_and_reload(s, page)
+            assert_started(page, 'B after the late answer')
+            src = page.evaluate("document.querySelector('script[src*=\"/static/js/main.\"]').getAttribute('src')")
+            assert src == b_script, src
+    finally:
+        release('a')
+        answer('/', 'file')
+
+
+@check('B3i nothing is answered from a copy for /admin, for a saved page missing a file, or with no saved page: all wait for the network (no response in 6.5 s)', live=False)
+def no_copy_without_a_whole_page(h):
+    from playwright.sync_api import TimeoutError as Timeout
+    script, sheet, table = build_files()
+    with h.session(clock=CLOCK) as s:
+        page = visit(s)
+        answer('/', 'hold')
+        answer('/admin', 'hold')
+        try:
+            def waits(path):
+                away(page)
+                try:
+                    page.goto(BASE_URL + path, wait_until='commit', timeout=6500)
+                except Timeout:
+                    away(page)     # drops the navigation that is still waiting
+                    return True
+                return False
+            assert waits('/admin'), '/admin was answered from the copy'
+            assert page.evaluate(CACHED).count('/index.html') == 1
+            page.evaluate("""async (path) => { await (await caches.open('kc-shell-v2')).delete(path); }""", script)
+            assert waits('/'), 'a saved page without its script was answered'
+            page.evaluate("""async () => { await (await caches.open('kc-shell-v2')).delete('/index.html'); }""")
+            assert waits('/'), 'a page was answered with no saved page'
+        finally:
+            answer('/', 'file')
+            answer('/admin', 'file')

@@ -83,3 +83,126 @@ test('the page is stored only after every file it names, and a bad answer counts
   expect(source).toMatch(/async function storeZipTable[\s\S]*catch \(e\)/);
   expect(source).toMatch(/\/javascript\/i\.test/);
 });
+
+// ---- B3i: a page load that never answers --------------------------------
+// The worker's fetch handler is run against a small stand-in for its
+// environment: a cache of named responses, a network the test answers by hand,
+// and timers the test moves on.
+
+test('the admin page is never answered from the copy, and a saved page is whole only with every file', () => {
+  expect(sandbox.isAdminPath('/admin')).toBe(true);
+  expect(sandbox.isAdminPath('/admin/events')).toBe(true);
+  expect(sandbox.isAdminPath('/')).toBe(false);
+  expect(sandbox.isAdminPath('/administer')).toBe(false);
+  expect(sandbox.pageIsWhole(['/static/a.js', '/static/b.css'], ['/static/b.css', '/static/a.js'])).toBe(true);
+  expect(sandbox.pageIsWhole(['/static/a.js', '/static/b.css'], ['/static/a.js'])).toBe(false);
+  expect(sandbox.pageIsWhole([], [])).toBe(false);
+});
+
+class FakeResponse {
+  constructor(body, init = {}) {
+    this.body = body;
+    this.ok = init.ok !== false;
+    const type = (init.headers && init.headers['Content-Type']) || 'text/html; charset=utf-8';
+    this.headers = { get: (k) => (/content-type/i.test(k) ? type : null) };
+  }
+  clone() { return this; }
+  text() { return Promise.resolve(this.body); }
+}
+
+function worker({ saved = true, files = true, path = '/' }) {
+  const stored = new Map();
+  if (saved) stored.set('/index.html', new FakeResponse(PAGE));
+  if (saved && files) {
+    stored.set('/static/js/main.45953f86.js', new FakeResponse('js', { headers: { 'Content-Type': 'text/javascript' } }));
+    stored.set('/static/css/main.11b6d1d3.css', new FakeResponse('css', { headers: { 'Content-Type': 'text/css' } }));
+  }
+  const cache = {
+    match: (k) => Promise.resolve(stored.get(typeof k === 'string' ? k : new URL(k.url).pathname)),
+    put: (k, v) => { stored.set(typeof k === 'string' ? k : new URL(k.url).pathname, v); return Promise.resolve(); },
+    keys: () => Promise.resolve([...stored.keys()].map((k) => ({ url: 'https://example.test' + k })))
+  };
+  const timers = [];
+  let netResolve;
+  let netReject;
+  const handlers = {};
+  const env = {
+    self: { addEventListener: (type, fn) => { handlers[type] = fn; }, location: { origin: 'https://example.test' } },
+    URL, Promise, Response: FakeResponse,
+    caches: { open: () => Promise.resolve(cache), match: (k) => cache.match(k), keys: () => Promise.resolve(['kc-shell-v2']) },
+    fetch: (r) => (r && r.mode === 'navigate'
+      ? new Promise((res, rej) => { netResolve = res; netReject = rej; })
+      : Promise.resolve(new FakeResponse('{}', { headers: { 'Content-Type': 'application/json' } }))),
+    setTimeout: (fn, ms) => { timers.push({ fn, ms, live: true }); return timers.length; },
+    clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].live = false; }
+  };
+  vm.createContext(env);
+  vm.runInContext(source, env);
+  const waiting = [];
+  let answered;
+  const event = {
+    request: { method: 'GET', url: 'https://example.test' + path, mode: 'navigate' },
+    respondWith: (p) => { answered = p; },
+    waitUntil: (p) => waiting.push(p)
+  };
+  handlers.fetch(event);
+  const result = { stored, answered: () => answered, waiting: () => Promise.all(waiting) };
+  result.pass = async (ms) => {          // let `ms` go by: run the timers that are due
+    timers.filter((t) => t.live && t.ms <= ms).forEach((t) => { t.live = false; t.fn(); });
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  result.network = (html) => netResolve(new FakeResponse(html));
+  result.networkFails = () => netReject(new Error('offline'));
+  result.timers = timers;
+  return result;
+}
+
+const settled = (p) => Promise.race([p.then((v) => ({ v })), new Promise((r) => setTimeout(() => r('pending'), 20))]);
+const NEW_PAGE = PAGE.replace('45953f86', '0badf00d');
+
+test('B3i the network answers before 4 s: its page is used, and the timer is gone', async () => {
+  const w = worker({});
+  w.network(NEW_PAGE);
+  const got = await w.answered();
+  expect(got.body).toBe(NEW_PAGE);
+  expect(w.timers.every((t) => !t.live)).toBe(true);
+});
+
+test('B3i no answer in 4 s and a whole saved page: the saved page is used, and a late answer is swapped in for next time', async () => {
+  const w = worker({});
+  expect(w.timers.map((t) => t.ms)).toEqual([4000]);
+  expect(await settled(w.answered())).toBe('pending');
+  await w.pass(4000);
+  const got = await w.answered();
+  expect(got.body).toBe(PAGE);
+  // The network answers at 6 s: the visitor already has a page; the swap stores B for the next visit.
+  w.network(NEW_PAGE);
+  w.stored.set('/static/js/main.0badf00d.js', new FakeResponse('js', { headers: { 'Content-Type': 'text/javascript' } }));
+  await w.waiting();
+  expect(w.stored.get('/index.html').body).toBe(NEW_PAGE);
+});
+
+test('B3i no whole saved page: nothing is answered from a copy, however long the network takes', async () => {
+  for (const options of [{ saved: false }, { files: false }]) {
+    const w = worker(options);
+    await w.pass(4000);
+    expect(await settled(w.answered())).toBe('pending');
+    w.network(NEW_PAGE);
+    expect((await w.answered()).body).toBe(NEW_PAGE);
+  }
+});
+
+test('B3i /admin is never answered from the copy: no timer is set', async () => {
+  const w = worker({ path: '/admin' });
+  expect(w.timers).toEqual([]);
+  expect(await settled(w.answered())).toBe('pending');
+  w.network(NEW_PAGE);
+  expect((await w.answered()).body).toBe(NEW_PAGE);
+});
+
+test('B3i a request that fails still gets the saved page, as before', async () => {
+  const w = worker({});
+  w.networkFails();
+  expect((await w.answered()).body).toBe(PAGE);
+});
