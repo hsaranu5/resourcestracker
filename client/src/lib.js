@@ -3,6 +3,8 @@
  * category colors/icons, distance math, and (from hours.js) the open-now badges.
  */
 
+import { kcDayNumber, kcZone } from './hours';
+
 export const KC_CENTER = { latitude: 39.0997, longitude: -94.5786 };
 
 export const CATEGORIES = [
@@ -145,8 +147,40 @@ export const haversineMiles = (lat1, lon1, lat2, lon2) => {
 
 // Open-now detection from the free-text hours lives in hours.js; it is handed
 // on from here so the components keep one place to import from.
-export { openStatus, kcClock, parseHours, statusLabel, printLabel, statusTone, asksSignUp } from './hours';
+export { openStatus, kcClock, kcDayNumber, parseHours, statusLabel, printLabel, statusTone, asksSignUp } from './hours';
 // What a place reads on screen and on paper: the hours, plus what the rest of
 // the record says (status.js). Components read this, never openStatus alone.
 export { placeStatus } from './status';
 export { learnServices } from './services';
+
+// ---------------------------------------------------------------------------
+// Events, in Kansas City time like the hours: a browser set to another zone
+// shows the same day headers and the same clock times.
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether an event is over. With an end time, once that time has passed.
+ * Without one, once its start's Kansas City date is before today's: a clinic
+ * bus listed only as "starts 10:00" stays up all of its day, and is gone the
+ * next.
+ */
+export const eventOver = (event, now = new Date()) => {
+  if (event.endsAt) return new Date(event.endsAt).getTime() <= new Date(now).getTime();
+  return kcDayNumber(new Date(event.startsAt)) < kcDayNumber(new Date(now));
+};
+
+/** "Today", "Tomorrow", a weekday within the week, else "Saturday, Dec 26": by Kansas City's calendar. */
+export const eventDayLabel = (iso, now = new Date()) => {
+  const date = new Date(iso);
+  const days = kcDayNumber(date) - kcDayNumber(new Date(now));
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days > 1 && days < 7) return date.toLocaleDateString('en-US', { weekday: 'long', ...kcZone });
+  return date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', ...kcZone });
+};
+
+/** "12:00 PM", or "12:00 PM – 2:00 PM", on Kansas City's clock. */
+export const eventTimeRange = (startsAt, endsAt) => {
+  const fmt = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...kcZone });
+  return endsAt ? `${fmt(startsAt)} – ${fmt(endsAt)}` : fmt(startsAt);
+};

@@ -40,3 +40,35 @@ def one_status_everywhere(h):
         assert SWOPE in names, names
         body = popup.locator('.popup-body').filter(has=page.locator('h3', has_text=SWOPE)).first
         assert body.locator('.popup-status .badge').inner_text().strip() == on_card
+
+
+def event(ident, title, starts, ends=None):
+    return {'id': ident, 'title': title, 'description': '', 'organization': 'Test Org', 'category': 'food',
+            'locationName': 'Somewhere', 'address': '', 'startsAt': starts, 'endsAt': ends,
+            'status': 'scheduled', 'cancellationNote': '', 'contactPhone': '', 'mappable': False}
+
+
+@check('A1e events show Kansas City days and times in a UTC browser, and a start-only event ends with its day')
+def events_in_kc_time(h):
+    events = [
+        event('gone', 'Yesterday bus', '2026-12-13T18:00:00Z'),            # Sun 12:00, no end: over
+        event('early', 'Morning bus', '2026-12-14T14:00:00Z'),             # Mon 8:00, no end: still today
+        event('noon', 'Noon pantry', '2026-12-14T18:00:00Z', '2026-12-14T20:00:00Z'),
+        event('late', 'Late meal', '2026-12-15T04:30:00Z'),                # Mon 22:30 in Kansas City
+    ]
+    # 15:00 UTC on Monday is 9:00 in Kansas City.
+    with h.session(fixture=True, tz='UTC', clock='2026-12-14T15:00:00+00:00', events=events) as s:
+        page = s.open()
+        page.locator('.bottom-nav button', has_text='Community').tap()
+        page.wait_for_selector('.event-day')
+        days = page.evaluate("""()=>[...document.querySelectorAll('.event-day')].map(d=>({
+            label:d.querySelector('.event-day-label').innerText,
+            cards:[...d.querySelectorAll('.event-card')].map(c=>c.innerText)}))""")
+        assert [d['label'].lower() for d in days] == ['today'], [d['label'] for d in days]
+        cards = days[0]['cards']
+        text = '\n'.join(cards)
+        assert len(cards) == 3 and 'Yesterday bus' not in text, text
+        noon = next(c for c in cards if 'Noon pantry' in c)
+        assert '12:00 PM' in noon and '2:00 PM' in noon, noon
+        assert any('Late meal' in c and '10:30 PM' in c for c in cards), text
+        assert any('Morning bus' in c and '8:00 AM' in c for c in cards), text

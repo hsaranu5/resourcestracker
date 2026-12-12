@@ -73,6 +73,15 @@ export const kcClock = (at = new Date()) => {
   };
 };
 
+/** Kansas City's calendar date at an instant, as a day count: two instants on the same local day give the same number. */
+export const kcDayNumber = (at = new Date()) => {
+  const c = kcClock(at);
+  return Math.round(Date.UTC(c.year, c.month - 1, c.date) / 86400000);
+};
+
+/** Options for toLocale*String that put the result in Kansas City time ({} where the browser can't). */
+export const kcZone = kcFormatter ? { timeZone: KC_ZONE } : {};
+
 /** A clock as given, or one made from a Date (or from now). */
 const asClock = (clock) => (clock && typeof clock.minutes === 'number' ? clock : kcClock(clock || new Date()));
 

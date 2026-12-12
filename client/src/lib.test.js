@@ -460,3 +460,40 @@ describe('A1h place status: beds, and what the rest of the record says', () => {
     expect([...changed].sort((a, b) => a - b)).toEqual([18, 103, 179]);
   });
 });
+
+describe('A1e events in Kansas City time', () => {
+  // eslint-disable-next-line global-require
+  const { eventOver, eventDayLabel, eventTimeRange } = require('./lib');
+
+  test('an event with no end is over once its Kansas City day is', () => {
+    const sundayNight = { startsAt: kc('2026-12-13 23:30').toISOString() };
+    expect(eventOver(sundayNight, kc('2026-12-13 23:50'))).toBe(false);
+    expect(eventOver(sundayNight, kc('2026-12-14 00:10'))).toBe(true);
+    const mondayMorning = { startsAt: kc('2026-12-14 08:00').toISOString(), endsAt: null };
+    expect(eventOver(mondayMorning, kc('2026-12-14 21:00'))).toBe(false);
+    expect(eventOver(mondayMorning, kc('2026-12-15 00:00'))).toBe(true);
+  });
+
+  test('an event with an end is over once that time has passed', () => {
+    const fair = { startsAt: kc('2026-12-14 10:00').toISOString(), endsAt: kc('2026-12-14 12:00').toISOString() };
+    expect(eventOver(fair, kc('2026-12-14 11:59'))).toBe(false);
+    expect(eventOver(fair, kc('2026-12-14 12:00'))).toBe(true);
+  });
+
+  test('the day the clocks go back is 25 hours long, and an event at 00:05 lasts all of it', () => {
+    const early = { startsAt: kc('2026-11-01 00:05').toISOString() };
+    expect(eventOver(early, kc('2026-11-01 23:55'))).toBe(false);
+    expect(eventOver(early, kc('2026-11-02 00:05'))).toBe(true);
+  });
+
+  test('day headers and times follow Kansas City, not the device', () => {
+    const now = new Date('2026-12-14T15:00:00Z'); // Mon 9:00 in Kansas City
+    expect(eventDayLabel('2026-12-14T18:00:00Z', now)).toBe('Today');
+    expect(eventDayLabel('2026-12-15T04:30:00Z', now)).toBe('Today');     // Mon 22:30 there
+    expect(eventDayLabel('2026-12-15T18:00:00Z', now)).toBe('Tomorrow');
+    expect(eventDayLabel('2026-12-17T18:00:00Z', now)).toBe('Thursday');
+    expect(eventDayLabel('2026-12-26T18:00:00Z', now)).toBe('Saturday, Dec 26');
+    expect(eventTimeRange('2026-12-14T18:00:00Z')).toBe('12:00 PM');
+    expect(eventTimeRange('2026-12-14T18:00:00Z', '2026-12-14T20:30:00Z')).toBe('12:00 PM – 2:30 PM');
+  });
+});

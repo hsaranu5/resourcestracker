@@ -1,28 +1,13 @@
 import React, { useState, useEffect, useMemo, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
-import { CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline } from '../lib';
+import {
+  CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline,
+  eventOver, eventDayLabel, eventTimeRange
+} from '../lib';
 import { track } from '../usage';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
-
-const dayLabel = (iso) => {
-  const date = new Date(iso);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const that = new Date(date);
-  that.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((that - today) / 86400000);
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Tomorrow';
-  if (diffDays > 1 && diffDays < 7) return date.toLocaleDateString([], { weekday: 'long' });
-  return date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-};
-
-const timeRange = (startsAt, endsAt) => {
-  const fmt = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return endsAt ? `${fmt(startsAt)} – ${fmt(endsAt)}` : fmt(startsAt);
-};
 
 /**
  * Community events from verified orgs, grouped by day — pop-up pantries,
@@ -39,13 +24,15 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
     axios.get(`${API_URL}/community/events`, { params: { to } })
       .then((res) => {
         const fetched = res.data.events || [];
-        setEvents(fetched);
+        // The server keeps a start-only event for 48 hours; its Kansas City
+        // day decides here (lib.js eventOver).
+        setEvents(fetched.filter((e) => !eventOver(e)));
         if (userLocation) saveOffline('events', fetched, userLocation);
       })
       .catch(() => {
         // Offline: standby copy, capped to 15 mi when it was saved.
         const cached = loadOffline('events');
-        if (cached) setEvents(cached.items.filter((e) => !e.endsAt || new Date(e.endsAt) > new Date()));
+        if (cached) setEvents(cached.items.filter((e) => !eventOver(e)));
       })
       .finally(() => setLoading(false));
   };
@@ -54,10 +41,11 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
   useImperativeHandle(ref, () => ({ refresh: fetchEvents }));
 
   const groups = useMemo(() => {
-    const filtered = events.filter((e) => category === 'all' || e.category === category);
+    // Over-events are dropped again here, each time the list is worked out.
+    const filtered = events.filter((e) => (category === 'all' || e.category === category) && !eventOver(e));
     const byDay = new Map();
     for (const event of filtered) {
-      const label = dayLabel(event.startsAt);
+      const label = eventDayLabel(event.startsAt);
       if (!byDay.has(label)) byDay.set(label, []);
       byDay.get(label).push(event);
     }
@@ -127,7 +115,7 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
                   </div>
                 )}
 
-                <div className="address"><Icon name="clock" size={12} /> {timeRange(event.startsAt, event.endsAt)}</div>
+                <div className="address"><Icon name="clock" size={12} /> {eventTimeRange(event.startsAt, event.endsAt)}</div>
                 {(event.locationName || event.address) && (
                   <div className="address"><Icon name="pin" size={12} /> {event.locationName || event.address}</div>
                 )}
