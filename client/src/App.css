@@ -783,6 +783,12 @@ body {
   line-height: 1.25;
 }
 
+/* Safe Place: reached by text only, so its row says what to send. */
+.crisis-how {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
 .crisis-all a:hover strong {
   text-decoration: underline;
 }

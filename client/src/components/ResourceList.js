@@ -4,6 +4,7 @@ import {
   categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours, telHref
 } from '../lib';
 import { useOpenStatus } from '../clock';
+import { textAction } from '../crisis';
 import { track } from '../usage';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
@@ -92,6 +93,9 @@ const ResourceList = ({
     // visitors to the wrong one. The sheet has a link for each.
     const twoAddresses = Boolean(addressesInHours(resource));
     const tel = telHref(resource.phone);
+    // A crisis line reached by text (Safe Place has no number to call): the
+    // link says what to send, so the record's own "Text 4HELP" line goes.
+    const text = tel ? null : textAction(resource);
     return (
       <div
         key={resource.id}
@@ -148,7 +152,7 @@ const ResourceList = ({
           </div>
         )}
 
-        {resource.address && (
+        {resource.address && !text && (
           <div className="address">
             <Icon name="pin" size={12} /> {resource.address}
             {resource.city ? `, ${resource.city}` : ''}
@@ -171,6 +175,15 @@ const ResourceList = ({
               onClick={(e) => { e.stopPropagation(); track('call', { label: String(resource.id) }); }}
             >
               <Icon name="phone" size={13} /> {resource.phone}
+            </a>
+          )}
+          {text && (
+            <a
+              className="action action-text"
+              href={text.href}
+              onClick={(e) => { e.stopPropagation(); track('call', { label: String(resource.id) }); }}
+            >
+              <Icon name="phone" size={13} /> {text.label}
             </a>
           )}
           {twoAddresses && (

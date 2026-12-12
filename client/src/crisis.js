@@ -17,10 +17,39 @@ import { PRIORITY_LINES } from './lib';
 const key = (name) => String(name || '').trim().toLowerCase();
 const BY_NAME = new Map(bundled.map((line) => [key(line.name), line]));
 
-/** What the bundled file adds to a record of that name: `short`. */
+/**
+ * What the bundled file adds to a record of that name:
+ *   short   the name under a featured number
+ *   text    how to reach the line by text message: { to, body, label, how }.
+ *           `label` is what a link says, `how` the provider's own sentence.
+ */
 const extras = (name) => {
   const known = BY_NAME.get(key(name));
-  return known && known.short ? { short: known.short } : {};
+  if (!known) return {};
+  const more = {};
+  if (known.short) more.short = known.short;
+  if (known.text) more.text = known.text;
+  return more;
+};
+
+/**
+ * The link that opens a text message to a line, with the first word already
+ * written when the line asks for one: "sms:44357?&body=SAFE%20". The `?&`
+ * form is the one both iPhones and Android phones are meant to read; the
+ * link's own words always say what to send, in case one opens it empty.
+ */
+export const smsHref = (text) =>
+  (text && text.to ? `sms:${text.to}${text.body ? `?&body=${encodeURIComponent(text.body)}` : ''}` : null);
+
+/**
+ * How to text a place, for a crisis record the bundled file knows a text
+ * number for: { href, label, how }, or null. Safe Place has no number to
+ * call at all, so this is its one way in.
+ */
+export const textAction = (resource) => {
+  if (!resource || resource.type !== 'crisis') return null;
+  const { text } = extras(resource.name);
+  return text ? { href: smsHref(text), label: text.label, how: text.how } : null;
 };
 
 /**
@@ -49,6 +78,33 @@ export const featuredLines = (lines, count = 3) => {
     if (match && !picked.includes(match)) picked.push(match);
   }
   for (const line of callable) {
+    if (picked.length >= count) break;
+    if (!picked.includes(line)) picked.push(line);
+  }
+  return picked.slice(0, count);
+};
+
+/**
+ * The six lines printed at the foot of every takeaway, chosen by name: the
+ * three featured ones, a domestic-violence line, the one that takes texts
+ * from young people, and street outreach for people sleeping outside. One
+ * that is missing from the list gives its place to the next line in it.
+ */
+export const PRINTED_LINES = [
+  '988', '211', 'Hotline for the Homeless',
+  'Domestic Violence Hotline (KC)', 'Safe Place', 'Johnson County Street Outreach'
+];
+
+export const printedLines = (lines, count = PRINTED_LINES.length) => {
+  const reachable = lines.filter((l) => l.phone || l.text);
+  const picked = [];
+  for (const want of PRINTED_LINES) {
+    const match = reachable.find(
+      (r) => (r.phone || '').replace(/\D/g, '') === want || r.name.toLowerCase().includes(want.toLowerCase())
+    );
+    if (match && !picked.includes(match)) picked.push(match);
+  }
+  for (const line of reachable) {
     if (picked.length >= count) break;
     if (!picked.includes(line)) picked.push(line);
   }

@@ -17,7 +17,7 @@
   {"name": "Children's Center Hotline", "phone": "(816) 321-7060", "hours": "Call for hours"},
   {"name": "Transgender Helpline", "phone": "(877) 565-8860", "hours": "Call for hours"},
   {"name": "Harvesters SNAP Assistance", "phone": "(816) 929-3300", "hours": "Call for hours"},
-  {"name": "Safe Place (Text 4HELP)", "phone": "", "hours": "24/7"},
+  {"name": "Safe Place (Text 4HELP)", "phone": "", "hours": "24/7", "text": {"to": "44357", "body": "SAFE ", "label": "Text SAFE and your ZIP to 44357", "how": "Text SAFE and your location (city, state, or ZIP) to 4HELP (44357)"}},
   {"name": "LGBT+ National Hotline", "phone": "(888) 843-4564", "hours": "Call for hours"},
   {"name": "The Trevor Project", "phone": "(866) 488-7386", "hours": "24/7"},
   {"name": "Johnson County Street Outreach", "phone": "(913) 826-4079", "hours": "Call for hours"}

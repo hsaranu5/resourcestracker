@@ -6,11 +6,20 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import bundled from './crisisLines.json';
 import fixture from './__fixtures__/resources.live.json';
-import { crisisLines, featuredLines, crisisLabel } from './crisis';
+import { crisisLines, featuredLines, crisisLabel, printedLines, smsHref, textAction, PRINTED_LINES } from './crisis';
+import { learnServices } from './lib';
+import ResourceList from './components/ResourceList';
+import TakeawayView from './components/TakeawayView';
 import CrisisStrip from './components/CrisisStrip';
+
+jest.mock('./usage', () => ({ track: jest.fn(), startUsage: () => {} }));
+const { track } = require('./usage');
+
+beforeAll(() => learnServices(fixture));
+const byId = (id) => fixture.find((r) => r.id === id);
 
 const links = (container) => [...container.querySelectorAll('.crisis-row a.crisis-line')];
 
@@ -29,7 +38,7 @@ describe('the bundled crisis lines', () => {
     expect(links(container).map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
       ['tel:988', '988Suicide, crisis'], ['tel:211', '211Any help'], ['tel:8164744599', '(816) 474-4599Homeless hotline']
     ]);
-    expect(container.querySelector('.crisis-more').textContent).toBe('18 more');
+    expect(container.querySelector('.crisis-more').textContent).toBe('19 more');
     expect(container.querySelector('section').getAttribute('aria-label')).toBe('Crisis lines');
   });
 
@@ -107,5 +116,100 @@ describe('the crisis numbers in index.html', () => {
     expect(script).toContain('!window.fetch');
     expect(script).toMatch(/\/\^\\\/admin\(\\\/\|\$\)\/\.test\(location\.pathname\)[\s\S]*return;[\s\S]*window\.firstList/);
     expect(html).not.toMatch(/rel="preload"[^>]*api\/resources/);
+  });
+});
+
+// B1g: Safe Place has no number to call. It is reached by a text message, and
+// every place it shows says what to send.
+describe('Safe Place, the line reached by text', () => {
+  const SMS = 'sms:44357?&body=SAFE%20';
+
+  test('the link opens a message to 44357 that starts "SAFE ", ready for the ZIP', () => {
+    expect(byId(73).phone).toBe('');
+    expect(smsHref({ to: '44357', body: 'SAFE ' })).toBe(SMS);
+    expect(smsHref({ to: '988' })).toBe('sms:988');
+    expect(textAction(byId(73))).toEqual({
+      href: SMS,
+      label: 'Text SAFE and your ZIP to 44357',
+      how: 'Text SAFE and your location (city, state, or ZIP) to 4HELP (44357)'
+    });
+    // Only a crisis record the file knows a text number for.
+    expect(textAction(byId(55))).toBeNull();
+    expect(textAction({ ...byId(73), type: 'youth' })).toBeNull();
+  });
+
+  test('the opened crisis list has its row, with what to send, as a link that opens the message', () => {
+    for (const resources of [fixture, []]) {
+      const { container, unmount } = render(<CrisisStrip resources={resources} />);
+      fireEvent.click(container.querySelector('.crisis-more'));
+      const rows = [...container.querySelectorAll('.crisis-all li')];
+      expect(rows.length).toBe(22);
+      const row = rows.find((li) => li.textContent.includes('Safe Place'));
+      for (const word of ['SAFE', '4HELP', '44357', '24/7']) expect(row.textContent).toContain(word);
+      expect(row.querySelector('a').getAttribute('href')).toBe(SMS);
+      unmount();
+    }
+  });
+
+  test('its card has the text link as its action, with the whole instruction, and no address line', () => {
+    track.mockClear();
+    const { container } = render(
+      <ResourceList resources={[byId(73)]} onSelectResource={() => {}} onShowDetail={() => {}} showDistance={false} />
+    );
+    const link = container.querySelector('.card-actions a');
+    expect(link.getAttribute('href')).toBe(SMS);
+    expect(link.textContent).toContain('SAFE');
+    expect(link.textContent).toContain('ZIP');
+    expect(link.textContent.trim()).toBe('Text SAFE and your ZIP to 44357');
+    expect(container.querySelector('.address')).toBeNull();
+    expect(container.textContent).not.toContain('Text 4HELPText');
+    expect(container.querySelectorAll('.card-actions a').length).toBe(1);
+    fireEvent.click(link);
+    expect(track).toHaveBeenCalledWith('call', { label: '73' });
+  });
+
+  test('the other cards without a findable address keep their line', () => {
+    const { container } = render(
+      <ResourceList resources={[byId(55)]} onSelectResource={() => {}} onShowDetail={() => {}} showDistance={false} />
+    );
+    expect(container.querySelector('.address').textContent).toContain('Confidential - call hotline');
+    expect(container.querySelector('.card-actions a[href^="sms:"]')).toBeNull();
+    const withLine = fixture.filter((r) => r.address === 'Call for location');
+    expect(withLine.length).toBe(21);
+    for (const r of withLine) expect(textAction(r)).toBeNull();
+  });
+});
+
+describe('the six crisis lines on every printout', () => {
+  const names = (lines) => lines.map((l) => l.name);
+  const SIX = [
+    '988 Suicide & Crisis Lifeline', 'United Way 211', 'Hotline for the Homeless',
+    'Domestic Violence Hotline (KC)', 'Safe Place (Text 4HELP)', 'Johnson County Street Outreach'
+  ];
+
+  test('are chosen by name, from the server\'s list and from the bundled one alike', () => {
+    expect(PRINTED_LINES.length).toBe(6);
+    expect(names(printedLines(crisisLines(fixture)))).toEqual(SIX);
+    expect(names(printedLines(crisisLines([])))).toEqual(SIX);
+  });
+
+  test('one that is missing gives its place to the next line in the list', () => {
+    const without = fixture.filter((r) => r.name !== 'Domestic Violence Hotline (KC)');
+    const printed = names(printedLines(crisisLines(without)));
+    expect(printed.length).toBe(6);
+    expect(printed.slice(0, 5)).toEqual(SIX.filter((n) => n !== 'Domestic Violence Hotline (KC)'));
+    const next = crisisLines(without).find((l) => !SIX.includes(l.name)).name;
+    expect(printed[5]).toBe(next);
+  });
+
+  test('the printed takeaway holds the six, and Safe Place with what to send', () => {
+    const { container } = render(
+      <TakeawayView resources={[byId(35)]} crisisLines={crisisLines(fixture)} origin={{ kind: 'skipped' }} onBack={() => {}} ticked />
+    );
+    const rows = [...container.querySelectorAll('.takeaway-footer li')].map((li) => li.textContent);
+    expect(rows.length).toBe(6);
+    SIX.forEach((name, i) => expect(rows[i]).toContain(name));
+    for (const word of ['SAFE', '4HELP', '44357']) expect(rows[4]).toContain(word);
+    expect(rows[3]).toContain('(816) 468-5463');
   });
 });

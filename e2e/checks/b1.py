@@ -137,7 +137,7 @@ def strip_before_the_list(h):
         page = s.open(wait='.list-error')
         strip = page.evaluate(STRIP)
         assert [l['href'] for l in strip['links']] == ['tel:988', 'tel:211', 'tel:8164744599']
-        assert page.locator('.crisis-more').inner_text() == '18 more'
+        assert page.locator('.crisis-more').inner_text() == '19 more'
 
 
 @check('B1b a cold load shifts by no more than 0.02 in its first 8 s (was 0.088)')
@@ -369,3 +369,48 @@ def opened_list_stays_on_screen(h):
             box, frame = last.bounding_box(), page.evaluate(OPENED)['list']
             assert box['y'] >= frame['top'] - 0.5 and box['y'] + box['height'] <= frame['bottom'] + 0.5, (size, box, frame)
             assert page.evaluate("document.documentElement.scrollTop") == 0
+
+
+# ---- B1g: Safe Place is reached by text; the six printed lines ----
+
+@check('B1g Safe Place: a text row in the opened list, a text link on its card with no address line; Hope House keeps its line', live=False)
+def safe_place(h):
+    from harness import card
+    sms = 'sms:44357?&body=SAFE%20'
+    with h.session(fixture=True, viewport=(390, 664)) as s:
+        page = s.open()
+        open_crisis_list(page)
+        row = page.locator('.crisis-all li', has_text='Safe Place')
+        text = row.inner_text()
+        assert all(word in text for word in ('SAFE', '4HELP', '44357')), text
+        assert row.locator('a').get_attribute('href') == sms
+        assert page.locator('.crisis-all li').count() == 22
+        page.locator('.crisis-more').tap()
+        page.locator('.chip', has_text='Crisis').tap()
+        page.wait_for_timeout(300)
+        safe = card(page, 'Safe Place (Text 4HELP)')
+        link = safe.locator('.card-actions a')
+        assert link.count() == 1 and link.get_attribute('href') == sms, link.count()
+        words = link.inner_text()
+        assert 'SAFE' in words and 'ZIP' in words, words
+        assert safe.locator('.address').count() == 0
+        box = link.bounding_box()
+        assert box['x'] >= 0 and box['x'] + box['width'] <= 390, box
+        assert 'Confidential - call hotline' in card(page, 'Hope House').locator('.address').inner_text()
+        link.tap()
+        s.flush_usage()
+        assert {'kind': 'call', 'label': '73'}.items() <= s.events('call')[-1].items(), s.events('call')
+
+
+@check('B1g the printed takeaway ends with the six named crisis lines, Safe Place with what to send', live=False)
+def six_printed_lines(h):
+    with h.session(fixture=True, viewport=(390, 664)) as s:
+        page = s.open()
+        page.locator('.resource-item .print-check').first.check()
+        page.locator('.takeaway-button').tap()
+        page.wait_for_selector('.takeaway-footer li')
+        rows = page.locator('.takeaway-footer li').all_inner_texts()
+        want = ['988 Suicide & Crisis Lifeline', 'United Way 211', 'Hotline for the Homeless',
+                'Domestic Violence Hotline (KC)', 'Safe Place (Text 4HELP)', 'Johnson County Street Outreach']
+        assert len(rows) == 6 and all(name in row for name, row in zip(want, rows)), rows
+        assert all(word in rows[4] for word in ('SAFE', '4HELP', '44357')), rows[4]

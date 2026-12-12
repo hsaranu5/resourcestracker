@@ -575,7 +575,7 @@ function PublicApp() {
       <TakeawayView
         resources={picked}
         ticked={selectedForPrint.size > 0}
-        crisisLines={crisisLines(resources).filter((r) => r.phone)}
+        crisisLines={crisisLines(resources)}
         origin={origin}
         onBack={() => setShowTakeaway(false)}
       />

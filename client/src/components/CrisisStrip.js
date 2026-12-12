@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Icon from '../icons';
 import { telHref } from '../lib';
-import { crisisLines, featuredLines, crisisLabel } from '../crisis';
+import { crisisLines, featuredLines, crisisLabel, smsHref } from '../crisis';
 import { track } from '../usage';
 
 /**
@@ -19,10 +19,11 @@ import { track } from '../usage';
 const CrisisStrip = ({ resources }) => {
   const [open, setOpen] = useState(false);
 
-  const lines = useMemo(() => crisisLines(resources).filter((l) => l.phone), [resources]);
+  // Every line that can be reached: by a call, or (Safe Place) only by text.
+  const lines = useMemo(() => crisisLines(resources).filter((l) => l.phone || l.text), [resources]);
   const featured = useMemo(() => featuredLines(lines), [lines]);
 
-  if (lines.length === 0) return null;
+  if (featured.length === 0) return null;
 
   const rest = lines.filter((l) => !featured.includes(l));
 
@@ -61,13 +62,26 @@ const CrisisStrip = ({ resources }) => {
         <ul className="crisis-all">
           {[...featured, ...rest].map((line) => (
             <li key={line.name}>
-              <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
-                <strong>{line.phone}</strong>
-                <span className="crisis-all-name">
-                  {line.name}
-                  {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
-                </span>
-              </a>
+              {line.phone ? (
+                <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
+                  <strong>{line.phone}</strong>
+                  <span className="crisis-all-name">
+                    {line.name}
+                    {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+                  </span>
+                </a>
+              ) : (
+                // No number to call: the row opens a text message, and says
+                // in the provider's own words what to send.
+                <a className="crisis-text-row" href={smsHref(line.text)} onClick={() => track('crisis', { label: line.name })}>
+                  <strong>Text {line.text.to}</strong>
+                  <span className="crisis-all-name">
+                    {line.name}
+                    {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+                  </span>
+                  <span className="crisis-how">{line.text.how}</span>
+                </a>
+              )}
             </li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { openStatus, organizationLine, offersLine, confirmNote, TRANSIT_NOTICE } from '../lib';
-import { featuredLines } from '../crisis';
+import { printedLines } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
 // How many Letter pages a list of n places prints on, with the half-inch
@@ -77,7 +77,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
     );
   }
 
-  const featured = featuredLines(crisisLines, 6);
+  const featured = printedLines(crisisLines);
 
   return (
     <div className="takeaway">
@@ -148,6 +148,15 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
           <ul>
             {featured.map((line) => {
               const always = ['always', 'hotline'].includes(openStatus(line.hours).status);
+              // A line reached only by text (Safe Place): what to send, in full.
+              if (!line.phone) {
+                return (
+                  <li key={line.name}>
+                    <strong>Text {line.text.to}</strong> {line.name}
+                    {always ? ' · 24/7' : ''} · {line.text.how}
+                  </li>
+                );
+              }
               return (
                 <li key={line.name}>
                   <strong>{line.phone}</strong> {line.name}
