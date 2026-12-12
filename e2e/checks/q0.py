@@ -1,7 +1,7 @@
 """Q0: the study's baselines (S3, S7). Each is flipped to its target by the
 item that fixes it: cards above the fold by B4, tab scroll by C1, Back by D1a."""
-import json, time
-from harness import check, ncards, BASELINE, BASE_URL
+import json
+from harness import check, ncards, pause, BASELINE, BASE_URL
 
 
 @check('Q0 cold load shows the list (at least 200 cards)')
@@ -26,14 +26,14 @@ def tab_switch_scroll(h):
     with h.session() as s:
         page = s.open()
         page.evaluate("document.querySelector('.find-column').scrollTop=3000")
-        time.sleep(0.3)
+        pause(page, 0.3)
         before = page.evaluate("document.querySelector('.find-column').scrollTop")
         assert before == 3000, before
         page.locator('.bottom-nav button', has_text='Community').tap()
         page.wait_for_selector('.segmented')
         page.locator('.bottom-nav button', has_text='Find').tap()
         page.wait_for_selector('.resource-item')
-        time.sleep(0.5)
+        pause(page, 0.5)
         after = page.evaluate("document.querySelector('.find-column').scrollTop")
         assert after == 0, f'scrollTop {after} (C1 flips this check)'
 
@@ -45,7 +45,7 @@ def back_leaves(h):
         page.locator('.resource-item .card-actions button.action').first.tap()
         page.wait_for_selector('.sheet-overlay')
         page.go_back()
-        time.sleep(0.5)
+        pause(page, 0.5)
         assert page.url == 'about:blank', f'landed on {page.url} (D1a flips this check)'
         assert not page.url.startswith(BASE_URL)
 

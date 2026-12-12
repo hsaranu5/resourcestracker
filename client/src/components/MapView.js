@@ -205,7 +205,14 @@ const MapView = ({
             ref={(m) => { markerRefs.current[cluster.id] = m; }}
             position={[cluster.lat, cluster.lng]}
             icon={getIcon(lead.type, cluster.members.length)}
-            eventHandlers={{ click: () => onResourceSelect(lead) }}
+            eventHandlers={{
+              click: () => {
+                // Its own kind beside the `open` that selecting records, so
+                // the usage log can tell a pin open from a list open.
+                if (lead.id != null) track('pin', { label: String(lead.id) });
+                onResourceSelect(lead);
+              }
+            }}
           >
             {/* No popups on the minimap — a marker tap selects the resource,
                 which scrolls its card into view in the list beside it. */}

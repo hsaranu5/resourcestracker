@@ -19,7 +19,7 @@ const shortDay = (s) => new Date(`${s}T12:00:00`).toLocaleDateString(undefined, 
 const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
 const KIND_LABELS = {
   visit: 'Visits', tab: 'Tab changes', category: 'Category filters', search: 'Searches', open: 'Resources selected',
-  detail: 'Details opened', call: 'Calls', directions: 'Directions', website: 'Website visits', crisis: 'Crisis line calls',
+  detail: 'Details opened', pin: 'Map pins tapped', call: 'Calls', directions: 'Directions', website: 'Website visits', crisis: 'Crisis line calls',
   event_call: 'Event calls', event_directions: 'Event directions', print: 'Printouts', location: 'Location answers'
 };
 
@@ -127,6 +127,33 @@ const Ranked = ({ title, note, heads, rows, empty = 'Nothing yet' }) => {
   );
 };
 
+/**
+ * The phone map test (the smoothness study, section 6): of the phone sessions
+ * that opened a place (N), how many went from a map pin to that place's
+ * details, a call or directions (M). Read over four weeks, with N at least 100.
+ */
+const PinFunnel = ({ n, m }) => (
+  <section className="adm-card adm-rank">
+    <h3>Phone map test</h3>
+    <p className="adm-hint">
+      Phone sessions that opened a place (N), and those that went from a map pin to that place's details,
+      a call or directions (M). Read it over four weeks, and only once N reaches 100.
+    </p>
+    <div className="adm-table-wrap">
+      <table className="adm-table adm-team">
+        <thead>
+          <tr><th>Phone sessions</th><th className="adm-num">Count</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Opened a place (N)</td><td className="adm-num">{n.toLocaleString()}</td></tr>
+          <tr><td>Pin, then details, call or directions (M)</td><td className="adm-num">{m.toLocaleString()}</td></tr>
+          <tr><td>Share (M / N)</td><td className="adm-num">{n > 0 ? `${Math.round((m / n) * 100)}%` : 'No phone sessions yet'}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+);
+
 const plain = (rows) => rows.map((r) => ({ key: r.label, name: r.label, values: [r.n] }));
 const resourceName = (r) => r.name || `Resource #${r.id} (removed)`;
 
@@ -231,6 +258,8 @@ const UsagePage = ({ onExpired }) => {
           </div>
 
           <DailyChart daily={data.daily} />
+
+          {data.pinFunnel && <PinFunnel n={data.pinFunnel.n} m={data.pinFunnel.m} />}
 
           <Suspense fallback={<p className="adm-empty">Loading map…</p>}>
             <UsageMap areaMap={data.areaMap} sessions={t.sessions} />

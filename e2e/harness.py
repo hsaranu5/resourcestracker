@@ -113,7 +113,7 @@ class Session:
         if wait:
             self.page.wait_for_selector(wait, timeout=30000)
         if settle:
-            time.sleep(settle)
+            self.page.wait_for_timeout(settle * 1000)
         return self.page
 
     def events(self, kind=None):
@@ -123,9 +123,12 @@ class Session:
 
     def flush_usage(self):
         """Usage is batched every 5 s and on pagehide; ask for it now."""
-        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        before = len(self.usage)
         self.page.evaluate("window.dispatchEvent(new Event('pagehide'))")
-        time.sleep(0.3)
+        end = time.time() + 3
+        while len(self.usage) == before and time.time() < end:
+            self.page.wait_for_timeout(50)
+        self.page.wait_for_timeout(200)
 
     def close(self):
         self.ctx.close()
@@ -147,6 +150,12 @@ class Harness:
 
     def close(self):
         self.browser.close()
+
+
+def pause(page, seconds):
+    """Wait without stopping Playwright's event loop: time.sleep() would keep
+    route handlers (the usage capture, the frozen list) from running."""
+    page.wait_for_timeout(seconds * 1000)
 
 
 def cls(page):
@@ -176,7 +185,7 @@ def set_zip(page, zip_code='64127'):
     page.locator('#zip-input').fill(zip_code)
     page.locator('#zip-input').press('Enter')
     page.wait_for_selector('.location-bar-settled', timeout=10000)
-    time.sleep(0.3)
+    page.wait_for_timeout(300)
 
 
 def run(only=None):

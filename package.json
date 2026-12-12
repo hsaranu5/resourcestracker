@@ -11,6 +11,7 @@
     "build": "cd client && npm run build",
     "seed": "node server/seedFromJson.js",
     "test-mail": "node server/testMail.js",
+    "test:server": "node --test 'server/**/*.test.js'",
     "prod": "NODE_ENV=production node server/index.js",
     "db:schema": "node server/applySchema.js",
     "db:migrate-sqlite": "node server/migrateSqliteToPostgres.js",

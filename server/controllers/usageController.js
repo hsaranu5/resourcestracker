@@ -19,11 +19,7 @@
 const crypto = require('crypto');
 const db = require('../database');
 const rateLimited = require('../rateLimit');
-
-const KINDS = new Set([
-  'visit', 'tab', 'category', 'search', 'open', 'detail', 'call', 'directions',
-  'website', 'crisis', 'event_call', 'event_directions', 'print', 'location'
-]);
+const { KINDS, FUNNEL_KINDS, pinFunnel } = require('../usageFunnel');
 const DEVICES = new Set(['mobile', 'tablet', 'desktop']);
 
 const MAX_EVENTS = 25;
@@ -166,7 +162,7 @@ const summary = async (req, res) => {
   try {
     const [
       [totals], daily, kinds, tabs, categories, opened, acted, searches, zeroSearches,
-      areas, areaMap, cities, devices, sources, referrers, hours
+      areas, areaMap, cities, devices, sources, referrers, hours, sessionRows
     ] = await Promise.all([
       q(`SELECT count(*) FILTER (WHERE e.kind = 'visit') AS visits,
                 count(DISTINCT e.sid) AS sessions,
@@ -212,7 +208,19 @@ const summary = async (req, res) => {
       bySessions('src', 'visit'),
       bySessions('ref', 'visit'),
       q(`SELECT extract(hour FROM e.at AT TIME ZONE '${TZ}')::int AS hour, count(*) AS visits
-           FROM usage_events e WHERE ${IN_RANGE} AND e.kind = 'visit' GROUP BY 1 ORDER BY 1`)
+           FROM usage_events e WHERE ${IN_RANGE} AND e.kind = 'visit' GROUP BY 1 ORDER BY 1`),
+      // One row per session for the phone map test (usageFunnel.js): its
+      // device, which only the visit row carries, and which places it opened,
+      // pinned or acted on. Order inside a session is not used. The kinds are
+      // constants from our own code, written in as literals: q() puts the
+      // window's two parameters first, and these stand before them in the text.
+      q(`SELECT e.sid,
+                max(e.device) FILTER (WHERE e.kind = 'visit') AS device,
+                coalesce(
+                  jsonb_agg(DISTINCT jsonb_build_object('kind', e.kind, 'label', e.label))
+                    FILTER (WHERE e.label IS NOT NULL AND e.kind IN (${FUNNEL_KINDS.map((k) => `'${k}'`).join(', ')})),
+                  '[]'::jsonb) AS events
+           FROM usage_events e WHERE ${IN_RANGE} GROUP BY e.sid`)
     ]);
 
     // Every day in the window, so the chart's x-axis has no holes.
@@ -241,6 +249,9 @@ const summary = async (req, res) => {
       devices,
       sources,
       referrers,
+      // n: phone sessions that opened a place; m: those that went from a map
+      // pin to details, a call or directions on the same place.
+      pinFunnel: pinFunnel(sessionRows),
       hours: Array.from({ length: 24 }, (_, hour) => ({ hour, visits: hourRows.get(hour) || 0 }))
     });
   } catch (err) {

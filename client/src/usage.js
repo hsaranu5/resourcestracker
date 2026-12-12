@@ -129,7 +129,13 @@ export const startUsage = () => {
   } catch (e) { /* storage unavailable: stay quiet */ }
 };
 
-/** Record one interaction. `label` is a name or id, `n` a count, `area` a ZIP. */
+/**
+ * Record one interaction. `label` is a name or id, `n` a count, `area` a ZIP.
+ *
+ * Kinds are whitelisted by the server (server/usageFunnel.js). `pin` is a place
+ * chosen from a map pin, labelled with the resource id like `open` and
+ * `detail`; `device` rides only on the session's `visit` row.
+ */
 export const track = (kind, { label, n, area } = {}) => {
   try {
     if (!enabled()) return;

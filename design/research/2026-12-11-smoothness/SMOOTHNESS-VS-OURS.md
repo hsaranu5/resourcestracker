@@ -258,7 +258,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   **Why.** Today S3's scripts exist only in a session scratchpad (QA-REPORT.md:3) plus the copy beside this study.
 
   **Check:** `e2e/run.sh https://checkpointkc.com` exits 0 and reproduces S3's baselines: at least 200 cards (S3 saw 267; the live count moves as admins edit records), 0 cards above the fold at 390×664, tab switch scrollTop 3000→0, Back from a detail → `about:blank`; `e2e/baseline.json` exists with both sizes and `firstVisitBytes`. These baseline assertions are flipped to the target values by the items that fix them.
-- **C6 Usage tag for the §6 test** (`MapView.js` pin handler, `client/src/usage.js`, `server/controllers/usageController.js:23-26` and its summary, the admin usage view, root `package.json`).
+- **C6 Usage tag for the §6 test** (`MapView.js` pin handler, `client/src/usage.js`, `server/controllers/usageController.js:23-26` and its summary, the admin usage view, root `package.json`). As built: the list of kinds and `pinFunnel` live in the new `server/usageFunnel.js`, which doesn't load the database, so the test can import them; the controller reads both from there.
 
   **Build.**
   - Record a new kind `pin`, labelled with the resource id, when a place is chosen from a map pin (the existing `open` still fires).
@@ -274,7 +274,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] `npm run test:server` passes with this fixture: phone sessions A (`open` only), B (`detail` only, the list Details path), C (`pin` and `detail` on the same id), D (`pin` only, an accidental tap), F (`pin` and `call` on the same id), G (`pin` and `directions` on the same id), H (`detail` stored before `pin` on the same id, as an out-of-order batch would leave it), I (`pin` on one id, `detail` on another), desktop session E and tablet session T (each `pin` and `detail`) → N = 8, M = 4 (C, F, G, H)
   - [ ] on a local build started with `REACT_APP_USAGE_DEV=1` (tracking is off on localhost otherwise, `usage.js:31-36`), a pin tap sends `pin` with the resource id in the `/api/usage` payload
   - [ ] the live summary returns N and M
-  - Note: Honest limit: the SQL itself is smoke-checked against the live database, not unit-tested.
+  - Note: Honest limit: the SQL itself is smoke-checked against the live database, not unit-tested. As built (2026-12-12): it was also run once on a throwaway local Postgres 17 with `server/schema.sql` and the fixture above sent through `ingest`, and `summary` returned N = 8, M = 4; the live check stays for the release.
 
 **Group A — wrong answers (fix before polish)**
 - **A1a Test setup** (`client/package.json`, `client/src/App.test.js`, new `client/src/__fixtures__/resources.live.json`).
@@ -1374,7 +1374,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with print media emulated the button computes `display: none`
   - Note: Needs only A2 and A2b, so it doesn't wait for the map work.
   - [ ] the text for St. Mary's Food Kitchen (id 110, no phone, no website) says "Not confirmed" and "Ask library or shelter staff before you go.", and its own lines hold no "call"; id 109's names its website; id 229's says "call before going"
-- **A8 "Something wrong here?"** (`components/ResourceDetail.js`, `client/src/usage.js`, `server/controllers/usageController.js:23-26,57-86` and its summary, `components/admin/UsagePage.js`).
+- **A8 "Something wrong here?"** (`components/ResourceDetail.js`, `client/src/usage.js`, `server/usageFunnel.js` (the list of kinds, moved there by C6), `server/controllers/usageController.js:57-86` and its summary, `components/admin/UsagePage.js`).
 
   **Build.**
   - After A5.
