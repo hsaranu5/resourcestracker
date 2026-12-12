@@ -2,7 +2,38 @@ import React, { useState, useMemo } from 'react';
 import Icon from '../icons';
 import { telHref } from '../lib';
 import { crisisLines, featuredLines, groupedLines, crisisLabel, smsHref } from '../crisis';
+import { isPhone } from '../device';
 import { track } from '../usage';
+
+/**
+ * "Text 988" and "Chat online", for a line that takes texts or chats as well
+ * as calls: some visitors have Wi-Fi but no minutes, and some can't speak
+ * aloud where they are. On a phone the text is a link that opens the message;
+ * anywhere else the same words are plain text, because a library computer
+ * can't send one. The chat opens the provider's own page in a new tab. Both
+ * count as a call to that line (`label`: the record's id, or its name while
+ * only the bundled copy is on screen).
+ */
+export const TextAndChat = ({ text, chat, label, className = 'reach' }) => {
+  if (!text && !chat) return null;
+  const record = () => track('call', { label });
+  return (
+    <span className={className}>
+      {text && (isPhone() ? (
+        <a className="reach-link" href={text.href || smsHref(text)} onClick={record}>
+          {text.label}
+        </a>
+      ) : (
+        <span className="reach-words">{text.label}</span>
+      ))}
+      {chat && (
+        <a className="reach-link" href={chat} target="_blank" rel="noopener noreferrer" onClick={record}>
+          Chat online
+        </a>
+      )}
+    </span>
+  );
+};
 
 /**
  * Crisis lines, always on screen — no filter, no tab, no scroll required.
@@ -26,17 +57,22 @@ const CrisisStrip = ({ resources }) => {
   if (featured.length === 0) return null;
 
   const rest = lines.filter((l) => !featured.includes(l));
+  // A chat needs only Wi-Fi; a call or a text needs phone service.
+  const chat988 = lines.find((l) => l.phone === '988' && l.chat);
 
   const row = (line) => (
     <li key={line.name}>
       {line.phone ? (
-        <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
-          <strong>{line.phone}</strong>
-          <span className="crisis-all-name">
-            {line.name}
-            {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
-          </span>
-        </a>
+        <>
+          <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
+            <strong>{line.phone}</strong>
+            <span className="crisis-all-name">
+              {line.name}
+              {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+            </span>
+          </a>
+          <TextAndChat text={line.text} chat={line.chat} label={line.id != null ? String(line.id) : line.name} />
+        </>
       ) : (
         // No number to call: the row opens a text message, and says
         // in the provider's own words what to send.
@@ -87,6 +123,19 @@ const CrisisStrip = ({ resources }) => {
           numbers in the strip. */}
       {open && (
         <div className="crisis-all">
+          {chat988 && (
+            <p className="crisis-chat-note">
+              No phone service? 988 also has an{' '}
+              <a
+                href={chat988.chat}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track('call', { label: chat988.id != null ? String(chat988.id) : chat988.name })}
+              >
+                online chat
+              </a>.
+            </p>
+          )}
           <ul className="crisis-top">{featured.map(row)}</ul>
           <div className="crisis-groups">
             {groupedLines(lines, featured).map((group) => (

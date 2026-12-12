@@ -5,6 +5,7 @@ import {
 } from '../lib';
 import { useOpenStatus } from '../clock';
 import { textAction } from '../crisis';
+import { isPhone } from '../device';
 import { track } from '../usage';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
@@ -93,9 +94,12 @@ const ResourceList = ({
     // visitors to the wrong one. The sheet has a link for each.
     const twoAddresses = Boolean(addressesInHours(resource));
     const tel = telHref(resource.phone);
-    // A crisis line reached by text (Safe Place has no number to call): the
-    // link says what to send, so the record's own "Text 4HELP" line goes.
-    const text = tel ? null : textAction(resource);
+    // A crisis line that takes texts. Safe Place has no number to call: its
+    // link says what to send, so the record's own "Text 4HELP" line goes. The
+    // four that take calls too get the link on a phone only, where Directions
+    // would stand (they have none); a library computer can't send a text.
+    const textOnly = tel ? null : textAction(resource);
+    const text = textOnly || (isPhone() ? textAction(resource) : null);
     return (
       <div
         key={resource.id}
@@ -152,7 +156,7 @@ const ResourceList = ({
           </div>
         )}
 
-        {resource.address && !text && (
+        {resource.address && !textOnly && (
           <div className="address">
             <Icon name="pin" size={12} /> {resource.address}
             {resource.city ? `, ${resource.city}` : ''}

@@ -23,6 +23,12 @@ const BY_NAME = new Map(bundled.map((line) => [key(line.name), line]));
  *   group   the heading it stands under in the opened list
  *   text    how to reach the line by text message: { to, body, label, how }.
  *           `label` is what a link says, `how` the provider's own sentence.
+ *   chat    the provider's page for chatting online
+ *
+ * Text and chat come from each provider's own page (988lifeline.org/get-help,
+ * thetrevorproject.org/get-help, humantraffickinghotline.org/en/contact,
+ * 1800runaway.org/youth-teens/get-help, nationalsafeplace.org/txt-4-help;
+ * read 2026-12-12). The server's records have no such fields.
  */
 const extras = (name) => {
   const known = BY_NAME.get(key(name));
@@ -31,6 +37,7 @@ const extras = (name) => {
   if (known.short) more.short = known.short;
   if (known.group) more.group = known.group;
   if (known.text) more.text = known.text;
+  if (known.chat) more.chat = known.chat;
   return more;
 };
 
@@ -52,6 +59,18 @@ export const textAction = (resource) => {
   if (!resource || resource.type !== 'crisis') return null;
   const { text } = extras(resource.name);
   return text ? { href: smsHref(text), label: text.label, how: text.how } : null;
+};
+
+/** The provider's chat page for a crisis record, or null. */
+export const chatLink = (resource) => {
+  if (!resource || resource.type !== 'crisis') return null;
+  return extras(resource.name).chat || null;
+};
+
+/** One number for calls and texts (988): the printout says "call or text". */
+export const callOrText = (line) => {
+  const digits = (value) => String(value || '').replace(/\D/g, '');
+  return Boolean(line.phone && line.text && digits(line.phone) === digits(line.text.to));
 };
 
 /**

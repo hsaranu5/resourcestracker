@@ -447,3 +447,68 @@ def opened_list_in_groups(h):
         assert groups[-1][0].upper() == 'MORE LINES' and groups[-1][1] == 1, groups
         last = page.locator('.crisis-all ul').last.inner_text()
         assert 'Made-up Warm Line' in last, last
+
+
+# ---- B1h: text and chat ----
+
+REACH = """() => [...document.querySelectorAll('.crisis-all li')].filter(li => li.querySelector('.reach')).map(li => ({
+    name: li.querySelector('.crisis-all-name').firstChild.textContent,
+    text: (() => { const a = li.querySelector('.reach a[href^="sms:"]'); return a ? { href: a.getAttribute('href'), words: a.innerText.trim(), height: a.getBoundingClientRect().height } : null; })(),
+    words: li.querySelector('.reach .reach-words') ? li.querySelector('.reach .reach-words').innerText.trim() : null,
+    chat: (() => { const a = li.querySelector('.reach a[href^="http"]'); return a ? { href: a.getAttribute('href'), words: a.innerText.trim(), height: a.getBoundingClientRect().height, target: a.target, rel: a.rel } : null; })() }))"""
+
+FOUR = ['988 Suicide & Crisis Lifeline', 'National Human Trafficking Hotline', 'National Runaway Safeline', 'The Trevor Project']
+
+
+@check('B1h on a phone four lines in the opened list have a text link and a chat link, 44 px tall; on a computer the text is plain words', live=False)
+def text_and_chat(h):
+    with h.session(fixture=True, viewport=(390, 664)) as s:
+        page = s.open()
+        open_crisis_list(page)
+        note = page.locator('.crisis-chat-note')
+        assert note.inner_text() == 'No phone service? 988 also has an online chat.', note.inner_text()
+        assert note.locator('a').get_attribute('href') == 'https://chat.988lifeline.org/'
+        four = page.evaluate(REACH)
+        assert sorted(x['name'] for x in four) == FOUR, four
+        for line in four:
+            assert line['text'] and line['chat'] and line['words'] is None, line
+            assert line['text']['height'] >= 44 and line['chat']['height'] >= 44, line
+            assert line['chat']['words'] == 'Chat online' and line['chat']['target'] == '_blank' and line['chat']['rel'] == 'noopener noreferrer'
+        lifeline = next(x for x in four if x['name'].startswith('988'))
+        assert (lifeline['text']['href'], lifeline['text']['words'], lifeline['chat']['href']) == ('sms:988', 'Text 988', 'https://chat.988lifeline.org/')
+        trevor = next(x for x in four if x['name'] == 'The Trevor Project')
+        assert (trevor['text']['href'], trevor['text']['words']) == ('sms:678678?&body=START', 'Text START to 678-678'), trevor
+    with h.session(fixture=True, phone=False, viewport=(1280, 800)) as s:
+        page = s.open()
+        page.locator('.crisis-more').click()
+        page.wait_for_selector('.crisis-all')
+        four = page.evaluate(REACH)
+        assert sorted(x['name'] for x in four) == FOUR, four
+        for line in four:
+            assert line['text'] is None and line['words'] and line['words'].startswith('Text '), line
+            assert line['chat'] and line['chat']['href'].startswith('https://'), line
+
+
+@check('B1h under Crisis, 988\'s card shows Call and "Text 988" on a phone; only the four (and Safe Place) have a text link; the printout says "call or text"', live=False)
+def text_on_cards(h):
+    from harness import card
+    with h.session(fixture=True, viewport=(390, 664)) as s:
+        page = s.open()
+        page.locator('.chip', has_text='Crisis').tap()
+        page.wait_for_timeout(300)
+        actions = card(page, '988 Suicide & Crisis Lifeline').locator('.card-actions a')
+        assert [(a.inner_text().strip(), a.get_attribute('href')) for a in actions.all()] == [('988', 'tel:988'), ('Text 988', 'sms:988')]
+        with_text = page.evaluate("""[...document.querySelectorAll('.resource-item')].filter(c => c.querySelector('.card-actions a[href^="sms:"]'))
+            .map(c => c.querySelector('h3').innerText).sort()""")
+        assert with_text == sorted(FOUR + ['Safe Place (Text 4HELP)']), with_text
+        others = page.evaluate("""[...document.querySelectorAll('.resource-item')].filter(c => !c.querySelector('.card-actions a[href^="sms:"]'))
+            .map(c => c.querySelectorAll('.card-actions a').length)""")
+        assert len(others) == 17 and set(others) == {1}, others
+        actions.nth(1).tap()
+        s.flush_usage()
+        assert {'kind': 'call', 'label': '59'}.items() <= s.events('call')[-1].items(), s.events('call')
+        page.locator('.resource-item .print-check').first.check()
+        page.locator('.takeaway-button').tap()
+        page.wait_for_selector('.takeaway-footer li')
+        first = page.locator('.takeaway-footer li').first.inner_text()
+        assert '988 · call or text' in first, first

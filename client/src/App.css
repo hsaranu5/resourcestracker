@@ -818,6 +818,67 @@ body {
   line-height: 1.25;
 }
 
+/* "Text 988" and "Chat online" under a line that takes them (CrisisStrip.js
+   TextAndChat), in the opened list and in a place's details: links 44 px
+   tall, and on a computer the text as plain words. */
+.reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 6px;
+}
+
+.reach-link,
+.reach-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reach-link {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.crisis-all .reach-link {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+}
+
+.reach-words {
+  color: var(--text);
+}
+
+.sheet-reach {
+  margin: 4px 0 14px;
+}
+
+/* "No phone service? 988 also has an online chat." */
+.crisis-chat-note {
+  margin: 0;
+  color: var(--text);
+}
+
+.crisis-all .crisis-chat-note a {
+  display: inline-flex;
+  min-width: 44px;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 /* Safe Place: reached by text only, so its row says what to send. */
 .crisis-how {
   flex-basis: 100%;

@@ -15,6 +15,8 @@ import {
 import { learnServices } from './lib';
 import ResourceList from './components/ResourceList';
 import TakeawayView from './components/TakeawayView';
+import ResourceDetail from './components/ResourceDetail';
+import { isPhone } from './device';
 import CrisisStrip from './components/CrisisStrip';
 
 jest.mock('./usage', () => ({ track: jest.fn(), startUsage: () => {} }));
@@ -266,5 +268,138 @@ describe('the opened crisis list in groups', () => {
     }
     const lines = crisisLines([]);
     expect(groupedLines(lines, featuredLines(lines)).map((g) => g.heading)).toEqual(GROUPS);
+  });
+});
+
+// B1h: four lines also take texts and online chats.
+describe('text and chat with the crisis lines', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+  const DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+  const as = (ua) => jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(ua);
+  afterEach(() => jest.restoreAllMocks());
+
+  const FOUR = {
+    '988 Suicide & Crisis Lifeline': ['Text 988', 'sms:988', 'https://chat.988lifeline.org/'],
+    'The Trevor Project': ['Text START to 678-678', 'sms:678678?&body=START', 'https://www.thetrevorproject.org/get-help/'],
+    'National Human Trafficking Hotline': ['Text 233733', 'sms:233733', 'https://humantraffickinghotline.org/en/contact'],
+    'National Runaway Safeline': ['Text 1-800-786-2929', 'sms:18007862929', 'https://www.1800runaway.org/youth-teens/get-help']
+  };
+
+  const openedRows = (resources = fixture) => {
+    const { container } = render(<CrisisStrip resources={resources} />);
+    fireEvent.click(container.querySelector('.crisis-more'));
+    return { container, rows: [...container.querySelectorAll('.crisis-all li')] };
+  };
+  const nameOf = (li) => li.querySelector('.crisis-all-name').firstChild.textContent;
+
+  test('isPhone() reads the browser: a phone is a phone, a library computer and a tablet are not', () => {
+    as(IPHONE); expect(isPhone()).toBe(true);
+    as(DESKTOP); expect(isPhone()).toBe(false);
+    as('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'); expect(isPhone()).toBe(true);
+    as('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15'); expect(isPhone()).toBe(false);
+  });
+
+  test('on a phone exactly four lines in the opened list have a text link and a chat link', () => {
+    as(IPHONE);
+    const { rows } = openedRows();
+    const both = rows.filter((li) => li.querySelector('a[href^="sms:"]') && li.querySelector('a[href^="https://"]'));
+    expect(both.map(nameOf).sort()).toEqual(Object.keys(FOUR).sort());
+    for (const li of both) {
+      const [label, sms, chat] = FOUR[nameOf(li)];
+      const text = li.querySelector('.reach a[href^="sms:"]');
+      expect([text.textContent.trim(), text.getAttribute('href')]).toEqual([label, sms]);
+      const link = li.querySelector('.reach a[href^="https://"]');
+      expect([link.textContent.trim(), link.getAttribute('href')]).toEqual(['Chat online', chat]);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      // The call link is still there, first.
+      expect(li.querySelector('a').getAttribute('href')).toMatch(/^tel:/);
+    }
+    // The bundled copy alone says the same.
+    expect(openedRows([]).rows.filter((li) => li.querySelector('.reach a[href^="sms:"]')).length).toBe(4);
+  });
+
+  test('on a computer the same four show the text words without a link, and keep the chat link', () => {
+    as(DESKTOP);
+    const { rows } = openedRows();
+    const four = rows.filter((li) => li.querySelector('.reach'));
+    expect(four.map(nameOf).sort()).toEqual(Object.keys(FOUR).sort());
+    for (const li of four) {
+      const [label, , chat] = FOUR[nameOf(li)];
+      expect(li.querySelector('.reach a[href^="sms:"]')).toBeNull();
+      expect(li.querySelector('.reach .reach-words').textContent).toBe(label);
+      expect(li.querySelector('.reach a').getAttribute('href')).toBe(chat);
+    }
+  });
+
+  test('the opened list starts with one sentence that links 988\'s chat', () => {
+    as(DESKTOP);
+    const { container } = openedRows();
+    const note = container.querySelector('.crisis-all').firstElementChild;
+    expect(note.textContent).toBe('No phone service? 988 also has an online chat.');
+    expect(note.querySelector('a').getAttribute('href')).toBe('https://chat.988lifeline.org/');
+    expect(note.querySelector('a').getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  test('both links record a call with the line\'s id', () => {
+    as(IPHONE);
+    track.mockClear();
+    const { rows } = openedRows();
+    const lifeline = rows.find((li) => nameOf(li) === '988 Suicide & Crisis Lifeline');
+    fireEvent.click(lifeline.querySelector('.reach a[href^="sms:"]'));
+    fireEvent.click(lifeline.querySelector('.reach a[href^="https://"]'));
+    expect(track.mock.calls).toEqual([['call', { label: '59' }], ['call', { label: '59' }]]);
+  });
+
+  const cards = () => render(
+    <ResourceList
+      resources={fixture.filter((r) => r.type === 'crisis')}
+      onSelectResource={() => {}} onShowDetail={() => {}} showDistance={false}
+    />
+  ).container;
+  const actionsOf = (container, name) => {
+    const card = [...container.querySelectorAll('.resource-item')].find((c) => c.querySelector('h3').textContent === name);
+    return [...card.querySelectorAll('.card-actions a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]);
+  };
+
+  test('on a phone the four cards show the text link after Call; no other card gains a button', () => {
+    as(IPHONE);
+    const container = cards();
+    expect(actionsOf(container, '988 Suicide & Crisis Lifeline')).toEqual([['988', 'tel:988'], ['Text 988', 'sms:988']]);
+    const withText = [...container.querySelectorAll('.resource-item')].filter((c) => c.querySelector('.card-actions a[href^="sms:"]'));
+    expect(withText.map((c) => c.querySelector('h3').textContent).sort())
+      .toEqual([...Object.keys(FOUR), 'Safe Place (Text 4HELP)'].sort());
+    for (const r of fixture.filter((x) => x.type === 'crisis' && !FOUR[x.name] && x.phone)) {
+      expect(actionsOf(container, r.name).length).toBe(1);
+    }
+    // They keep their "Phone only" line; only Safe Place loses "Text 4HELP".
+    expect(container.querySelectorAll('.address').length).toBe(21);
+  });
+
+  test('on a computer the four cards are as before, and Safe Place keeps its link', () => {
+    as(DESKTOP);
+    const container = cards();
+    expect(actionsOf(container, '988 Suicide & Crisis Lifeline')).toEqual([['988', 'tel:988']]);
+    expect(actionsOf(container, 'Safe Place (Text 4HELP)')).toEqual([['Text SAFE and your ZIP to 44357', 'sms:44357?&body=SAFE%20']]);
+  });
+
+  test('the detail sheet of each of the four has the text and the chat', () => {
+    as(IPHONE);
+    for (const [name, [label, sms, chat]] of Object.entries(FOUR)) {
+      const { container, unmount } = render(<ResourceDetail resource={fixture.find((r) => r.name === name)} onClose={() => {}} />);
+      const links = [...container.querySelectorAll('.sheet-reach a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]);
+      expect(links).toEqual([[label, sms], ['Chat online', chat]]);
+      unmount();
+    }
+    expect(render(<ResourceDetail resource={byId(55)} onClose={() => {}} />).container.querySelector('.sheet-reach')).toBeNull();
+  });
+
+  test('the printed 988 line says "call or text"; no other line does', () => {
+    const { container } = render(
+      <TakeawayView resources={[byId(35)]} crisisLines={crisisLines(fixture)} origin={{ kind: 'skipped' }} onBack={() => {}} ticked />
+    );
+    const rows = [...container.querySelectorAll('.takeaway-footer li')].map((li) => li.textContent);
+    expect(rows[0]).toContain('988 · call or text');
+    expect(rows.filter((r) => r.includes('call or text')).length).toBe(1);
   });
 });

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { openStatus, organizationLine, offersLine, confirmNote, TRANSIT_NOTICE } from '../lib';
-import { printedLines } from '../crisis';
+import { printedLines, callOrText } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
 // How many Letter pages a list of n places prints on, with the half-inch
@@ -159,7 +159,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
               }
               return (
                 <li key={line.name}>
-                  <strong>{line.phone}</strong> {line.name}
+                  <strong>{line.phone}{callOrText(line) ? ' · call or text' : ''}</strong> {line.name}
                   {always ? ' · 24/7' : line.hours ? ` · ${line.hours}` : ''}
                 </li>
               );

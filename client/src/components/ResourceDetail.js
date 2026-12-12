@@ -5,6 +5,8 @@ import {
   telHref, websiteLink
 } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
+import { TextAndChat } from './CrisisStrip';
+import { textAction, chatLink } from '../crisis';
 import { track } from '../usage';
 
 /**
@@ -54,6 +56,14 @@ const ResourceDetail = ({ resource, onClose, showDistance = false }) => {
             </span>
           )}
         </div>
+
+        {/* A crisis line that takes texts or chats: how, each 44 px tall. */}
+        <TextAndChat
+          text={textAction(resource)}
+          chat={chatLink(resource)}
+          label={String(resource.id)}
+          className="reach sheet-reach"
+        />
 
         {addresses ? (
           // Hours that name a second address: each gets its own link, said
