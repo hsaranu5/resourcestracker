@@ -118,6 +118,8 @@ function PublicApp() {
   const [origin, setOrigin] = useState({ kind: 'unknown' });
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  // Counts up when a failed fix should open the ZIP form (LocationBar's askZip).
+  const [askZip, setAskZip] = useState(0);
   const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
@@ -176,6 +178,7 @@ function PublicApp() {
   const useDeviceLocation = () => {
     if (!navigator.geolocation) {
       setLocationError('This browser cannot share a location. Try a ZIP instead.');
+      setAskZip((n) => n + 1);
       return;
     }
     const asked = newLocationChoice();
@@ -195,7 +198,8 @@ function PublicApp() {
       () => {
         if (asked !== locationChoice.current) return;
         setLocating(false);
-        setLocationError('Location unavailable. Enter a ZIP, or skip.');
+        setLocationError('Location unavailable. Enter a ZIP, or go back to skip.');
+        setAskZip((n) => n + 1);
       },
       { timeout: 8000 }
     );
@@ -239,7 +243,7 @@ function PublicApp() {
           settle({ latitude: table[zip][0], longitude: table[zip][1] });
         } else {
           setZipCheck(null);
-          setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
+          setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or go back to skip.`);
         }
       },
       (error) => {
@@ -437,7 +441,9 @@ function PublicApp() {
           error={locationError}
           onUseDevice={useDeviceLocation}
           onUseZip={useZip}
-          onCancelZip={newLocationChoice}
+          askZip={askZip}
+          // Back leaves the form, and the sentence about the ZIP with it.
+          onCancelZip={() => { newLocationChoice(); setLocationError(''); }}
           checking={zipCheck ? zipCheck.zip : null}
           checkProblem={
             !zipCheck ? null

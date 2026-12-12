@@ -373,8 +373,10 @@ body {
   border: none;
   outline: none;
   color: var(--text);
-  font-size: 14px;
-  padding: 11px 0;
+  /* 16 px, so Safari on iPhone doesn't zoom in on a tap; 10 px above and
+     below keep the box as tall as 14 px text with 11 did. */
+  font-size: 16px;
+  padding: 10px 0;
 }
 
 .search-input::placeholder {
@@ -904,13 +906,36 @@ body {
 
 /* ---------- Where distances come from ---------- */
 /* Lives inside .radius-row: settled it is one short label beside the count,
-   unanswered it wraps to a full line of its own. */
+   unanswered it takes a full line of its own: the question over one row of
+   controls, the same two lines for the three asking states (the question,
+   the ZIP box open, "Locating..."), so opening the form moves nothing under it. */
 .location-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 13px;
+}
+
+.location-asking {
+  flex: 1 1 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.location-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Too short a screen to spare the line: the group's aria-label still asks it. */
+@media (max-height: 599px) {
+  .location-ask {
+    display: none;
+  }
 }
 
 .location-bar-settled {
@@ -923,7 +948,7 @@ body {
 }
 
 .location-primary {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border: none;
   border-radius: 999px;
@@ -953,6 +978,23 @@ body {
   cursor: pointer;
 }
 
+/* "Enter a ZIP", "Skip" and "Back": answers to the question that are not the
+   one we want most, so they read as links and leave "Use my location" alone
+   filled. Still 44 px tall to tap. */
+.location-textlink {
+  min-height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .location-link {
   border: none;
   background: none;
@@ -966,11 +1008,13 @@ body {
 
 .location-zip {
   width: 92px;
+  min-height: 44px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
   color: var(--text);
-  font-size: 15px;
+  /* 16 px: Safari on iPhone zooms the page in when a field under it is tapped. */
+  font-size: 16px;
   padding: 8px 10px;
 }
 

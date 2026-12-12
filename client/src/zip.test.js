@@ -130,7 +130,7 @@ describe('with the list loaded', () => {
     const container = await loaded();
     submitZip(container, '99999');
     await settle();
-    expect(bar(container)).toContain('No resources listed in 99999 yet. Try a nearby ZIP, or skip.');
+    expect(bar(container)).toContain('No resources listed in 99999 yet. Try a nearby ZIP, or go back to skip.');
     expect(bar(container)).not.toContain('Checking');
   });
 
