@@ -6,7 +6,8 @@ import {
 import { useOpenStatus } from '../clock';
 import { track } from '../usage';
 
-const OPENS = '· opens ';
+// "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
+const OPENS = /(?:· |: )opens /;
 
 const zipOf = (r) => (r.zip_code || '').trim().slice(0, 5);
 
@@ -21,11 +22,12 @@ export const OpenBadge = ({ resource }) => {
   // "Closed · opens Mon 8:30 am": on the narrowest phones the word "opens" is
   // hidden from the eye (App.css) so the badge keeps to its row; a screen
   // reader still says it.
-  const cut = words.indexOf(OPENS);
-  if (cut < 0) return <span className={`badge ${tone}`}>{words}</span>;
+  const found = OPENS.exec(words);
+  if (!found) return <span className={`badge ${tone}`}>{words}</span>;
+  const cut = found.index + found[0].length - 'opens '.length;
   return (
     <span className={`badge ${tone}`}>
-      {words.slice(0, cut + 2)}<span className="badge-opens">opens </span>{words.slice(cut + OPENS.length)}
+      {words.slice(0, cut)}<span className="badge-opens">opens </span>{words.slice(cut + 'opens '.length)}
     </span>
   );
 };

@@ -11,7 +11,7 @@
  * own words (a string), so a badge re-renders only when its words change, and
  * a tick that flips nothing commits nothing.
  */
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, createContext, useContext } from 'react';
 import { flushSync } from 'react-dom';
 import { kcClock, kcZone, statusLabel, statusTone, printLabel } from './hours';
 import { placeStatus } from './status';
@@ -90,10 +90,19 @@ const subscribe = (listener) => {
 /** A value that follows the clock. `snapshot(clock)` must return a string or a number, never a new object. */
 export const useClock = (snapshot) => useSyncExternalStore(subscribe, () => snapshot(currentClock()));
 
+/**
+ * The search that is on, for the badges inside it: { search, text }, or null.
+ * The card, the detail sheet and the map's popup then read a searched
+ * service's own hours (status.js). The printout and the admin screens have
+ * no search around them, and keep the place's own status.
+ */
+export const SearchContext = createContext(null);
+
 /** A place's badge, kept true as time passes: { words, tone }. */
 export const useOpenStatus = (resource) => {
+  const asked = useContext(SearchContext);
   const snapshot = useClock((now) => {
-    const read_ = placeStatus(resource, now);
+    const read_ = placeStatus(resource, now, asked);
     return `${statusTone(read_)}|${statusLabel(read_)}`;
   });
   const cut = snapshot.indexOf('|');

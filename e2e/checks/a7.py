@@ -88,3 +88,44 @@ def no_lookbehind(h):
     assert len(files) >= 2, files
     bad = [f.name for f in files if re.search(r'\(\?<[!=]', f.read_text(errors='replace'))]
     assert not bad, bad
+
+
+# ---- A7b: a searched service shows its own hours ---------------------------
+# The cases are unit-tested (client/src/service.test.js).
+
+ROWS = """() => Object.fromEntries([...document.querySelectorAll('.resource-item')].map(card => {
+    const badge = card.querySelector('.badge-row .badge');
+    return [card.querySelector('h3').textContent, badge ? [badge.textContent, Math.round(card.querySelector('.badge-row').getBoundingClientRect().height)] : ['', 0]];
+}))"""
+
+
+@check('A7b "dentist" on a Tuesday: The Beehive reads "Dental: opens Wed 11 am" on its card and in its sheet, and "Open now" without the search')
+def beehive_dentist(h):
+    # Tuesday 13:00 in Kansas City.
+    with h.session(fixture=True, clock='2026-12-15T19:00:00+00:00') as s:
+        page = s.open()
+        beehive = page.locator('.resource-item').filter(has=page.locator('h3', has_text=re.compile(r'^The Beehive$')))
+        assert beehive.locator('.badge-row .badge').first.inner_text().strip() == 'Open now'
+        search(page, 'dentist')
+        assert ncards(page) == 11
+        assert beehive.locator('.badge-row .badge').first.inner_text().strip() == 'Dental: opens Wed 11 am'
+        beehive.get_by_role('button', name=re.compile('Details')).click()
+        page.wait_for_selector('.sheet')
+        assert page.locator('.sheet .badge').first.inner_text().strip() == 'Dental: opens Wed 11 am'
+
+
+@check('A7b with "dentist" typed on a Sunday at 22:00, no badge takes a row more than with the search empty, at 360 and 320 px')
+def service_badge_rows(h):
+    for size in ((360, 640), (320, 568)):
+        with h.session(fixture=True, viewport=size, clock='2026-12-21T04:00:00+00:00') as s:
+            page = s.open()
+            before = page.evaluate(ROWS)
+            search(page, 'dentist')
+            after = page.evaluate(ROWS)
+            assert len(after) == 11, len(after)
+            named = [name for name, (words, _) in after.items() if words.startswith('Dental: ')]
+            assert named, after
+            taller = {name: (before[name], row) for name, row in after.items() if row[1] > before[name][1]}
+            assert not taller, (size, taller)
+            wide = page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            assert wide, 'the page scrolls sideways'

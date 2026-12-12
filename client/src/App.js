@@ -5,6 +5,7 @@ import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import MapView, { tilesNeedDarkFilter } from './components/MapView';
 import { createSearch } from './search';
+import { SearchContext } from './clock';
 import ResourceList from './components/ResourceList';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
@@ -295,6 +296,8 @@ function PublicApp() {
     return search.run(query, rows);
   }, [withDistance, category, radius, query, showDistance, inOrder, search]);
   const filtered = found.rows;
+  // While a search is on, the badges read a searched service's own hours.
+  const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
 
   // Closest matches are not what was asked for: the usage record says 0
   // found, so the admin's list of missing words keeps filling.
@@ -565,6 +568,7 @@ function PublicApp() {
   }
 
   return (
+    <SearchContext.Provider value={asked}>
     <div className="App">
       <Header
         activeTab={activeTab}
@@ -687,6 +691,7 @@ function PublicApp() {
         <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={() => setDetail(null)} />
       )}
     </div>
+    </SearchContext.Provider>
   );
 }
 

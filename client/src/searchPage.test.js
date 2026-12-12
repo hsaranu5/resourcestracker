@@ -129,3 +129,48 @@ test('the pins follow the search', async () => {
   expect(screen.getAllByTestId('marker').length).toBeLessThan(all);
   expect(screen.getAllByTestId('marker').length).toBeLessThanOrEqual(11);
 });
+
+// ---- A7b ------------------------------------------------------------------
+describe('a searched service shows its own hours', () => {
+  const { at } = require('./testClock');
+  const badgeOf = (container, name) => cards(container).find((card) => card.querySelector('h3').textContent === name)
+    .querySelector('.badge-row .badge').textContent;
+
+  test('The Beehive on a Tuesday: open as a place, and its dentist opens on Wednesday; the sheet and the popup say the same', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(at('Tue 13:00'));
+    const { container } = render(<App />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(badgeOf(container, 'The Beehive')).toBe('Open now');
+    type(container, 'dentist');
+    expect(badgeOf(container, 'The Beehive')).toBe('Dental: opens Wed 11 am');
+    // "opens" can be hidden from the eye on the narrowest phones, as in A1f.
+    const beehive = cards(container).find((card) => card.querySelector('h3').textContent === 'The Beehive');
+    expect(beehive.querySelector('.badge-opens').textContent).toBe('opens ');
+
+    fireEvent.click([...beehive.querySelectorAll('button')].find((b) => b.textContent.includes('Details')));
+    expect(container.querySelector('.sheet .badge').textContent).toBe('Dental: opens Wed 11 am');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
+    const popup = [...container.querySelectorAll('.popup-body')].find((p) => p.querySelector('h3').textContent === 'The Beehive');
+    expect(popup.querySelector('.popup-status').textContent).toBe('Dental: opens Wed 11 am');
+
+    type(container, '');
+    expect(badgeOf(container, 'The Beehive')).toBe('Open now');
+  });
+
+  test('the printout has no search, and keeps the place\'s own status', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(at('Tue 13:00'));
+    const { container } = render(<App />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    type(container, 'dentist');
+    fireEvent.click(container.querySelector('.takeaway-button'));
+    const line = [...container.querySelectorAll('.takeaway-list li')]
+      .find((node) => node.querySelector('h2').textContent === 'The Beehive');
+    expect(line).toBeTruthy();
+    expect(line.textContent).toContain('Open now');
+    expect(container.textContent).not.toContain('Dental:');
+  });
+});

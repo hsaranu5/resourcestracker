@@ -372,8 +372,10 @@ export const parseHours = (hours) => {
   const parsed = { always: false, hotline: false, timed: false, only: null, signUp: asksSignUp(hours), pairs: [] };
   const segments = [];
   let lastDays = null;
+  let index = -1;   // counts every piece that isn't empty, as search.js's segments() does
   for (const text of hours.split(/;|\n/)) {
     if (!text.trim()) continue;
+    index += 1;
     if (ALWAYS.test(text)) {
       if (PHONE_LINE.test(text)) parsed.hotline = true; else parsed.always = true;
       continue;
@@ -394,6 +396,8 @@ export const parseHours = (hours) => {
     }
     const appointment = APPOINTMENT.test(text) && !NO_APPOINTMENT.test(text);
     segments.push({
+      index,
+      kept: [],
       pairs,
       note: appointment ? 'appointment' : BY_PHONE.test(text) ? 'phone' : null,
       labelled: namesService(text),
@@ -417,19 +421,73 @@ export const parseHours = (hours) => {
       if (!timed(pair)) continue;
       pair.note = note;
       parsed.pairs.push(pair);
+      segment.kept.push(pair);
     }
     // Beside segments with hours, a note with no time counts only on the days
     // it names, all that day ("Tue by appointment"), and decides nothing when
     // it names none ("pantry boxes by appointment").
     if (segment.note && !segment.timed) {
       for (const pair of segment.pairs) {
-        if (pair.days.size > 0 && !pair.inherited) parsed.pairs.push({ ...pair, allDay: true, note: segment.note });
+        if (pair.days.size > 0 && !pair.inherited) {
+          const allDay = { ...pair, allDay: true, note: segment.note };
+          parsed.pairs.push(allDay);
+          segment.kept.push(allDay);
+        }
       }
       if (!parsed.only || segment.note === 'appointment') parsed.only = segment.note;
     }
   }
+  parsed.segments = segments;
   parseCache.set(hours, parsed);
   return parsed;
+};
+
+/** The weekdays two sets of days share, with the weeks of the month of whichever names them. */
+const sharedDays = (a, b) => {
+  const days = new Map();
+  for (const [day, weeks] of a) {
+    if (b.has(day)) days.set(day, b.get(day) || weeks);
+  }
+  return days;
+};
+
+/**
+ * The same text read through some of its segments only: a searched service
+ * reads the segments that name it (A7b, status.js). `picked` and `own` are
+ * sets of segment numbers, counted as the text is cut at ";".
+ *
+ * Days were worked out for the whole text first, so a picked segment keeps
+ * the days it took from an earlier one. A picked segment with days and no
+ * time ("Laundry Tue-Thu") takes the times of the `own` segments, the
+ * place's general hours, on those days.
+ */
+export const pickSegments = (hours, picked, own = new Set()) => {
+  const whole = parseHours(hours);
+  const part = { always: false, hotline: false, timed: false, only: null, signUp: whole.signUp, pairs: [] };
+  const ownPairs = whole.segments.filter((segment) => own.has(segment.index))
+    .reduce((all, segment) => all.concat(segment.kept.filter((pair) => !pair.allDay)), []);
+  for (const segment of whole.segments) {
+    if (!picked.has(segment.index)) continue;
+    part.pairs.push(...segment.kept);
+    if (segment.timed) {
+      part.timed = true;
+    } else if (segment.note) {
+      if (!part.only || segment.note === 'appointment') part.only = segment.note;
+    } else {
+      for (const pair of segment.pairs) {
+        if (pair.days.size === 0 || pair.inherited) continue;
+        for (const general of ownPairs) {
+          const days = sharedDays(pair.days, general.days);
+          if (days.size > 0) {
+            part.pairs.push({ ...general, days });
+            part.timed = true;
+            part.borrowed = true;
+          }
+        }
+      }
+    }
+  }
+  return part;
 };
 
 // How close to closing time we start warning, in minutes.
@@ -550,7 +608,11 @@ const openUntil = (ranges, now) => {
  */
 export const openStatus = (hours, clock) => {
   if (!hours || !hours.trim()) return { status: 'unknown' };
-  const parsed = parseHours(hours);
+  return readParsed(parseHours(hours), clock);
+};
+
+/** openStatus() for a text already parsed, or for some of its segments (pickSegments). */
+export const readParsed = (parsed, clock) => {
   if (parsed.always) return { status: 'always' };
   const hotline = parsed.hotline ? { hotline: true } : {};
   if (!parsed.timed) {
@@ -649,7 +711,11 @@ export const openStatus = (hours, clock) => {
  */
 export const nextOpening = (hours, clock) => {
   if (!hours || !hours.trim()) return null;
-  const parsed = parseHours(hours);
+  return nextParsed(parseHours(hours), clock);
+};
+
+/** nextOpening() for a text already parsed, or for some of its segments (pickSegments). */
+export const nextParsed = (parsed, clock) => {
   if (parsed.always || !parsed.timed) return null;
   if (parsed.signUp) return { only: 'signUp' };
 
@@ -690,15 +756,41 @@ const clockWords = (minutes) => {
 };
 
 /** The second half of a closed badge: "opens 1 pm", "opens Mon 8:30 am", "by appointment". */
-const nextWords = (next) => {
+export const nextWords = (next) => {
   if (next.only === 'appointment') return 'by appointment';
   if (next.only === 'signUp') return 'sign up first';
   if (next.only === 'phone') return 'by phone';
   return `opens ${next.today ? '' : `${DAY_NAME[next.day]} `}${clockWords(next.minutes)}`;
 };
 
+/**
+ * A searched service's badge: "Dental: open now", "Clinic: by appointment",
+ * "Dental: opens Wed 11 am". "Closed ·" drops out, because the name takes
+ * its room; "Dental: closed now" when no opening is known.
+ */
+const serviceLabel = (read) => {
+  const say = (words) => `${read.service}: ${words}`;
+  switch (read.status) {
+    case 'always': return say('open 24/7');
+    case 'open': return say('open now');
+    case 'closing': return say('closing soon');
+    case 'check': return say('check hours');
+    case 'appointment': return say(read.signUp ? 'sign up first' : 'by appointment');
+    case 'phone': return say('by phone');
+    case 'closed':
+      if (read.season) return say('closed for the season');
+      return say(read.next ? nextWords(read.next) : 'closed now');
+    // A holiday is about the day, not the service.
+    default: return statusLabel({ ...read, service: null });
+  }
+};
+
 /** The badge's words for a status, or '' when there is nothing to say. */
 export const statusLabel = (read) => {
+  // While a search is on (status.js): two typed services that don't agree,
+  // or one service's own reading, which starts with its name.
+  if (read.differ) return 'Hours differ by service';
+  if (read.service) return serviceLabel(read);
   switch (read.status) {
     case 'always': return 'Open 24/7';
     case 'open': return 'Open now';

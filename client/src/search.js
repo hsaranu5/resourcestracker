@@ -144,6 +144,30 @@ export const label = (segment) => words(segment.replace(/\([^)]*\)/g, '').replac
 // "(lunch at 12pm)": a bracket that gives a service its own time.
 export const AT = /\s*\(([a-z]+) at ((?:\d{1,2}(?::\d\d)?\s?(?:am|pm))|noon)\)/gi;
 
+const ONLY = /\(([^)]*) only\)/gi;   // "(lunch only)": the segment is that service's alone
+const WITH = /\(with ([^)]*)\)/gi;   // "(with pantry)": that service runs then too
+const bracketed = (pattern, segment) => words([...segment.matchAll(pattern)].map((match) => match[1]).join(' '));
+// Names in the hours that stand for the place itself; never picked as a service.
+const GENERAL = new Set(['drop', 'in', 'walk', 'campus', 'office']);
+const NOT_TYPED = new Set(['health', 'drop', 'campus', 'office', 'hot']);
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// The badge's name for a searched service: one name for everything that
+// means the same, or the word as typed ("Lunch").
+const NAMES = [
+  ['Dental', ['dental']], ['Clinic', ['clinic', 'medical']], ['Clothes', ['clothing', 'clothes']],
+  ['Laundry', ['laundry']], ['Rent', ['rent']], ['Utilities', ['utility']]
+];
+export const serviceName = (word) => {
+  const names = kin(word);
+  if (names === FOOD) return 'Food';
+  if (names === MEAL) return 'Meals';
+  if (names === PANTRY) return 'Pantry';
+  const known = NAMES.find(([, stems]) => stems.some((stem) => names.includes(stem)));
+  if (known) return known[0];
+  return word.charAt(0).toUpperCase() + word.slice(1);
+};
+
 const PRICE = /\$\s?\d|co-?pay/i;
 // "Toll-free" and "judgement-free" are taken out first.
 const saysFreeWord = (text) => /\bfree\b/i.test(String(text).replace(/\b(?:toll|judge?ment)-free\b/gi, ' '));
@@ -421,6 +445,88 @@ export const createSearch = (records) => {
     });
   };
 
+  // ---- A7b: a searched service reads its own hours ---------------------------
+  const isService = (word) => SERVICES.has(one(word));
+  const onlyFor = (segment) => bracketed(ONLY, segment).filter((x) => isService(x) && !['phone', 'referral'].includes(one(x)));
+  const alsoFor = (segment) => bracketed(WITH, segment).filter((x) => isService(x) && !['phone', 'referral'].includes(one(x)));
+
+  /**
+   * The hours, cut at ";". A bracket that gives a service its own time is a
+   * segment of its own on the same days: "Mon-Fri 8:30am-2:30pm (lunch at
+   * 12pm)" reads as "Mon-Fri 8:30am-2:30pm" and "Mon-Fri lunch 12pm".
+   */
+  const segments = remember((hours) => {
+    const out = [];
+    for (const piece of String(hours || '').split(';').map((x) => x.trim()).filter(Boolean)) {
+      AT.lastIndex = 0;
+      const own = AT.exec(piece);
+      AT.lastIndex = 0;
+      if (own && isService(own[1].toLowerCase())) {
+        out.push(piece.replace(AT, ''), `${piece.split(/[0-9]/)[0].trim()} ${own[1]} ${own[2]}`);
+      } else {
+        out.push(piece);
+      }
+    }
+    return out;
+  });
+
+  const startsAs = (found, word) => kin(word).some((a) => found.some((l) => l.startsWith(a) || fold(l).startsWith(a)));
+  /** The segment names the typed word. */
+  const segmentNames = (segment, word) => startsAs([...label(segment), ...onlyFor(segment), ...alsoFor(segment)], word);
+  /** The hours name this service somewhere (`named`). */
+  const hoursName = (record, word) => segments(record.hours).some((segment) =>
+    kin(word).some((a) => [...label(segment), ...onlyFor(segment), ...alsoFor(segment)].some((l) => l.startsWith(a))));
+  /** The sentence names it (`names`). */
+  const sentenceNames = (sentence, word) => startsAs(words(sentence), word);
+  /** A segment that stands for the place itself: no name, or "Drop-in", "Walk-in", "Campus", "Office". */
+  const isGeneral = (segment) => label(segment).every((l) => GENERAL.has(l)) && onlyFor(segment).length === 0;
+
+  /**
+   * One entry per typed service: { words, picks, named }. `picks` are the
+   * numbers of the segments to read; none means only other services' hours
+   * are listed. `named` is false when no segment names the service and the
+   * ones that name no service at all were taken. An empty list when the
+   * search narrows nothing here (`scoped`).
+   */
+  const scopedOf = (record, typed) => {
+    const ws = words(swap(typed)).filter((w) => !STOP.has(w) && !NOT_TYPED.has(w));
+    const segs = segments(record.hours);
+    const entry = (e) => !/&|,|\band\b/.test(e) && ws.every((w) => startsAs(words(e), w));
+    // Words that stand together in one of the place's services ("HIV Testing") are one service.
+    const groups = ws.length > 1 && (record.services || '').split(';').some(entry) ? [ws] : ws.map((w) => [w]);
+    const out = [];
+    for (const group of groups) {
+      const n = segs.map((segment) => group.filter((w) => segmentNames(segment, w)).length);
+      const most = Math.max(0, ...n);
+      let picks = segs.map((segment, i) => i).filter((i) => n[i] && n[i] === most);
+      const named = picks.length > 0;
+      if (named && record.type === 'food' && group.every((w) => kin(w) === FOOD || kin(w) === PANTRY)) {
+        // On a food place "walk-in" is how you get the food.
+        picks = segs.map((segment, i) => i).filter((i) => picks.includes(i) || sameList(label(segs[i]).slice(0, 2), ['walk', 'in']));
+      }
+      if (!named) {
+        if (!group.some(isService)) continue;
+        // Nothing names it: leave out the segments that name another service.
+        picks = segs.map((segment, i) => i)
+          .filter((i) => ![...label(segs[i]), ...onlyFor(segs[i])].some(isService));
+      }
+      out.push({ words: group, picks, named });
+    }
+    return out.some((group) => group.picks.length < segs.length) ? out : [];
+  };
+  const scopedKept = new Map();
+  const scoped = (record, typed) => {
+    const key = `${record.id}|${record.hours}|${typed}`;
+    if (!scopedKept.has(key)) {
+      if (scopedKept.size > 20000) scopedKept.clear();
+      scopedKept.set(key, scopedOf(record, typed));
+    }
+    return scopedKept.get(key);
+  };
+
+  /** While the last word is half typed: each whole text it can become that finds the record. */
+  const readingsOf = (record, typed) => ends(typed).filter((e) => matches(record, e));
+
   /**
    * The search as the page uses it. `rows` are the places the other filters
    * left, in the list's own order:
@@ -460,6 +566,8 @@ export const createSearch = (records) => {
 
   return {
     run, matches, partial, askCost, openNow, otherTime, saysFree, namesFree, swap, ends, untimed,
+    segments, scoped, readingsOf, isService, isGeneral, hoursName, sentenceNames,
+    isWord: (word) => WORD_SET.has(word) || WORD_SET.has(one(word)),
     ALL, SERVICES, WORDS, info
   };
 };
