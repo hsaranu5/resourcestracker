@@ -95,8 +95,7 @@ describe('A1b open status: time ranges', () => {
     expect(status('Call for hours', at('Mon 10:00'))).toBe('check');
   });
 
-  test('a range past midnight, and a week of the month, stay "check" for now', () => {
-    expect(status('Daily 6:00pm-8:00am', at('Mon 22:00'))).toBe('check');
+  test('a week of the month stays "check" for now', () => {
     expect(status('2nd & 4th Tue 2:00pm-4:00pm', at('Tue 15:00'))).toBe('check');
     expect(status('2nd & 4th Tue 2:00pm-4:00pm', at('Mon 15:00'))).toBe('check');
   });
@@ -137,5 +136,76 @@ describe('A1b open status: time ranges', () => {
         expect(typeof openStatus(r.hours, when).status).toBe('string');
       }
     }
+  });
+});
+
+describe('A1i open status: nights, seasons and bare start times', () => {
+  const full = (id, when) => openStatus(byId(id).hours, when);
+
+  test('a range past midnight is "check" with overnight, at any hour', () => {
+    // Project 10/20: "Dec 1-Mar 31, nightly 6:00pm-8:00am"; Willa Gill: "… (doors 6:30pm-7:00am when open)"
+    for (const id of [234, 237]) {
+      for (const time of ['03:00', '12:00', '22:00']) {
+        expect(full(id, kc(`2027-01-11 ${time}`))).toEqual({ status: 'check', overnight: true });
+      }
+    }
+    expect(openStatus('Daily 6:00pm-8:00am', at('Mon 22:00'))).toEqual({ status: 'check', overnight: true });
+  });
+
+  test('a season is read before the days: out of season the place is closed for the season', () => {
+    expect(full(234, kc('2027-07-15 22:00'))).toEqual({ status: 'closed', season: true });
+    expect(full(234, kc('2027-01-15 22:00'))).toEqual({ status: 'check', overnight: true });
+    // Its first and last nights are in season.
+    expect(full(234, kc('2026-12-01 22:00'))).toEqual({ status: 'check', overnight: true });
+    expect(full(234, kc('2027-03-31 22:00'))).toEqual({ status: 'check', overnight: true });
+  });
+
+  test('a night belongs to the date it starts on, for the season too', () => {
+    // April 1 at 3 am is still March 31's night.
+    expect(full(234, kc('2027-04-01 03:00'))).toEqual({ status: 'check', overnight: true });
+    expect(full(234, kc('2027-04-01 09:00'))).toEqual({ status: 'closed', season: true });
+    expect(full(234, kc('2027-04-01 22:00'))).toEqual({ status: 'closed', season: true });
+    // December 1 at 3 am is November 30's night: not yet in season.
+    expect(full(234, kc('2026-12-01 03:00'))).toEqual({ status: 'closed', season: true });
+  });
+
+  test('a night takes its weekday from the day it starts on', () => {
+    const hours = 'Fri-Sat 9:00pm-6:00am';
+    expect(openStatus(hours, at('Sun 02:00'))).toEqual({ status: 'check', overnight: true }); // Saturday's night
+    expect(openStatus(hours, at('Mon 02:00'))).toEqual({ status: 'closed' });                 // Sunday's night: none
+    expect(openStatus(hours, at('Fri 02:00'))).toEqual({ status: 'closed' });                 // Thursday's night: none
+    expect(openStatus(hours, at('Fri 12:00'))).toEqual({ status: 'check', overnight: true });
+  });
+
+  test('a season that does not wrap the year', () => {
+    const hours = 'Jun 1-Aug 31, Mon-Fri 9:00am-12:00pm';
+    expect(openStatus(hours, kc('2027-07-12 10:00'))).toEqual({ status: 'open' });
+    expect(openStatus(hours, kc('2027-09-13 10:00'))).toEqual({ status: 'closed', season: true });
+  });
+
+  test('a start time with no end is "check" for two hours from that start, on its days', () => {
+    // Hope City: "Lunch Mon-Fri 12:00pm-1:00pm; Dinner Mon & Fri 7:30pm; Food pantry Wed (sign-up 1:00pm, distribution 3:00pm)"
+    expect(statusOf(128, at('Mon 19:45'))).toBe('check');
+    expect(statusOf(128, at('Wed 13:15'))).toBe('check');
+    expect(statusOf(128, at('Mon 12:30'))).toBe('closing');
+    expect(statusOf(128, at('Mon 16:00'))).toBe('closed');
+    expect(statusOf(128, at('Tue 19:45'))).toBe('closed');
+    expect(statusOf(128, at('Mon 21:30'))).toBe('closed');
+    // TLFRC Emancipation Station - Meals: "Breakfast Mon-Fri 8:30am-10:00am; Lunch 12:00pm (limited)"
+    expect(statusOf(16, at('Mon 12:05'))).toBe('check');
+    expect(statusOf(16, at('Mon 08:45'))).toBe('open');
+    expect(statusOf(16, at('Mon 09:00'))).toBe('closing');
+    expect(statusOf(16, at('Sat 12:05'))).toBe('closed');
+    // Shelter KC keeps its ranges.
+    expect(statusOf(47, at('Mon 10:00'))).toBe('open');
+    expect(statusOf(47, at('Mon 20:00'))).toBe('closed');
+  });
+
+  test('a time in a remark beside a range is not a start: "(lunch at 12pm)"', () => {
+    const hours = 'Mon-Fri 8:30am-2:30pm (lunch at 12pm); Laundry Tue-Thu';
+    expect(parseHours(hours).pairs).toHaveLength(1);
+    expect(status(hours, at('Mon 15:00'))).toBe('closed');
+    // "1200 Energy Center Dr" is an address, not noon.
+    expect(parseHours('Thu 1:00pm (at 1200 Energy Center Dr)').pairs[0].starts).toEqual([13 * 60]);
   });
 });

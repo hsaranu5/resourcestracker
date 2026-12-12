@@ -5,6 +5,8 @@
  *   "Mon-Fri 9:30am-2:30pm or Sat 9:30am-11:00am"
  *   "Mon-Thu 9:00am-3:30pm (closed 12:00pm-1:00pm)"
  *   "Intake daily 9:00am-3:00pm; check in 3:30pm-5:00pm"
+ *   "Dec 1-Mar 31, nightly 6:00pm-8:00am"
+ *   "Dinner Mon & Fri 7:30pm"
  *   "24/7"
  *
  * A wrong "Open now" costs someone a bus fare and a closed door, so every rule
@@ -93,7 +95,9 @@ const MATCHERS = [
   ['day', new RegExp(`\\b${DAY}\\b`, 'iy')],
   ['everyDay', /\b(?:daily|every\s*day|nightly|7\s*days(?:\s+a\s+week)?)\b/iy],
   ['weekdays', /\bweekdays\b/iy],
-  ['weekends', /\bweekends\b/iy]
+  ['weekends', /\bweekends\b/iy],
+  // A start with no end: "Dinner Mon & Fri 7:30pm". It needs its am or pm.
+  ['time', /(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b\.?/iy]
 ];
 
 const toMinutes = (hour, minute, meridiem) => {
@@ -137,7 +141,7 @@ const scan = (text) => {
   return tokens;
 };
 
-const newPair = () => ({ days: new Map(), ranges: [] });
+const newPair = () => ({ days: new Map(), ranges: [], starts: [] });
 
 const addDays = (pair, from, to = from) => {
   let d = from;
@@ -154,7 +158,14 @@ const readPairs = (text) => {
   let current = null;
   const forDays = () => {
     // A weekday after a time starts the next pair: "… 2:30pm or Sat 9:30am-11:00am".
-    if (!current || current.ranges.length > 0) {
+    if (!current || current.ranges.length > 0 || current.starts.length > 0) {
+      current = newPair();
+      pairs.push(current);
+    }
+    return current;
+  };
+  const forTimes = () => {
+    if (!current) {
       current = newPair();
       pairs.push(current);
     }
@@ -162,11 +173,9 @@ const readPairs = (text) => {
   };
   for (const { type, m } of scan(text)) {
     if (type === 'range') {
-      if (!current) {
-        current = newPair();
-        pairs.push(current);
-      }
-      current.ranges.push(readRange(m));
+      forTimes().ranges.push(readRange(m));
+    } else if (type === 'time') {
+      forTimes().starts.push(toMinutes(m[1], m[2], m[3]));
     } else if (type === 'dayRange') {
       addDays(forDays(), DAY_INDEX[m[1].toLowerCase()], DAY_INDEX[m[2].toLowerCase()]);
     } else if (type === 'day') {
@@ -208,10 +217,24 @@ const ALWAYS = /24\s*\/\s*7|24\s*hours/i;
 // whole text is "check".
 const CONDITIONAL = /\b(1st|2nd|3rd|4th|first|second|third|fourth|every other|bi-?weekly|of (?:each|the) month|monthly)\b/i;
 
+const MONTH_INDEX = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+// A season written in front of the days: "Dec 1-Mar 31, nightly 6:00pm-8:00am".
+const SEASON = new RegExp(`^\\s*${MONTH}\\s+(\\d{1,2})${DASH}${MONTH}\\s+(\\d{1,2})\\s*[,:]?`, 'i');
+
 const parseSegment = (segment) => {
+  let season = null;
+  const text = segment.replace(SEASON, (all, m1, d1, m2, d2) => {
+    season = {
+      from: MONTH_INDEX[m1.toLowerCase()] * 100 + Number(d1),
+      to: MONTH_INDEX[m2.toLowerCase()] * 100 + Number(d2)
+    };
+    return ' ';
+  });
+
   // Brackets hold either an exclusion or a remark; the pairs are read without them.
   const brackets = [];
-  const main = segment.replace(/\(([^)]*)\)?/g, (all, inside) => {
+  const main = text.replace(/\(([^)]*)\)?/g, (all, inside) => {
     brackets.push(inside);
     return ' ';
   });
@@ -219,21 +242,29 @@ const parseSegment = (segment) => {
   const pairs = readPairs(main);
   const exclusions = [];
   for (const inside of brackets) {
-    const ranges = scan(inside).filter((t) => t.type === 'range').map((t) => readRange(t.m));
+    const tokens = scan(inside);
+    const ranges = tokens.filter((t) => t.type === 'range').map((t) => readRange(t.m));
+    const starts = tokens.filter((t) => t.type === 'time').map((t) => toMinutes(t.m[1], t.m[2], t.m[3]));
     if (/^\s*closed\b/i.test(inside)) {
       // "closed 12:00pm-1:00pm", "closed for lunch 12:30pm-1:00pm"
       exclusions.push(...ranges);
-    } else if (ranges.length > 0 && !pairs.some((p) => p.ranges.length > 0)) {
-      // The only times stand in the bracket: "(doors 6:30pm-7:00am when open)".
+    } else if ((ranges.length > 0 || starts.length > 0) && !pairs.some((p) => p.ranges.length > 0 || p.starts.length > 0)) {
+      // The only times stand in the bracket: "(doors 6:30pm-7:00am when open)",
+      // "Food pantry Wed (sign-up 1:00pm, distribution 3:00pm)".
       const pair = pairs[pairs.length - 1] || newPair();
       if (!pairs.includes(pair)) pairs.push(pair);
       pair.ranges.push(...ranges);
+      pair.starts.push(...starts);
     }
   }
   for (const pair of pairs) {
+    pair.season = season;
     // A range that ends before it starts runs past midnight.
-    pair.overnight = pair.ranges.some((r) => r.end <= r.start);
+    pair.nights = pair.ranges.filter((r) => r.end <= r.start);
     pair.ranges = cutOut(pair.ranges.filter((r) => r.end > r.start), exclusions);
+    // A start with no end counts only where no range says more:
+    // "Mon-Fri 8:30am-2:30pm (lunch at 12pm)" keeps its range alone.
+    if (pair.ranges.length > 0 || pair.nights.length > 0) pair.starts = [];
   }
   return pairs;
 };
@@ -261,7 +292,7 @@ export const parseHours = (hours) => {
         pair.noDays = true;
       }
       // A segment with no time at all ("Laundry Tue-Thu") says nothing about now.
-      if (pair.ranges.length > 0 || pair.overnight) parsed.pairs.push(pair);
+      if (pair.ranges.length > 0 || pair.nights.length > 0 || pair.starts.length > 0) parsed.pairs.push(pair);
     }
   }
   parseCache.set(hours, parsed);
@@ -270,6 +301,23 @@ export const parseHours = (hours) => {
 
 // How close to closing time we start warning, in minutes.
 const CLOSING_SOON_MIN = 60;
+
+// A start time with no end ("Dinner Mon & Fri 7:30pm") is "check" for this
+// long from that start: long enough for a meal line or a sign-up. Our choice.
+const START_ONLY_MIN = 120;
+
+/** The calendar day before a clock's, as { day, year, month, date }. */
+const dayBefore = (clock) => {
+  const d = new Date(Date.UTC(clock.year, clock.month - 1, clock.date - 1));
+  return { day: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
+};
+
+/** Whether a date falls in a season, which may wrap the new year (Dec 1 to Mar 31). */
+const inSeason = (season, when) => {
+  if (!season) return true;
+  const md = when.month * 100 + when.date;
+  return season.from <= season.to ? md >= season.from && md <= season.to : md >= season.from || md <= season.to;
+};
 
 /** When the stretch that is open now ends, following on into any range that takes over before it does. */
 const openUntil = (ranges, now) => {
@@ -289,14 +337,17 @@ const openUntil = (ranges, now) => {
 };
 
 /**
- * What the hours say about this minute: { status }.
+ * What the hours say about this minute: { status, overnight, season }.
  *
  *   always   24/7
  *   open     open right now
  *   closing  open, and within CLOSING_SOON_MIN of closing
  *   closed   readable hours, and this minute is outside them
- *   check    can't be read for certain: a week of the month, a night range,
- *            times with no days, or no times at all
+ *            (season: true when the place is shut until its season starts)
+ *   check    can't be read for certain: a week of the month, times with no
+ *            days, a start with no end, no times at all, or a range that runs
+ *            past midnight (overnight: true), which is never called open or
+ *            closed
  *   unknown  no hours text
  *
  * When segments disagree at one moment, open wins over check, and check over
@@ -309,22 +360,45 @@ export const openStatus = (hours, clock) => {
   if (parsed.conditional) return { status: 'check' };
   if (parsed.pairs.length === 0) return { status: 'check' };
 
-  const { day, minutes: now } = asClock(clock);
+  const today = asClock(clock);
+  const now = today.minutes;
   const openToday = [];
   let check = false;
+  let overnight = false;
+  let outOfSeason = 0;
   for (const pair of parsed.pairs) {
-    if (pair.overnight) {
-      check = true;
+    const within = (r) => now >= r.start && now < r.end;
+
+    if (pair.nights.length > 0) {
+      // A night belongs to the date it starts on: before the range's end, the
+      // weekday and the season are the day before's.
+      const night = pair.nights.some((r) => now < r.end) ? dayBefore(today) : today;
+      if (!inSeason(pair.season, night)) {
+        outOfSeason += 1;
+      } else if (pair.noDays || pair.days.has(night.day)) {
+        check = true;
+        overnight = true;
+      }
+      continue;
+    }
+    if (!inSeason(pair.season, today)) {
+      outOfSeason += 1;
       continue;
     }
     if (pair.noDays) {
-      if (pair.ranges.some((r) => now >= r.start && now < r.end)) check = true;
-      continue;
+      if (pair.ranges.some(within)) check = true;
+    } else if (pair.days.has(today.day)) {
+      openToday.push(...pair.ranges);
     }
-    if (pair.days.has(day)) openToday.push(...pair.ranges);
+    if ((pair.noDays || pair.days.has(today.day)) && pair.starts.some((s) => now >= s && now < s + START_ONLY_MIN)) {
+      check = true;
+    }
   }
 
   const end = openUntil(openToday, now);
   if (end >= 0) return { status: end - now <= CLOSING_SOON_MIN ? 'closing' : 'open' };
-  return { status: check ? 'check' : 'closed' };
+  if (check) return overnight ? { status: 'check', overnight: true } : { status: 'check' };
+  // Shut until the season starts, when no part of the place is in season.
+  if (outOfSeason === parsed.pairs.length) return { status: 'closed', season: true };
+  return { status: 'closed' };
 };

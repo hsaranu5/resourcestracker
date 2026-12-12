@@ -115,7 +115,8 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         ) : (
           <ol className="takeaway-list">
             {resources.map((r) => {
-              const status = statusWords[openStatus(r.hours).status];
+              const read = openStatus(r.hours);
+              const status = read.status === 'closed' && read.season ? 'Closed for the season' : statusWords[read.status];
               const unverified =
                 r.verified !== undefined && r.verified !== null &&
                 !(r.verified === true || r.verified === 1 || r.verified === 'TRUE');
