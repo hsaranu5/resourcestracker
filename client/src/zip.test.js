@@ -152,6 +152,48 @@ describe('with the list loaded', () => {
   });
 });
 
+describe('A4c: a Retry that fails', () => {
+  const failing = (stale) => {
+    loadZipTable.mockImplementation((retry) => {
+      tableLoads += 1;
+      // What loadChunk rejects with: `stale` on a Retry that failed while online.
+      return Promise.reject(Object.assign(new Error('chunk'), { stale: Boolean(retry) && stale }));
+    });
+  };
+  const start = async (stale) => {
+    const { container } = render(<App />);
+    await listArrives();
+    failing(stale);
+    submitZip(container, '64102');
+    await settle();
+    expect(bar(container)).toContain("Couldn't check 64102.");
+    fireEvent.click(container.querySelector('.location-error button'));
+    await settle();
+    return container;
+  };
+
+  test('while online: "This page is out of date." with Reload, and the page does not reload by itself', async () => {
+    const container = await start(true);
+    expect(bar(container)).toContain('This page is out of date.');
+    expect(bar(container)).not.toContain("Couldn't check");
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    expect(tableLoads).toBe(2);
+    expect(container.querySelector('#zip-input').value).toBe('64102');
+  });
+
+  test('while offline: still "Couldn\'t check 64102" with Retry', async () => {
+    const container = await start(false);
+    expect(bar(container)).toContain("Couldn't check 64102.");
+    expect(bar(container)).not.toContain('out of date');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  test('the second try is told it is a Retry', async () => {
+    await start(true);
+    expect(loadZipTable.mock.calls.map((c) => Boolean(c[0]))).toEqual([false, true]);
+  });
+});
+
 describe('a waiting ZIP gives way to any later choice', () => {
   test('64127, then Back and Skip: when the list arrives the bar still reads "No distances"', async () => {
     const { container } = render(<App />);

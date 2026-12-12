@@ -105,3 +105,82 @@ def zip_table_on_demand(h):
         page.locator('.location-error').get_by_role('button', name='Retry').click()
         page.wait_for_selector('.location-bar-settled', timeout=10000)
         assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+
+
+def zip_chunk_path():
+    import json
+    from harness import ROOT
+    files = json.loads((ROOT / 'client' / 'build' / 'asset-manifest.json').read_text())['files']
+    return next(v for k, v in files.items() if k.startswith('kc-zips') and v.endswith('.js'))
+
+
+def stand_in(path, how):
+    """Make the local stand-in answer one path oddly (e2e/serve.js)."""
+    import urllib.request, urllib.parse
+    from harness import BASE_URL
+    urllib.request.urlopen(BASE_URL + '/__e2e/answer?' + urllib.parse.urlencode({'path': path, 'as': how})).read()
+
+
+def with_worker(s):
+    """Open the page and wait until the service worker controls it, with no copy of the table in its cache."""
+    page = s.open()
+    page.wait_for_function('navigator.serviceWorker && navigator.serviceWorker.controller', timeout=15000)
+    page.evaluate("""async (path)=>{for(const k of await caches.keys()){const c=await caches.open(k);await c.delete(path)}}""",
+                  zip_chunk_path())
+    return page
+
+
+@check('A4c the table answered once with the page (200 text/html): "Couldn\'t check", and Retry sets it', live=False)
+def chunk_answered_with_the_page(h):
+    path = zip_chunk_path()
+    with h.session(clock='2026-12-14T16:00:00+00:00') as s:
+        page = with_worker(s)
+        stand_in(path, 'page-once')
+        try:
+            submit_zip(page, '64102')
+            page.wait_for_selector('.location-error', timeout=10000)
+            text = page.locator('.location-error').inner_text()
+            assert "Couldn't check 64102." in text, text
+            kept = page.evaluate("""async (path)=>{for(const k of await caches.keys()){const r=await (await caches.open(k)).match(path);
+                if(r) return r.headers.get('content-type')} return null}""", path)
+            assert kept is None or 'html' not in kept, 'the worker stored the page as the script: %s' % kept
+            page.locator('.location-error').get_by_role('button', name='Retry').click()
+            page.wait_for_selector('.location-bar-settled', timeout=10000)
+            assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+        finally:
+            stand_in(path, 'file')
+
+
+@check('A4c the table gone for good (404): Retry says "This page is out of date." with Reload, and nothing reloads', live=False)
+def chunk_gone(h):
+    path = zip_chunk_path()
+    with h.session(clock='2026-12-14T16:00:00+00:00') as s:
+        page = with_worker(s)
+        stand_in(path, '404')
+        try:
+            loads = []
+            page.on('framenavigated', lambda f: loads.append(f.url))
+            submit_zip(page, '64102')
+            page.wait_for_selector('.location-error', timeout=10000)
+            assert "Couldn't check 64102." in page.locator('.location-error').inner_text()
+            page.locator('.location-error').get_by_role('button', name='Retry').click()
+            page.wait_for_function("document.querySelector('.location-error').innerText.includes('out of date')", timeout=10000)
+            assert page.locator('.location-error').get_by_role('button', name='Reload').count() == 1
+            page.wait_for_timeout(1000)
+            assert loads == [], loads
+            assert page.locator('#zip-input').input_value() == '64102'
+        finally:
+            stand_in(path, 'file')
+
+
+@check('A4c a missing file under /static/ is a 404 and /admin is still the page (the stand-in follows vercel.json)', live=False)
+def missing_static_is_404(h):
+    import urllib.request, urllib.error
+    from harness import BASE_URL
+    try:
+        urllib.request.urlopen(BASE_URL + '/static/js/none.js')
+        raise AssertionError('/static/js/none.js answered 200')
+    except urllib.error.HTTPError as e:
+        assert e.code == 404, e.code
+    with urllib.request.urlopen(BASE_URL + '/admin') as r:
+        assert r.status == 200 and 'text/html' in r.headers.get('Content-Type', '')

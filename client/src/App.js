@@ -166,6 +166,8 @@ function PublicApp() {
   //   'list'    for the list (or its saved copy): centres come from it
   //   'table'   for the table of ZIP centres, loaded on demand (zipTable.js)
   //   'failed'  the table couldn't be loaded: "Couldn't check 64102", Retry
+  //   'stale'   a Retry failed while online: the page is older than the site,
+  //             "This page is out of date." with Reload (loadChunk.js)
   // A ZIP is decided once, the same way whatever the network's timing: the
   // list's own centre if it has one, else the table's.
   const [zipCheck, setZipCheck] = useState(null);
@@ -178,7 +180,7 @@ function PublicApp() {
 
   useEffect(() => {
     if (!zipCheck || zipCheck.step !== 'list' || !list.rows) return;
-    const { zip, asked } = zipCheck;
+    const { zip, asked, retried } = zipCheck;
     const settle = (centre) => {
       setZipCheck(null);
       setUserLocation(centre);
@@ -190,7 +192,7 @@ function PublicApp() {
       return;
     }
     setZipCheck({ zip, asked, step: 'table' });
-    loadZipTable().then(
+    loadZipTable(Boolean(retried)).then(
       (table) => {
         // Back, Skip, "Use my location" or another ZIP since: this one is dropped.
         if (asked !== locationChoice.current) return;
@@ -201,9 +203,9 @@ function PublicApp() {
           setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
         }
       },
-      () => {
+      (error) => {
         if (asked !== locationChoice.current) return;
-        setZipCheck({ zip, asked, step: 'failed' });
+        setZipCheck({ zip, asked, step: error && error.stale ? 'stale' : 'failed' });
       }
     );
   }, [zipCheck, list.rows, zipCentroids]);
@@ -395,12 +397,13 @@ function PublicApp() {
           checkProblem={
             !zipCheck ? null
               : zipCheck.step === 'failed' ? 'table'
-                : zipCheck.step === 'list' && list.problem && !list.rows ? 'list' : null
+                : zipCheck.step === 'stale' ? 'stale'
+                  : zipCheck.step === 'list' && list.problem && !list.rows ? 'list' : null
           }
           retrying={list.loading}
           onRetryCheck={() => {
             if (!zipCheck) return;
-            if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list' });
+            if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list', retried: true });
             else list.retry();
           }}
           onSkip={() => {

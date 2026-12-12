@@ -63,7 +63,17 @@ const LocationBar = ({
         {checking && !checkProblem && (
           <span className="location-checking" role="status">Checking {checking}…</span>
         )}
-        {checking && checkProblem && (
+        {checking && checkProblem === 'stale' && (
+          // The file this needs is gone from the site: asking again can't
+          // work. The visitor decides when to reload; the page never does.
+          <span className="location-error" role="alert">
+            This page is out of date.{' '}
+            <button className="location-link" type="button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </span>
+        )}
+        {checking && checkProblem && checkProblem !== 'stale' && (
           <span className="location-error" role="alert">
             {checkProblem === 'list' ? "Couldn't load the list of places." : `Couldn't check ${checking}.`}{' '}
             <button className="location-link" type="button" onClick={onRetryCheck} disabled={retrying}>
