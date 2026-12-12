@@ -9,8 +9,9 @@
  *     says nothing about where they open the page tomorrow.
  *   - The saved copy is only for a list with nothing on screen. A refresh
  *     that fails never replaces rows the server gave during this visit.
- *   - A failure is said, with Retry (ListNotice): never an empty list that
- *     reads as "nothing here".
+ *   - A failure is said, with Retry (ListNotice, and for the places the line in
+ *     the count's slot, `useListLine`): never an empty list that reads as
+ *     "nothing here".
  *   - A request that hangs is not left to hang: after 4 s the saved copy
  *     shows under "Still loading", after 8 s with nothing to show the page
  *     says it is taking long, after 60 s the request counts as failed. The
@@ -196,7 +197,42 @@ export const useServerList = (key, fetcher) => {
 };
 
 /**
- * What a list says about itself when its request failed or is taking long:
+ * The one line the places' list keeps in the count's slot (App.js) while it
+ * can't be reached or is slow, or '' when all is well:
+ *
+ *   "Offline · list loaded 2 hours ago"    the browser is offline, or the
+ *                                          request failed, and the rows came
+ *                                          from the server during this visit
+ *   "Offline · saved 2 hours ago"          the same, with the saved copy up
+ *   "Still loading · saved 2 hours ago"    4 s without an answer (A4d)
+ *
+ * A held answer ("Show the updated list") has no age to tell, so it is no
+ * line: App shows it as a button in the same slot.
+ */
+export const listLine = (list, offline, now) => {
+  if (!list.rows) return '';
+  const age = list.at ? relativeTime(list.at, now) : '';
+  if (offline || list.problem === 'failed') {
+    return `Offline · ${list.from === 'saved' ? 'saved' : 'list loaded'} ${age}`.trim();
+  }
+  if (list.problem === 'slow') {
+    return `Still loading · ${list.from === 'saved' ? 'saved' : 'loaded'} ${age}`.trim();
+  }
+  return '';
+};
+
+/**
+ * `listLine`, kept true as time passes. The snapshot is the phrase itself, so
+ * the line re-renders when its words change ("just now" to "1 min ago"), and a
+ * tick that changes nothing commits nothing; an offline page left alone for
+ * hours reads "3 hours ago" with no input.
+ */
+export const useListLine = (list, offline) => useClock((clock) => listLine(list, offline, clock.ms));
+
+/**
+ * What a list says about itself when its request failed or is taking long. The
+ * places say it in the count's slot instead (`useListLine`), so nothing moves
+ * when it appears; the events and the posts, which have no slot, say it here:
  *
  *   with rows   "Couldn't refresh · saved 2 hours ago"   [Retry]
  *               "Still loading · saved 2 hours ago"      [Retry]
@@ -208,7 +244,7 @@ export const useServerList = (key, fetcher) => {
  */
 export const ListNotice = ({ list, failed = "Couldn't load this list." }) => {
   // The age is re-read with the shared clock, so "5 min ago" doesn't go stale.
-  const age = useClock(() => (list.at ? relativeTime(list.at) : ''));
+  const age = useClock((clock) => (list.at ? relativeTime(list.at, clock.ms) : ''));
   const retry = (
     <button className="location-link" type="button" onClick={list.retry} disabled={list.loading && list.problem === 'failed'}>
       {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}

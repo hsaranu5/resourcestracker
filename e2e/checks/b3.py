@@ -310,3 +310,153 @@ def events_chips(h):
                 page.wait_for_timeout(200)
                 assert 'No upcoming events' in page.locator('.events-wrap').inner_text()
                 assert page.locator('.events-wrap .chip-row').count() == 1
+
+
+# ---------------------------------------------------------------- B3b
+
+FITS = """() => {
+  const slot = document.querySelector('.found-count');
+  const line = slot.querySelector('.found-line');
+  const s = slot.getBoundingClientRect();
+  const l = line.getBoundingClientRect();
+  return {slotH: s.height, slotLeft: s.left, slotRight: s.right, lineH: l.height, lineLeft: l.left,
+          lineRight: l.right, view: document.documentElement.clientWidth,
+          role: slot.getAttribute('role'), text: line.textContent.trim()};
+}"""
+BASE_MAP_LINE = 'Map needs a connection. The list still works.'
+
+
+def fits_the_slot(box, where):
+    assert box['role'] == 'status', (where, box)
+    # Two lines at most, inside the slot, inside the screen.
+    assert box['lineH'] <= 28.5 and box['slotH'] <= 28.5, (where, box)
+    assert box['lineLeft'] >= box['slotLeft'] - 0.5 and box['lineRight'] <= box['slotRight'] + 0.5, (where, box)
+    assert box['slotRight'] <= box['view'] + 0.5, (where, box)
+
+
+@check('B3b offline after load: "Offline · list loaded" in the count slot with role=status, within two lines, and the first card where it was (± 1 px) at 360 and 1280, asking, skipped and with a ZIP', live=False)
+def offline_line(h):
+    got = {}
+    for phone, size in ((True, (360, 640)), (False, (1280, 800))):
+        for state in ('asking', 'skipped', 'zip'):
+            with h.session(phone=phone, fixture=True, viewport=size, clock=CLOCK) as s:
+                page = s.open()
+                if state == 'skipped':
+                    page.get_by_role('button', name='Skip').click()
+                    page.wait_for_selector('.location-bar-settled')
+                elif state == 'zip':
+                    set_zip(page, '64127')
+                page.wait_for_timeout(300)
+                before, row = top(page), rect(page, '.radius-row')['height']
+                assert page.locator('.found-line').count() == 0
+                s.ctx.set_offline(True)
+                page.wait_for_selector('.found-line', timeout=3000)
+                page.wait_for_timeout(300)
+                box = page.evaluate(FITS)
+                assert 'list loaded' in box['text'] and box['text'].startswith('Offline · '), box
+                fits_the_slot(box, (size, state))
+                assert page.locator('.found-count .found-line').get_by_role('button', name='Retry').count() == 1
+                after = top(page)
+                assert abs(after - before) <= 1, (size, state, before, after)
+                assert abs(rect(page, '.radius-row')['height'] - row) <= 1, (size, state)
+                # The count is gone while the line stands, not left beside it.
+                assert 'found' not in page.locator('.found-count').inner_text()
+                got[(size[0], state)] = (before, after, box['lineH'])
+    print('B3b first card top before and after going offline, and the line height: ' + str(got))
+
+
+@check('B3b with a saved copy and /api/resources failing on load: "Offline · saved" in the same slot, the same first card top (± 1 px) at 360 and 1280', live=False)
+def offline_saved_copy(h):
+    for phone, size in ((True, (360, 640)), (False, (1280, 800))):
+        with h.session(phone=phone, fixture=True, viewport=size, clock=CLOCK) as s:
+            page = s.open()
+            page.get_by_role('button', name='Skip').click()
+            page.wait_for_selector('.location-bar-settled')
+            page.wait_for_timeout(300)
+            online = top(page)
+            s.ctx.route(RESOURCES, lambda route: route.abort())
+            page.reload()
+            page.wait_for_selector('.found-line', timeout=15000)
+            page.get_by_role('button', name='Skip').click()
+            page.wait_for_selector('.location-bar-settled')
+            page.wait_for_selector('.resource-item')
+            page.wait_for_timeout(300)
+            box = page.evaluate(FITS)
+            assert box['text'].startswith('Offline · saved '), box
+            assert 'within 15 mi' not in page.locator('body').inner_text()
+            fits_the_slot(box, size)
+            assert abs(top(page) - online) <= 1, (size, online, top(page))
+
+
+@check('B3b offline, the map shows one plain line over it, and it is gone once back online', live=False)
+def offline_map(h):
+    for phone, size in ((True, (390, 664)), (False, (1280, 800))):
+        with h.session(phone=phone, fixture=True, viewport=size, clock=CLOCK) as s:
+            page = s.open()
+            assert page.locator('.map-offline').count() == 0
+            s.ctx.set_offline(True)
+            page.wait_for_selector('.map-offline', timeout=3000)
+            assert page.locator('.map-offline').count() == 1
+            assert page.locator('.map-offline').inner_text().strip() == BASE_MAP_LINE
+            # Over the map, not beside it.
+            line, mini = rect(page, '.map-offline'), rect(page, '.minimap')
+            assert mini['left'] - 1 <= line['left'] and line['right'] <= mini['right'] + 1, (line, mini)
+            assert mini['top'] - 1 <= line['top'] and line['bottom'] <= mini['bottom'] + 1, (line, mini)
+            # The pins under it stay tappable: the line takes no taps.
+            assert page.evaluate("getComputedStyle(document.querySelector('.map-offline')).pointerEvents") == 'none'
+            s.ctx.set_offline(False)
+            page.wait_for_function("!document.querySelector('.map-offline')", timeout=3000)
+            assert 'found' in page.locator('.found-count').inner_text()
+
+
+@check('B3b on Community, offline, the offline notice shows with role=status, and it goes when back online', live=False)
+def offline_community(h):
+    with h.session(fixture=True, clock=CLOCK, events=[], posts=[]) as s:
+        page = s.open()
+        page.locator('.bottom-nav button', has_text='Community').tap()
+        page.wait_for_selector('.events-wrap')
+        page.wait_for_timeout(400)
+        assert page.locator('.find-column > .list-notice').count() == 0
+        s.ctx.set_offline(True)
+        page.wait_for_selector('.find-column > .list-notice', timeout=3000)
+        notice = page.locator('.find-column > .list-notice')
+        assert notice.get_attribute('role') == 'status'
+        assert notice.inner_text().startswith('Offline · '), notice.inner_text()
+        s.ctx.set_offline(False)
+        page.wait_for_function("!document.querySelector('.find-column > .list-notice')", timeout=3000)
+
+
+@check('B3b with a clock installed before load and the context set offline after, the line ends "just now", and 3 hours on it reads "3 hours ago" with no input', live=False)
+def offline_clock(h):
+    with h.session(fixture=True, running_clock='2026-12-14T16:00:00+00:00') as s:
+        page = s.open()
+        s.ctx.set_offline(True)
+        page.wait_for_selector('.found-line', timeout=3000)
+        text = page.locator('.found-line').inner_text().strip()
+        assert text.startswith('Offline · list loaded') and 'just now' in text, text
+        page.clock.fast_forward('03:00:00')
+        page.wait_for_function("document.querySelector('.found-line').textContent.includes('3 hours ago')", timeout=5000)
+        text = page.locator('.found-line').inner_text().strip()
+        assert text.startswith('Offline · list loaded 3 hours ago'), text
+
+
+@check('B3b back online, Retry sends a new /api/resources request and the count returns', live=False)
+def offline_retry(h):
+    with h.session(fixture=True, clock=CLOCK) as s:
+        page = s.open()
+        asked = []
+        page.on('request', lambda r: asked.append(r.url) if RESOURCES.search(r.url) else None)
+        s.ctx.set_offline(True)
+        fail = lambda route: route.abort()
+        s.ctx.route(RESOURCES, fail)
+        page.wait_for_selector('.found-line', timeout=3000)
+        page.get_by_role('button', name='Retry').click()
+        page.wait_for_timeout(500)
+        assert len(asked) == 1, asked
+        assert page.locator('.found-line').count() == 1
+        s.ctx.set_offline(False)
+        s.ctx.unroute(RESOURCES, fail)
+        page.get_by_role('button', name='Retry').click()
+        page.wait_for_function("!document.querySelector('.found-line')", timeout=5000)
+        assert len(asked) == 2, asked
+        assert page.locator('.found-count').inner_text().strip() == '267 found'

@@ -250,11 +250,15 @@ export const POST_CATEGORIES = {
   need:    { label: 'Need',    icon: 'need',      color: '#8E5FBF' }
 };
 
-/** "4 days ago" style relative time for post metadata. */
-export const relativeTime = (dateString) => {
+/**
+ * "4 days ago" style relative time for post metadata. `now` is the moment to
+ * measure to: the shared clock's last reading (clock.js), so a line that shows
+ * the age changes its words only when that clock ticks.
+ */
+export const relativeTime = (dateString, now = Date.now()) => {
   const then = new Date(dateString).getTime();
   if (Number.isNaN(then)) return '';
-  const mins = Math.round((Date.now() - then) / 60000);
+  const mins = Math.round((now - then) / 60000);
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins} min ago`;
   const hours = Math.round(mins / 60);

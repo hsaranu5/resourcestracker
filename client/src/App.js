@@ -17,7 +17,8 @@ import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
-import { useServerList, ListNotice } from './serverList';
+import { useServerList, useListLine, ListNotice } from './serverList';
+import { useOnline } from './online';
 import { loadZipTable } from './zipTable';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
@@ -174,6 +175,11 @@ function PublicApp() {
     return rows;
   }, [list.rows]);
   resourcesLoaded.current = list.rows != null;
+
+  // The browser's own word on the connection, and the line it and the list's
+  // requests together put in the count's slot (serverList.js).
+  const online = useOnline();
+  const line = useListLine(list, !online);
 
   const zipCentroids = useMemo(() => buildZipCentroids(resources), [resources]);
 
@@ -523,7 +529,22 @@ function PublicApp() {
         {/* No number while the list is on its way (that is not 0), and the
             slot keeps its size either way. A screen reader hears it from the
             status line beside it, once typing has stopped. */}
-        <span className="found-count">{countText}</span>
+        <span className={`found-count${line || list.update ? ' found-count-line' : ''}`} role="status">
+          {list.update ? (
+            // The server has answered but the page is held still under a
+            // finger: the line becomes this button (A4d).
+            <span className="found-line">
+              <button className="location-link" type="button" onClick={list.showUpdate}>Show the updated list</button>
+            </span>
+          ) : line ? (
+            <span className="found-line">
+              <span>{line}</span>{' '}
+              <button className="location-link" type="button" onClick={list.retry} disabled={list.loading && list.problem === 'failed'}>
+                {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}
+              </button>
+            </span>
+          ) : <span aria-hidden="true">{countText}</span>}
+        </span>
         <CountStatus text={countText} />
 
         {/* Ticked items if any were ticked. Unticked, a short list prints as
@@ -612,23 +633,25 @@ function PublicApp() {
     </>
   );
 
+  // Map tiles come from another site and the service worker doesn't keep
+  // them, so offline the map is grey. One plain line says why; the list is
+  // all there is to use.
   const renderMap = (compact) => (
-    <MapView
-      resources={filtered}
-      userLocation={userLocation}
-      showDistance={showDistance}
-      radiusMiles={radius}
-      selectedResource={selectedResource}
-      onResourceSelect={selectResource}
-      onShowDetail={showDetail}
-      theme={theme}
-      compact={compact}
-    />
+    <>
+      <MapView
+        resources={filtered}
+        userLocation={userLocation}
+        showDistance={showDistance}
+        radiusMiles={radius}
+        selectedResource={selectedResource}
+        onResourceSelect={selectResource}
+        onShowDetail={showDetail}
+        theme={theme}
+        compact={compact}
+      />
+      {!online && <p className="map-offline">Map needs a connection. The list still works.</p>}
+    </>
   );
-
-  // Above the list when its last request failed and rows are on screen:
-  // "Couldn't refresh · saved 2 hours ago", with Retry.
-  const listNotice = list.rows ? <ListNotice list={list} /> : null;
 
   if (showTakeaway) {
     // Every tick goes along, whatever the filters show now: a Food place
@@ -666,7 +689,6 @@ function PublicApp() {
 
       {activeTab === 'map' && mapMode === 'mini' && (
         <main className="find-column">
-          {listNotice}
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -688,8 +710,7 @@ function PublicApp() {
       {activeTab === 'map' && mapMode === 'split' && (
         <div className="main-container">
           <div className="sidebar" style={{ width: sidebarWidth }}>
-            {listNotice}
-            {findControls}
+              {findControls}
             {resourceList}
           </div>
           <div
@@ -725,6 +746,11 @@ function PublicApp() {
 
       {activeTab === 'community' && (
         <main className="find-column">
+          {!online && (
+            <div className="list-notice" role="status">
+              <span>Offline · events and posts may be out of date</span>
+            </div>
+          )}
           <div className="segmented">
             <button
               className={communityView === 'events' ? 'active' : ''}

@@ -114,12 +114,17 @@ describe('a saved copy says it is one', () => {
     expect(container.querySelector('.posts-container .list-notice')).toBeNull();
   });
 
-  test('Find, from its saved copy, says "Couldn\'t refresh · saved" with Retry', async () => {
+  test('Find, from its saved copy, says "Offline · saved" with Retry, in the count\'s slot', async () => {
     saveList('resources', fixture);
     serve({ resources: fail });
     const { container } = render(<App />);
-    expect(await screen.findByText('267 found')).toBeInTheDocument();
-    expect(container.querySelector('.list-notice').textContent).toMatch(/^Couldn't refresh · saved just now/);
+    expect(await screen.findByText('Offline · saved just now')).toBeInTheDocument();
+    const slot = container.querySelector('.found-count');
+    expect(slot.getAttribute('role')).toBe('status');
+    expect(slot.textContent).toBe('Offline · saved just now Retry');
+    expect(within(slot).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(container.querySelector('.list-notice')).toBeNull();
     expect(container.textContent).not.toMatch(/within 15 mi/);
   });
 
@@ -209,8 +214,8 @@ describe('the saved copy is the whole list, and is written only when the server 
 
     serve({ resources: fail });
     const offline = render(<App />);
-    await screen.findByText('267 found');
-    expect(offline.container.querySelector('.list-notice')).not.toBeNull();
+    await screen.findByText('Offline · saved just now');
+    expect(offline.container.querySelectorAll('.resource-item').length).toBe(267);
     expect(await zip66062at10(offline.container)).toEqual(listedOnline);
   });
 
@@ -219,7 +224,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     localStorage.setItem('saved:resources', JSON.stringify({ savedAt: then, items: fixture }));
     serve({ resources: fail });
     const { container } = render(<App />);
-    await screen.findByText('267 found');
+    await screen.findByText(/^Offline · saved \d+ days? ago$/);
     expect(loadSavedList('resources').savedAt).toBe(then);
     fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
     fireEvent.change(container.querySelector('#zip-input'), { target: { value: '64127' } });
@@ -227,7 +232,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     await settle();
     expect(screen.getByText('Distances from 64127')).toBeInTheDocument();
     expect(loadSavedList('resources').savedAt).toBe(then);
-    expect(container.querySelector('.list-notice').textContent).toMatch(/^Couldn't refresh · saved \d+ days? ago|^Couldn't refresh · saved/);
+    expect(container.querySelector('.found-line').textContent).toMatch(/^Offline · saved \d+ days? ago Retry$/);
   });
 
   test('a copy saved by the old rule (15 miles around the last location) is never shown as the list', async () => {

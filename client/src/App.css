@@ -351,14 +351,79 @@ body {
   font-size: 13px;
   font-weight: 600;
   /* Its own width and height: "0 found" and "267 found", or nothing while the
-     list loads, can't move the buttons beside it (B3b puts a line in here). */
+     list loads, can't move the buttons beside it. Two lines high (14 px each),
+     because the offline line may wrap at 360 px; every row it sits in already
+     holds something that tall (the location label, the print button), so the
+     reserve adds nothing to the page. */
   box-sizing: border-box;
   min-width: 72px;
-  height: 20px;
-  line-height: 20px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  line-height: 14px;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* "Offline · list loaded 2 hours ago  Retry": the line takes the count's
+   place and grows into the free space of its row, wrapping inside its two
+   lines. If less than 140 px is left it drops to the print button's row,
+   which is as tall, so nothing under it moves. */
+.found-count-line {
+  flex: 1 1 140px;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  font-size: 12px;
+  min-width: 140px;
+}
+
+.found-line {
+  color: var(--text);
+}
+
+/* Retry sits at the end of the words, so a wrapped line keeps it on the second
+   line. A 44 px tall slot would move the page, so the button's tap area hangs
+   out above and below its own line instead: the rows around the slot are 10 px
+   away, and nothing else is tappable beside it. */
+.found-line .location-link {
+  position: relative;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 14px;
+  padding: 0 4px;
+}
+
+.found-line .location-link::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: -15px;
+  bottom: -15px;
+}
+
+/* One plain line over the map while offline (its tiles come from another
+   site). It doesn't take taps: the pins and the zoom buttons stay under it. */
+.map-offline {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  max-width: 80%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
 }
 
 /* ---------- Search ---------- */
