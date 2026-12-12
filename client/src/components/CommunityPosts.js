@@ -15,7 +15,7 @@ const expired = (post, now) => Boolean(post.expiresAt) && new Date(post.expiresA
 
 const NONE = [];
 
-const fetchPosts = () => axios.get(`${API_URL}/community/posts`).then((res) => res.data.posts || []);
+const fetchPosts = (signal) => axios.get(`${API_URL}/community/posts`, { signal }).then((res) => res.data.posts || []);
 
 const CommunityPosts = forwardRef((props, ref) => {
   const list = useServerList('posts', fetchPosts);
@@ -32,9 +32,14 @@ const CommunityPosts = forwardRef((props, ref) => {
     // Still asking, or the load failed with no copy saved: never "No posts yet".
     return (
       <div className="posts-container">
-        {list.problem
+        {list.problem === 'failed'
           ? <ListNotice list={list} failed="Couldn't load posts." />
-          : <div className="empty-state"><p>Loading posts...</p></div>}
+          : (
+            <>
+              <div className="empty-state"><p>Loading posts...</p></div>
+              <ListNotice list={list} />
+            </>
+          )}
       </div>
     );
   }

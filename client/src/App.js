@@ -24,7 +24,7 @@ import {
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 const NONE = [];
-const fetchResources = () => axios.get(`${API_URL}/resources`).then((res) => res.data || []);
+const fetchResources = (signal) => axios.get(`${API_URL}/resources`, { signal }).then((res) => res.data || []);
 const RADII = [1, 3, 5, 10, 25];
 // How far past the radius a place known only by its ZIP may be and still show.
 const ZIP_SLACK_MI = 3;
@@ -398,9 +398,11 @@ function PublicApp() {
             !zipCheck ? null
               : zipCheck.step === 'failed' ? 'table'
                 : zipCheck.step === 'stale' ? 'stale'
-                  : zipCheck.step === 'list' && list.problem && !list.rows ? 'list' : null
+                  : zipCheck.step !== 'list' || list.rows ? null
+                    : list.problem === 'failed' ? 'list'
+                      : list.problem === 'long' ? 'long' : null
           }
-          retrying={list.loading}
+          retrying={list.loading && list.problem === 'failed'}
           onRetryCheck={() => {
             if (!zipCheck) return;
             if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list', retried: true });
@@ -474,9 +476,14 @@ function PublicApp() {
   // Retry) or it is still on its way. Never "No resources match": that is a
   // finding, and we have none.
   const resourceList = !list.rows ? (
-    list.problem
+    list.problem === 'failed'
       ? <ListNotice list={list} failed="Couldn't load the list of places." />
-      : <div className="empty-state"><p>Loading places...</p></div>
+      : (
+        <>
+          <div className="empty-state"><p>Loading places...</p></div>
+          <ListNotice list={list} />
+        </>
+      )
   ) : (
     <ResourceList
       resources={filtered}

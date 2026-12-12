@@ -75,7 +75,9 @@ const LocationBar = ({
         )}
         {checking && checkProblem && checkProblem !== 'stale' && (
           <span className="location-error" role="alert">
-            {checkProblem === 'list' ? "Couldn't load the list of places." : `Couldn't check ${checking}.`}{' '}
+            {checkProblem === 'list' ? "Couldn't load the list of places."
+              : checkProblem === 'long' ? `Checking ${checking}… This is taking long.`
+                : `Couldn't check ${checking}.`}{' '}
             <button className="location-link" type="button" onClick={onRetryCheck} disabled={retrying}>
               {retrying ? 'Trying…' : 'Retry'}
             </button>

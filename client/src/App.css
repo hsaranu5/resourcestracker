@@ -1149,6 +1149,12 @@ body {
   font-weight: 700;
 }
 
+/* "This is taking long." under the loading words, with nothing else to show. */
+.list-notice-alone {
+  justify-content: center;
+  margin-top: 0;
+}
+
 .list-error {
   text-align: center;
   padding: 40px 20px;

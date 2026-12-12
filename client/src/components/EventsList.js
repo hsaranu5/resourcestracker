@@ -18,9 +18,9 @@ const API_URL = process.env.REACT_APP_API_URL || '/api';
  */
 const NONE = [];
 
-const fetchEvents = () => {
+const fetchEvents = (signal) => {
   const to = new Date(Date.now() + 21 * 86400000).toISOString();
-  return axios.get(`${API_URL}/community/events`, { params: { to } }).then((res) => res.data.events || []);
+  return axios.get(`${API_URL}/community/events`, { params: { to }, signal }).then((res) => res.data.events || []);
 };
 
 const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = false }, ref) => {
@@ -57,9 +57,14 @@ const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = f
   if (!list.rows) {
     // Nothing to show yet: still asking, or the load failed and no copy is
     // saved. Never "No upcoming events": we don't know that.
-    return list.problem
+    return list.problem === 'failed'
       ? <ListNotice list={list} failed="Couldn't load events." />
-      : <div className="empty-state"><p>Loading events...</p></div>;
+      : (
+        <>
+          <div className="empty-state"><p>Loading events...</p></div>
+          <ListNotice list={list} />
+        </>
+      );
   }
 
   return (
