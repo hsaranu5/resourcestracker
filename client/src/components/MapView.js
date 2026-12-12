@@ -82,6 +82,27 @@ const buildClusters = (resources) => {
   }));
 };
 
+// What a pin is called: the name a screen reader says for it and the tooltip
+// a mouse shows (Leaflet puts a marker's `title` on its icon). Without it a
+// pin is a bare drawing with the role of a button.
+export const pinTitle = (members) => {
+  if (members.length === 1) return members[0].name || 'A place';
+  const street = (members[0].address || '').split(',')[0].trim();
+  return street ? `${members.length} places at ${street}` : `${members.length} places at one address`;
+};
+
+// A minimap pin is out of the Tab order, and still a button. With
+// `keyboard={false}` Leaflet leaves the icon a plain drawing: a screen reader
+// then has no button to name, and a phone's browser, which moves a tap to the
+// nearest thing it knows can be tapped, sends a tap on a pin beside the zoom
+// buttons to "Zoom out". tabindex -1 keeps both without the Tab stop.
+const outOfTabOrder = (event) => {
+  const icon = event.target.getElement && event.target.getElement();
+  if (!icon) return;
+  icon.tabIndex = -1;
+  icon.setAttribute('role', 'button');
+};
+
 // MapContainer reads `center` once, at mount. The geolocation fix (or a ZIP
 // the visitor types) lands afterwards, so without this the list would re-sort
 // around the visitor while the map stayed on downtown Kansas City. Recentre
@@ -213,13 +234,20 @@ const MapView = ({
             ref={(m) => { markerRefs.current[cluster.id] = m; }}
             position={[cluster.lat, cluster.lng]}
             icon={getIcon(lead.type, cluster.members.length)}
+            // Leaflet reads both when the marker is made. A marker's key is
+            // its members, so a pin whose places change is made anew.
+            title={pinTitle(cluster.members)}
+            // Tab skips the minimap's pins: the list beside it holds the
+            // same places, and 195 pins stood before the first card.
+            keyboard={!compact}
             eventHandlers={{
               click: () => {
                 // Its own kind beside the `open` that selecting records, so
                 // the usage log can tell a pin open from a list open.
                 if (lead.id != null) track('pin', { label: String(lead.id) });
                 onResourceSelect(lead);
-              }
+              },
+              ...(compact ? { add: outOfTabOrder } : null)
             }}
           >
             {/* No popups on the minimap — a marker tap selects the resource,

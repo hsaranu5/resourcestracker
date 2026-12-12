@@ -566,6 +566,37 @@ body {
   margin-top: 1px;
 }
 
+/* "Skip the map": the first stop inside the expanded map, on screen only
+   while a keyboard is on it. */
+.skip-map {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 1002;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.skip-map:not(:focus) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* In the page for a screen reader, out of sight for everyone else. */
 .visually-hidden {
   position: absolute;

@@ -584,8 +584,22 @@ function PublicApp() {
             onTouchStart={startDividerDrag}
           />
           <div className="map-container">
+            {/* Here the pins are the content, so Tab goes through them. One
+                press takes a keyboard past all of them; the link shows only
+                while it has focus. */}
+            <a
+              className="skip-map"
+              href="#after-map"
+              onClick={(e) => {
+                e.preventDefault();
+                const next = document.getElementById('after-map');
+                if (next) next.focus();
+              }}
+            >
+              Skip the map
+            </a>
             {renderMap(false)}
-            <button className="map-mode-toggle" onClick={() => setMapMode('mini')}>
+            <button id="after-map" className="map-mode-toggle" onClick={() => setMapMode('mini')}>
               <Icon name="collapse" size={14} /> Back to list
             </button>
           </div>

@@ -37,7 +37,10 @@ exports.reactLeaflet = {
   TileLayer: () => null,
   Circle: () => React.createElement('div', { 'data-testid': 'radius-circle' }),
   CircleMarker: () => null,
-  Marker: pass('marker'),
+  // `title` and `keyboard` are what Leaflet would put on the pin's icon.
+  Marker: ({ children, title, keyboard }) => React.createElement(
+    'div', { 'data-testid': 'marker', title, 'data-keyboard': String(keyboard !== false) }, children
+  ),
   Popup: pass('popup'),
   useMap: () => map,
   useMapEvents: () => map
