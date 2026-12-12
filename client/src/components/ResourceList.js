@@ -1,17 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
-import { categoryOf, openStatus, googleMapsUrl } from '../lib';
+import { categoryOf, openStatus, statusLabel, statusTone, googleMapsUrl } from '../lib';
 import { track } from '../usage';
 
 export const OpenBadge = ({ hours }) => {
-  const { status, season } = openStatus(hours);
-  if (status === 'always') return <span className="badge badge-open">Open 24/7</span>;
-  if (status === 'open') return <span className="badge badge-open">Open now</span>;
-  if (status === 'closing') return <span className="badge badge-closing">Closing soon</span>;
-  if (status === 'closed' && season) return <span className="badge badge-closed">Closed for the season</span>;
-  if (status === 'closed') return <span className="badge badge-closed">Closed now</span>;
-  if (status === 'check') return <span className="badge badge-check">Check hours</span>;
-  return null;
+  const read = openStatus(hours);
+  const words = statusLabel(read);
+  if (!words) return null;
+  return <span className={`badge ${statusTone(read)}`}>{words}</span>;
 };
 
 // Shown on entries we haven't been able to confirm directly with the provider.

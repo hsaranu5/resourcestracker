@@ -145,4 +145,4 @@ export const haversineMiles = (lat1, lon1, lat2, lon2) => {
 
 // Open-now detection from the free-text hours lives in hours.js; it is handed
 // on from here so the components keep one place to import from.
-export { openStatus, kcClock, parseHours } from './hours';
+export { openStatus, kcClock, parseHours, statusLabel, printLabel, statusTone, asksSignUp } from './hours';

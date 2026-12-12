@@ -9,6 +9,8 @@
  *   "Dinner Mon & Fri 7:30pm"
  *   "2nd & 4th Tue 2:00pm-4:00pm"
  *   "Sat 9:00am-11:00am (3rd Sat 10:00am-12:00pm)"
+ *   "Mon-Fri 9:00am-5:00pm; Sat 8:00am-12:00pm (by appointment)"
+ *   "Tue, Wed, Fri & Sat 11:00am-4:00pm; hotline 24/7"
  *   "24/7"
  *
  * A wrong "Open now" costs someone a bus fare and a closed door, so every rule
@@ -141,6 +143,7 @@ const scan = (text) => {
       }
     }
     if (hit) {
+      hit.at = i;
       tokens.push(hit);
       i += hit.m[0].length;
     } else {
@@ -229,6 +232,43 @@ const cutOut = (ranges, exclusions) => {
 };
 
 const ALWAYS = /24\s*\/\s*7|24\s*hours/i;
+// A 24/7 item that is a phone line, not a door: "24/7 hotline".
+const PHONE_LINE = /\b(?:hot ?line|help ?line|crisis line|phone|call|text)\b/i;
+
+// Notes that mean nobody just walks in. "No appointment" says the opposite.
+const APPOINTMENT = /\bappoint/i;
+const NO_APPOINTMENT = /\b(?:no|without an?) appointments?\b/i;
+const BY_PHONE = /\bby phone\b/i;
+// A request to register, sign up or order before coming. With a clock time of
+// its own ("sign-up 1:00pm") it happens at the door, and "no registration
+// needed" says the opposite.
+const SIGN_UP = /\b(?:sign-?up|pre-?registration|registration|pre-?order)s? (?:is |are )?(?:required|needed)|\brequires? (?:signing up|sign-?up|(?:pre-?)?registration)|\b(?:must|call(?: that day)? to|please) (?:pre-?)?(?:register|order|sign up)/i;
+const SIGN_UP_AT_THE_DOOR = /\b(?:sign-?up|register|registration) (?:at )?\d{1,2}(?::\d\d)? ?(?:am|pm)/i;
+const NO_SIGN_UP = /\bno (?:sign-?up|(?:pre-?)?registration|pre-?order)s?\b/i;
+
+/** Whether a text asks people to sign up, register or order before they come. */
+export const asksSignUp = (text, hours = text) =>
+  SIGN_UP.test(text || '') && !NO_SIGN_UP.test(text || '') && !SIGN_UP_AT_THE_DOOR.test(hours || '');
+
+// Words that say how or when, not what: a segment made only of these (beside
+// its days and times) names no service of its own.
+const NOT_A_SERVICE = new Set((
+  'by only call for an a required needed appointment appointments phone and or from to at on the of each every ' +
+  'month open hours ahead'
+).split(' '));
+
+/** Whether a segment names a service of its own: "Food Pantry Mon-Thu …", "Drive-through Thu …". */
+const namesService = (segment) => {
+  const main = segment.replace(/\(([^)]*)\)?/g, ' ');
+  let rest = '';
+  let from = 0;
+  for (const token of scan(main)) {
+    rest += `${main.slice(from, token.at)} `;
+    from = token.at + token.m[0].length;
+  }
+  rest += main.slice(from);
+  return (rest.toLowerCase().match(/[a-z]{2,}/g) || []).some((word) => !NOT_A_SERVICE.has(word));
+};
 
 // Rhythms the text doesn't pin to a date: the segment is "check" during its own
 // hours on its own days, and closed outside them. "(one visit per month)" is
@@ -305,15 +345,32 @@ const parseSegment = (segment) => {
 
 const parseCache = new Map();
 
-/** The whole hours text, read once: { always, pairs }. */
+const timed = (pair) => pair.ranges.length > 0 || pair.nights.length > 0 || pair.starts.length > 0;
+
+/**
+ * The whole hours text, read once:
+ *   pairs     day groups with their times (and all-day notes: "Tue by appointment")
+ *   always    a 24/7 item that isn't a phone line
+ *   hotline   a 24/7 phone line
+ *   timed     some segment gives a time
+ *   only      with no time anywhere, what the text asks for: 'appointment' or 'phone'
+ *   signUp    the text asks people to sign up, register or order first
+ */
 export const parseHours = (hours) => {
   const cached = parseCache.get(hours);
   if (cached) return cached;
 
-  const parsed = { always: ALWAYS.test(hours), pairs: [] };
+  const parsed = { always: false, hotline: false, timed: false, only: null, signUp: asksSignUp(hours), pairs: [] };
+  const segments = [];
   let lastDays = null;
-  for (const segment of hours.split(/;|\n/)) {
-    for (const pair of parseSegment(segment)) {
+  for (const text of hours.split(/;|\n/)) {
+    if (!text.trim()) continue;
+    if (ALWAYS.test(text)) {
+      if (PHONE_LINE.test(text)) parsed.hotline = true; else parsed.always = true;
+      continue;
+    }
+    const pairs = parseSegment(text);
+    for (const pair of pairs) {
       if (pair.days.size > 0) {
         lastDays = pair.days;
       } else if (lastDays) {
@@ -325,8 +382,41 @@ export const parseHours = (hours) => {
         // No days anywhere before it: the times are known, the days are not.
         pair.noDays = true;
       }
+    }
+    const appointment = APPOINTMENT.test(text) && !NO_APPOINTMENT.test(text);
+    segments.push({
+      pairs,
+      note: appointment ? 'appointment' : BY_PHONE.test(text) ? 'phone' : null,
+      labelled: namesService(text),
+      timed: pairs.some(timed),
+      named: pairs.some((p) => p.days.size > 0 && !p.inherited)
+    });
+  }
+
+  // A note at the end of the text ("…; Sat 8:00am-12:00pm (appointments
+  // required)") lands in the last segment only. When that segment names no
+  // service of its own, the note is about the whole text, and covers every
+  // segment that names none either.
+  const last = segments[segments.length - 1];
+  const whole = last && last.note && !last.labelled && (last.timed || !last.named) ? last.note : null;
+
+  for (const segment of segments) {
+    const note = segment.note || (whole && !segment.labelled ? whole : null);
+    if (segment.timed) parsed.timed = true;
+    for (const pair of segment.pairs) {
       // A segment with no time at all ("Laundry Tue-Thu") says nothing about now.
-      if (pair.ranges.length > 0 || pair.nights.length > 0 || pair.starts.length > 0) parsed.pairs.push(pair);
+      if (!timed(pair)) continue;
+      pair.note = note;
+      parsed.pairs.push(pair);
+    }
+    // Beside segments with hours, a note with no time counts only on the days
+    // it names, all that day ("Tue by appointment"), and decides nothing when
+    // it names none ("pantry boxes by appointment").
+    if (segment.note && !segment.timed) {
+      for (const pair of segment.pairs) {
+        if (pair.days.size > 0 && !pair.inherited) parsed.pairs.push({ ...pair, allDay: true, note: segment.note });
+      }
+      if (!parsed.only || segment.note === 'appointment') parsed.only = segment.note;
     }
   }
   parseCache.set(hours, parsed);
@@ -391,37 +481,62 @@ const openUntil = (ranges, now) => {
 };
 
 /**
- * What the hours say about this minute: { status, overnight, season }.
+ * What the hours say about this minute: { status, hotline, overnight, season, signUp }.
  *
- *   always   24/7
- *   open     open right now
- *   closing  open, and within CLOSING_SOON_MIN of closing
- *   closed   readable hours, and this minute is outside them
- *            (season: true when the place is shut until its season starts)
- *   check    can't be read for certain: times with no days, a start with no
- *            end, a rhythm with no date ("every other week"), no times at all,
- *            or a range that runs past midnight (overnight: true), which is
- *            never called open or closed
- *   unknown  no hours text
+ *   always       24/7, and not just a phone line
+ *   open         open right now
+ *   closing      open, and within CLOSING_SOON_MIN of closing
+ *   hotline      the only hours are a 24/7 phone line
+ *   check        can't be read for certain: times with no days, a start with
+ *                no end, a rhythm with no date ("every other week"), no times
+ *                at all, or a range that runs past midnight (overnight: true),
+ *                which is never called open or closed
+ *   appointment  the current hours are by appointment (signUp: true when the
+ *                text asks people to register, sign up or order first)
+ *   phone        the current hours are by phone only
+ *   closed       readable hours, and this minute is outside them (season: true
+ *                when the place is shut until its season starts)
+ *   unknown      no hours text
  *
- * When segments disagree at one moment, open wins over check, and check over
- * closed. `clock` is a kcClock() result or a Date; left out, it is now.
+ * hotline: true rides along when a place with hours of its own also has a 24/7
+ * phone line, so a closed place can still say "Hotline 24/7".
+ *
+ * When segments disagree at one moment, the first of these wins: always, open
+ * or closing, check, appointment, phone, closed. `clock` is a kcClock() result
+ * or a Date; left out, it is now.
  */
 export const openStatus = (hours, clock) => {
   if (!hours || !hours.trim()) return { status: 'unknown' };
   const parsed = parseHours(hours);
   if (parsed.always) return { status: 'always' };
-  if (parsed.pairs.length === 0) return { status: 'check' };
+  const hotline = parsed.hotline ? { hotline: true } : {};
+  if (!parsed.timed) {
+    // No time anywhere: the text is a note, and reads the same at every hour.
+    if (parsed.signUp) return { status: 'appointment', signUp: true, ...hotline };
+    if (parsed.only) return { status: parsed.only, ...hotline };
+    return parsed.hotline ? { status: 'hotline' } : { status: 'check' };
+  }
 
   const today = asClock(clock);
   const now = today.minutes;
   const openToday = [];
   let check = false;
   let overnight = false;
+  let appointment = false;
+  let phone = false;
   let outOfSeason = 0;
+  let seasonal = 0;
   for (const pair of parsed.pairs) {
     const within = (r) => now >= r.start && now < r.end;
+    const note = parsed.signUp ? 'appointment' : pair.note;
 
+    if (pair.allDay) {
+      if (pairOn(pair, today)) {
+        if (note === 'phone') phone = true; else appointment = true;
+      }
+      continue;
+    }
+    seasonal += 1;
     if (pair.nights.length > 0) {
       // A night belongs to the date it starts on: before the range's end, the
       // weekday and the season are the day before's.
@@ -440,7 +555,12 @@ export const openStatus = (hours, clock) => {
     }
     if (!pairOn(pair, today)) continue;
     const ranges = rangesOn(pair, today);
-    if (pair.noDays || pair.unpinned) {
+    if (note) {
+      // By appointment or by phone: never "open", whatever the range says.
+      if (ranges.some(within)) {
+        if (note === 'phone') phone = true; else appointment = true;
+      }
+    } else if (pair.noDays || pair.unpinned) {
       // The times are known, the days are not: "check", and only during them.
       if (ranges.some(within)) check = true;
     } else {
@@ -450,9 +570,43 @@ export const openStatus = (hours, clock) => {
   }
 
   const end = openUntil(openToday, now);
-  if (end >= 0) return { status: end - now <= CLOSING_SOON_MIN ? 'closing' : 'open' };
-  if (check) return overnight ? { status: 'check', overnight: true } : { status: 'check' };
+  if (end >= 0) return { status: end - now <= CLOSING_SOON_MIN ? 'closing' : 'open', ...hotline };
+  if (check) return overnight ? { status: 'check', overnight: true, ...hotline } : { status: 'check', ...hotline };
+  if (appointment) return parsed.signUp ? { status: 'appointment', signUp: true, ...hotline } : { status: 'appointment', ...hotline };
+  if (phone) return { status: 'phone', ...hotline };
   // Shut until the season starts, when no part of the place is in season.
-  if (outOfSeason === parsed.pairs.length) return { status: 'closed', season: true };
-  return { status: 'closed' };
+  if (seasonal > 0 && outOfSeason === seasonal) return { status: 'closed', season: true, ...hotline };
+  return { status: 'closed', ...hotline };
+};
+
+/** The badge's words for a status, or '' when there is nothing to say. */
+export const statusLabel = (read) => {
+  switch (read.status) {
+    case 'always': return 'Open 24/7';
+    case 'open': return 'Open now';
+    case 'closing': return 'Closing soon';
+    case 'hotline': return 'Hotline 24/7';
+    case 'check': return 'Check hours';
+    case 'appointment': return read.signUp ? 'Sign up first' : 'By appointment';
+    case 'phone': return 'By phone';
+    case 'closed':
+      if (read.season) return 'Closed for the season';
+      return read.hotline ? 'Closed now · Hotline 24/7' : 'Closed now';
+    default: return '';
+  }
+};
+
+/** The printout's words: the badge's, except where paper needs them to stand alone. */
+export const printLabel = (read) => {
+  if (read.status === 'check') return 'Call to check hours';
+  if (read.status === 'closed' && !read.season) return read.hotline ? 'Closed · Hotline 24/7' : 'Closed';
+  return statusLabel(read);
+};
+
+/** The badge's colour class for a status. */
+export const statusTone = (read) => {
+  if (read.status === 'always' || read.status === 'open' || read.status === 'hotline') return 'badge-open';
+  if (read.status === 'closing') return 'badge-closing';
+  if (read.status === 'closed') return 'badge-closed';
+  return 'badge-check';
 };

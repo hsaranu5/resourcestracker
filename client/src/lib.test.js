@@ -288,3 +288,107 @@ describe('A1j open status: weeks of the month', () => {
     expect([...unclear]).toEqual([123]);
   });
 });
+
+describe('A1c open status: hotlines, phone and appointments', () => {
+  const full = (id, when) => openStatus(byId(id).hours, when);
+
+  test('drop-in hours with a 24/7 hotline: closed outside them, with the hotline carried along', () => {
+    const hours = 'Tue, Wed, Fri & Sat 11:00am-4:00pm; hotline 24/7'; // Relentless Pursuit
+    expect(byId(46).hours).toBe(hours);
+    expect(openStatus(hours, at('Sun 22:00'))).toEqual({ status: 'closed', hotline: true });
+    expect(openStatus(hours, at('Tue 12:00'))).toMatchObject({ status: 'open' });
+    expect(full(162, at('Sun 22:00'))).toEqual({ status: 'closed', hotline: true }); // Sheffield Place
+  });
+
+  test('a 24/7 hotline alone is "hotline", plain 24/7 stays "always"', () => {
+    expect(openStatus('24/7 hotline', at('Sun 22:00'))).toEqual({ status: 'hotline' });
+    expect(openStatus('24/7', at('Sun 22:00'))).toEqual({ status: 'always' });
+    expect(openStatus('Open 24 hours', at('Sun 22:00'))).toEqual({ status: 'always' });
+  });
+
+  test('"by phone only" never reads open (266)', () => {
+    expect(statusOf(266, at('Mon 10:00'))).toBe('phone');
+    expect(statusOf(266, at('Mon 20:00'))).toBe('closed');
+  });
+
+  test('a note at the end covers every segment that names no service (265, 229, 93)', () => {
+    expect(statusOf(265, at('Sat 09:00'))).toBe('appointment');
+    expect(statusOf(265, at('Mon 10:00'))).toBe('appointment');
+    expect(statusOf(229, at('Mon 10:00'))).toBe('appointment');
+    expect(statusOf(93, at('Mon 11:00'))).toBe('appointment');
+  });
+
+  test('a segment that names its own service keeps its own reading (211, 207, 23)', () => {
+    expect(statusOf(211, at('Mon 11:00'))).toBe('open');   // "… walk-in (bread and perishables); pantry boxes by appointment"
+    expect(statusOf(211, at('Sun 22:00'))).toBe('closed'); // not "appointment": the note names no day
+    expect(statusOf(207, at('Tue 10:30'))).toBe('closing'); // the note is the drive-through's
+    // Bishop Sullivan – Troost: the note is in the first segment and stays there.
+    expect(statusOf(23, at('Mon 10:00'))).toBe('open');
+    expect(statusOf(23, at('Mon 14:00'))).toBe('appointment');
+  });
+
+  test('a note with no time counts on the weekday it names, all that day (97, 158)', () => {
+    expect(statusOf(97, at('Tue 10:00'))).toBe('appointment');
+    expect(statusOf(97, at('Wed 18:00'))).toBe('open');
+    expect(statusOf(97, at('Sun 22:00'))).toBe('closed');
+    // Uzazi Village: "Food pantry Wed & Fri 9:00am-5:00pm; Women's clinic 2nd & 4th Fri (by appointment)"
+    expect(statusOf(158, kc('2026-12-11 10:00'))).toBe('open');
+    expect(statusOf(158, kc('2026-12-11 19:00'))).toBe('appointment');
+    expect(statusOf(158, kc('2026-12-18 19:00'))).toBe('closed'); // 3rd Friday
+  });
+
+  test('appointment in any wording, during its range (220, 30)', () => {
+    expect(statusOf(220, at('Sat 10:00'))).toBe('appointment');
+    expect(statusOf(220, at('Sat 13:00'))).toBe('closed');
+    expect(statusOf(30, at('Fri 10:00'))).toBe('appointment'); // La Clinica: "(appointment only)"
+  });
+
+  test('hours that are only an appointment note read "appointment" at every hour', () => {
+    for (const id of [178, 45, 129]) {
+      expect(full(id, at('Mon 10:00'))).toEqual({ status: 'appointment' });
+      expect(full(id, at('Sun 22:00'))).toEqual({ status: 'appointment' });
+    }
+    expect(byId(178).hours).toBe('By appointment');
+    expect(byId(45).hours).toBe('Call for appointment');
+    expect(byId(129).hours).toBe('Weekdays by appointment');
+  });
+
+  test('registering, signing up or ordering first counts the same way, as "sign up first"', () => {
+    // Stilwell: "2nd & 4th Tue 2:00pm-4:00pm; Thu 6:00pm-7:00pm (drive-thru; call that day to pre-register)"
+    expect(full(216, kc('2026-12-17 18:30'))).toEqual({ status: 'appointment', signUp: true });
+    expect(full(216, kc('2026-12-08 15:00'))).toEqual({ status: 'appointment', signUp: true });
+    expect(full(216, kc('2026-12-16 15:00'))).toEqual({ status: 'closed' });
+    // "Pre-order required - call ahead" has no times.
+    expect(full(116, at('Mon 10:00'))).toEqual({ status: 'appointment', signUp: true });
+    expect(full(116, at('Sun 22:00'))).toEqual({ status: 'appointment', signUp: true });
+    // "By appointment only (sign up online)" stays an appointment.
+    expect(full(204, at('Mon 10:00'))).toEqual({ status: 'appointment' });
+  });
+
+  test('sign-up with a clock time of its own happens at the door (128, 242)', () => {
+    for (const id of [128, 242]) {
+      for (let hour = 0; hour < 24 * 7; hour += 1) {
+        const when = new Date(at('Mon 00:00').getTime() + hour * 3600000);
+        expect(full(id, when).signUp).toBeUndefined();
+      }
+    }
+  });
+
+  test('"no appointment" is never an appointment (219)', () => {
+    expect(byId(219).hours).toBe('Open daily; no appointment');
+    for (let hour = 0; hour < 24 * 7; hour += 1) {
+      const when = new Date(at('Mon 00:00').getTime() + hour * 3600000);
+      expect(statusOf(219, when)).not.toBe('appointment');
+    }
+  });
+
+  test('the fixture holds 29 hours texts that ask for an appointment', () => {
+    const asking = fixture.filter((r) => /appoint/i.test(r.hours || '') && !/no appointment/i.test(r.hours || ''));
+    expect(asking).toHaveLength(29);
+    // None of them is ever "open" during a range its note covers; spot-check the whole set at one busy hour.
+    const open = asking.filter((r) => ['open', 'closing'].includes(status(r.hours, at('Tue 10:00')))).map((r) => r.id);
+    // The three that are open are open by a walk-in segment of their own:
+    // 23's food pantry, 207's Tuesday pantry (its note is the drive-through's), 211's walk-in.
+    expect(open.sort((a, b) => a - b)).toEqual([23, 207, 211]);
+  });
+});

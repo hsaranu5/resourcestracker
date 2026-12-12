@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { openStatus, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, printLabel, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
 
 // Roughly five entries fit a Letter page once name, phone, address, hours,
 // eligibility and the gap between them are counted, and the crisis footer
@@ -24,15 +24,6 @@ export const PRINT_WITHOUT_TICKS_MAX = 12;
  * colour. Crisis lines and the fare notice go on every copy regardless of what
  * was ticked.
  */
-
-const statusWords = {
-  always: 'Open 24/7',
-  open: 'Open now',
-  closing: 'Closing soon',
-  closed: 'Closed right now',
-  check: 'Call to check hours',
-  unknown: ''
-};
 
 const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
   const [confirmed, setConfirmed] = useState(false);
@@ -115,8 +106,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         ) : (
           <ol className="takeaway-list">
             {resources.map((r) => {
-              const read = openStatus(r.hours);
-              const status = read.status === 'closed' && read.season ? 'Closed for the season' : statusWords[read.status];
+              const status = printLabel(openStatus(r.hours));
               const unverified =
                 r.verified !== undefined && r.verified !== null &&
                 !(r.verified === true || r.verified === 1 || r.verified === 'TRUE');

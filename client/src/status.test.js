@@ -60,3 +60,45 @@ describe('A1b, A1i: the badge and the printout say what the hours say', () => {
     expect(screen.getByText('Open now')).toBeInTheDocument();
   });
 });
+
+describe('A1c: words for hotlines, phone and appointments', () => {
+  test('a hotline-only record reads "Hotline 24/7" on the badge and on paper', () => {
+    const lightHouse = fixture.find((r) => r.hours === '24/7 hotline');
+    setNow(at('Sun 22:00'));
+    expect(badgeText(lightHouse)).toBe('Hotline 24/7');
+    expect(takeawayLine(lightHouse)).toContain('Hotline 24/7 (as of printing)');
+  });
+
+  test('Relentless Pursuit at Sun 22:00 reads "Closed now · Hotline 24/7"', () => {
+    setNow(at('Sun 22:00'));
+    expect(badgeText(byId(46))).toBe('Closed now · Hotline 24/7');
+    expect(takeawayLine(byId(46))).toContain('Closed · Hotline 24/7 (as of printing)');
+    setNow(at('Tue 12:00'));
+    expect(badgeText(byId(46))).toBe('Open now');
+  });
+
+  test('reStart reads "By appointment" on the badge and on paper, at any hour', () => {
+    setNow(at('Sun 22:00'));
+    expect(badgeText(byId(45))).toBe('By appointment');
+    expect(takeawayLine(byId(45))).toContain('By appointment (as of printing)');
+  });
+
+  test('"By phone", and never "Open now", for hours by phone only (266)', () => {
+    setNow(at('Mon 10:00'));
+    expect(badgeText(byId(266))).toBe('By phone');
+    expect(takeawayLine(byId(266))).toContain('By phone (as of printing)');
+  });
+
+  test('"Sign up first" where people must register or order first (216, 116)', () => {
+    setNow(kc('2026-12-17 18:30'));
+    expect(badgeText(byId(216))).toBe('Sign up first');
+    expect(takeawayLine(byId(216))).toContain('Sign up first (as of printing)');
+    expect(badgeText(byId(116))).toBe('Sign up first');
+    expect(badgeText(byId(204))).toBe('By appointment');
+  });
+
+  test('a closed place on paper reads "Closed (as of printing)"', () => {
+    setNow(at('Mon 12:30'));
+    expect(takeawayLine(byId(35))).toContain('Closed (as of printing)');
+  });
+});
