@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { openStatus, printLabel, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, placeStatus, printLabel, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
 
 // Roughly five entries fit a Letter page once name, phone, address, hours,
 // eligibility and the gap between them are counted, and the crisis footer
@@ -106,7 +106,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         ) : (
           <ol className="takeaway-list">
             {resources.map((r) => {
-              const status = printLabel(openStatus(r.hours));
+              const status = printLabel(placeStatus(r));
               const unverified =
                 r.verified !== undefined && r.verified !== null &&
                 !(r.verified === true || r.verified === 1 || r.verified === 'TRUE');
@@ -137,11 +137,19 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         )}
 
         <section className="takeaway-footer">
-          <h2>Crisis lines — 24 hours</h2>
+          {/* No "24 hours" in the heading: the always-featured Hotline for
+              the Homeless isn't a 24-hour line. Each line says its own hours. */}
+          <h2>Crisis lines</h2>
           <ul>
-            {featured.map((line) => (
-              <li key={line.id}><strong>{line.phone}</strong> {line.name}</li>
-            ))}
+            {featured.map((line) => {
+              const always = ['always', 'hotline'].includes(openStatus(line.hours).status);
+              return (
+                <li key={line.id}>
+                  <strong>{line.phone}</strong> {line.name}
+                  {always ? ' · 24/7' : line.hours ? ` · ${line.hours}` : ''}
+                </li>
+              );
+            })}
           </ul>
           <p className="takeaway-note">{TRANSIT_NOTICE}</p>
           <p className="takeaway-note">

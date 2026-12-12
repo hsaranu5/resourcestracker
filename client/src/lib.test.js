@@ -392,3 +392,71 @@ describe('A1c open status: hotlines, phone and appointments', () => {
     expect(open.sort((a, b) => a - b)).toEqual([23, 207, 211]);
   });
 });
+
+describe('A1h place status: beds, and what the rest of the record says', () => {
+  // eslint-disable-next-line global-require
+  const { placeStatus, learnServices } = require('./lib');
+  beforeAll(() => learnServices(fixture));
+
+  test('a shelter whose hours say to call reads "beds"; a hotline with the same words does not', () => {
+    expect(byId(43).hours).toBe('Call for availability');
+    expect(placeStatus(byId(43), at('Mon 10:00'))).toEqual({ status: 'check', beds: true });
+    expect(byId(50).hours).toBe('Call for intake');
+    expect(placeStatus(byId(50), at('Mon 10:00'))).toEqual({ status: 'check', beds: true });
+    // Hotline for the Homeless: a crisis line, though "Shelter Placement" is among its services.
+    expect(byId(60).hours).toBe('Call for availability');
+    expect(placeStatus(byId(60), at('Mon 10:00'))).toEqual({ status: 'check' });
+    const clinic = { id: 9001, type: 'health', services: 'Primary Care', hours: 'Call for intake', phone: '(816) 555-0100' };
+    expect(placeStatus(clinic, at('Mon 10:00'))).toEqual({ status: 'check' });
+  });
+
+  test('the sixteen shelters that say to call, and no other record', () => {
+    const beds = fixture.filter((r) => placeStatus(r, at('Mon 10:00')).beds).map((r) => r.id).sort((a, b) => a - b);
+    expect(beds).toEqual([43, 44, 48, 49, 50, 52, 54, 79, 80, 82, 159, 160, 235, 236, 256, 257]);
+  });
+
+  test('"Call for hours" with a phone reads askHours; without one it stays plain "check"', () => {
+    const asking = fixture.filter((r) => (r.hours || '').trim() === 'Call for hours');
+    expect(asking).toHaveLength(52);
+    const withPhone = asking.find((r) => (r.phone || '').trim());
+    expect(placeStatus(withPhone, at('Mon 10:00'))).toEqual({ status: 'check', askHours: true });
+    expect(placeStatus({ ...withPhone, phone: '' }, at('Mon 10:00'))).toEqual({ status: 'check' });
+  });
+
+  test('a sentence outside the hours that asks for an appointment speaks for the whole place (179)', () => {
+    // Women's Employment Network: hours "Mon-Fri 9:00am-4:00pm", description "Call for an appointment or email from the website."
+    expect(placeStatus(byId(179), at('Tue 10:00'))).toEqual({ status: 'appointment' });
+    expect(placeStatus(byId(179), at('Tue 20:00'))).toEqual({ status: 'closed' });
+  });
+
+  test('"sign-up required" in the eligibility reads sign up first (103)', () => {
+    expect(placeStatus(byId(103), at('Tue 10:00'))).toEqual({ status: 'appointment', signUp: true });
+    expect(placeStatus(byId(110), at('Tue 10:00')).signUp).toBeUndefined(); // "no sign-up or registration needed"
+  });
+
+  test('"call or check before going" turns open into check (18)', () => {
+    expect(placeStatus(byId(18), at('Tue 19:00'))).toEqual({ status: 'check' });
+    expect(placeStatus(byId(18), at('Tue 12:00'))).toEqual({ status: 'closed' });
+  });
+
+  test('a sentence that names a service, or asks for nothing, leaves the place alone', () => {
+    // 100 "Water assistance by appointment.", 21 "Walk-ins and appointments available.", 197 "Appointments encouraged.",
+    // 163 "Apply online", 207 "Register for a Link2feed card"
+    for (const id of [21, 100, 197, 163, 207]) {
+      for (const when of [kc('2026-12-15 17:30'), kc('2026-12-16 11:30'), at('Tue 10:30')]) {
+        expect(placeStatus(byId(id), when)).toEqual(openStatus(byId(id).hours, when));
+      }
+    }
+  });
+
+  test('over a week, hour by hour, the record outside the hours changes the status of 18, 103 and 179 only', () => {
+    const changed = new Set();
+    for (let hour = 0; hour < 24 * 7; hour += 1) {
+      const when = new Date(at('Mon 00:00').getTime() + hour * 3600000);
+      for (const r of fixture) {
+        if (placeStatus(r, when).status !== openStatus(r.hours, when).status) changed.add(r.id);
+      }
+    }
+    expect([...changed].sort((a, b) => a - b)).toEqual([18, 103, 179]);
+  });
+});

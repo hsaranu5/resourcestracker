@@ -344,7 +344,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] ids 107 and 187 ("first 30 people", "first come") at Mon 2026-12-14 9:00 → `open` (107) and Wed 2026-12-16 18:00 → `closing` (187)
   - [ ] id 98 ("1st Saturday of each month from 9:00am") on 2027-01-02 at 10:00 → `check`, and on 2027-01-09 at 10:00 → `closed`
   - [ ] over the whole of December 2026, hour by hour, id 123 is the only one of the 25 that is `check` at a moment outside the two hours after a bare start time; A1b's and A1i's cases still pass
-- **A1c Open status: hotlines, phone and appointments** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge `:6-13`, `TakeawayView.js` statusWords `:28-35`, `client/src/lib.test.js`).
+- **A1c Open status: hotlines, phone and appointments** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge `:6-13`, `TakeawayView.js` statusWords `:28-35`, `client/src/lib.test.js`). As built: the badge's and the printout's words come from `statusLabel()` and `printLabel()` in `client/src/hours.js`, which replace the takeaway's `statusWords`; render tests are in `client/src/status.test.js`.
 
   **Build.**
   - Treat a 24/7 item as always-open only when it isn't a hotline or phone segment.
@@ -380,7 +380,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] Tiny Pantry Times (id 219, "Open daily; no appointment") is never `appointment`
   - [ ] A1b's cases still pass
   - [ ] render tests show the list badge and the takeaway status both reading "Hotline 24/7" for a hotline-only record, and Relentless Pursuit's badge at Sun 22:00 reading "Closed now · Hotline 24/7"
-- **A1h Open status: beds, and one status everywhere** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge `:6-13`, `TakeawayView.js:28-35,149`, `ResourceDetail.js`, `MapView.js` popup, `client/src/lib.test.js`).
+- **A1h Open status: beds, and one status everywhere** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge `:6-13`, `TakeawayView.js:28-35,149`, `ResourceDetail.js`, `MapView.js` popup, `client/src/lib.test.js`). As built: `placeStatus` is in `client/src/status.js`, and the words that name a service (to tell "Water assistance by appointment" from a sentence about the whole place) are in `client/src/services.js`, learned from the loaded list's `services` fields as the study's `SERVICES` was; both are handed on through `lib.js`.
 
   **Build.**
   - When a record's hours begin "Call for availability" or "Call for intake" and it is a shelter (type `shelter`, or any type but `crisis` with "Shelter" among its services), the status stays `check` with `beds: true`, and the badge reads "Call about beds" instead of "Check hours": 13 shelters and 3 youth shelters (live ids 43, 44, 48, 49, 50, 52, 54, 79, 80, 82, 159, 160, 235, 236, 256, 257).

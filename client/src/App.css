@@ -901,6 +901,15 @@ body {
   margin: 4px 0;
 }
 
+/* The same status badge the card carries, on its own line under the type. */
+.popup-status {
+  margin: 4px 0 2px;
+}
+
+.popup-status:empty {
+  display: none;
+}
+
 .popup-distance {
   color: var(--accent) !important;
   font-weight: 600;
@@ -1314,6 +1323,12 @@ body {
   color: var(--muted);
   font-size: 12px;
   margin-bottom: 2px;
+}
+
+/* "Hotline: 24/7" under the hours of a place that also has drop-in hours. */
+.detail-hotline {
+  margin-top: 2px;
+  font-weight: 600;
 }
 
 .sheet-footer {

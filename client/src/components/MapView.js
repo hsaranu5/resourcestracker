@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
 import { categoryOf, googleMapsUrl } from '../lib';
 import { track } from '../usage';
+import { OpenBadge } from './ResourceList';
 
 // Basemap tiles. CARTO's public endpoint now stamps "API KEY REQUIRED" across
 // every tile, so a key is required for the styled light/dark pair. Set
@@ -138,6 +139,7 @@ const PopupResource = ({ resource }) => {
       {unverified && (
         <span className="popup-warn"><Icon name="alert" size={11} /> Call first</span>
       )}
+      <div className="popup-status"><OpenBadge resource={resource} /></div>
       {resource.address && <p>{resource.address}</p>}
       {resource.phone && <p><Icon name="phone" size={11} /> {resource.phone}</p>}
       {resource.hours && <p><Icon name="clock" size={11} /> {resource.hours}</p>}

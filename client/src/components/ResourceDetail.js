@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl } from '../lib';
+import { categoryOf, googleMapsUrl, placeStatus } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { track } from '../usage';
 
@@ -12,6 +12,8 @@ const ResourceDetail = ({ resource, onClose }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
   const services = (resource.services || '').split(';').map((s) => s.trim()).filter(Boolean);
+  const read = placeStatus(resource);
+  const hotlineToo = Boolean(read.hotline) && read.status !== 'hotline';
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -37,7 +39,7 @@ const ResourceDetail = ({ resource, onClose }) => {
         </div>
 
         <div className="sheet-badges">
-          <OpenBadge hours={resource.hours} />
+          <OpenBadge resource={resource} />
           <VerifiedWarning verified={resource.verified} />
           {resource.distanceMiles != null && (
             <span className="sheet-distance">
@@ -97,6 +99,10 @@ const ResourceDetail = ({ resource, onClose }) => {
                 <div>
                   <div className="detail-label">Hours</div>
                   <div>{resource.hours}</div>
+                  {/* Drop-in hours and a phone line that answers at any hour:
+                      the line gets its own row, so "Closed now" isn't the
+                      whole story. */}
+                  {hotlineToo && <div className="detail-hotline">Hotline: 24/7</div>}
                 </div>
               </div>
             )}

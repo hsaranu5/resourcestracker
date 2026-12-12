@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
-import { categoryOf, openStatus, statusLabel, statusTone, googleMapsUrl } from '../lib';
+import { categoryOf, placeStatus, statusLabel, statusTone, googleMapsUrl } from '../lib';
 import { track } from '../usage';
 
-export const OpenBadge = ({ hours }) => {
-  const read = openStatus(hours);
+/** The status badge of a place: what placeStatus() says, in the words of statusLabel(). */
+export const OpenBadge = ({ resource }) => {
+  const read = placeStatus(resource);
   const words = statusLabel(read);
   if (!words) return null;
   return <span className={`badge ${statusTone(read)}`}>{words}</span>;
@@ -98,7 +99,7 @@ const ResourceList = ({
         </div>
 
         <div className="badge-row">
-          <OpenBadge hours={resource.hours} />
+          <OpenBadge resource={resource} />
           <VerifiedWarning verified={resource.verified} />
           {isPhoneOnly(resource) && <span className="badge badge-phone">Phone only</span>}
         </div>

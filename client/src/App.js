@@ -16,7 +16,7 @@ import Icon from './icons';
 import { track, startUsage } from './usage';
 import {
   CATEGORIES, KC_CENTER, OFFLINE_RADIUS_MI,
-  haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE
+  haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE, learnServices
 } from './lib';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
@@ -107,6 +107,7 @@ function PublicApp() {
   useEffect(() => {
     axios.get(`${API_URL}/resources`)
       .then((res) => {
+        learnServices(res.data || []);
         setResources(res.data || []);
         resourcesLoaded.current = true;
         setOfflineSince(null);
@@ -116,6 +117,7 @@ function PublicApp() {
         // 15 mi of wherever the user last was).
         const cached = loadOffline('resources');
         if (cached) {
+          learnServices(cached.items);
           setResources(cached.items);
           resourcesLoaded.current = true;
           setOfflineSince(cached.savedAt);

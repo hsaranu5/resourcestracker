@@ -586,7 +586,9 @@ export const statusLabel = (read) => {
     case 'open': return 'Open now';
     case 'closing': return 'Closing soon';
     case 'hotline': return 'Hotline 24/7';
-    case 'check': return 'Check hours';
+    case 'check':
+      if (read.beds) return 'Call about beds';
+      return read.askHours ? 'Call for hours' : 'Check hours';
     case 'appointment': return read.signUp ? 'Sign up first' : 'By appointment';
     case 'phone': return 'By phone';
     case 'closed':
@@ -598,7 +600,7 @@ export const statusLabel = (read) => {
 
 /** The printout's words: the badge's, except where paper needs them to stand alone. */
 export const printLabel = (read) => {
-  if (read.status === 'check') return 'Call to check hours';
+  if (read.status === 'check' && !read.beds && !read.askHours) return 'Call to check hours';
   if (read.status === 'closed' && !read.season) return read.hotline ? 'Closed · Hotline 24/7' : 'Closed';
   return statusLabel(read);
 };
