@@ -478,7 +478,7 @@ body {
   color: var(--muted);
 }
 
-/* Verified=false warning — same intent as the iOS "Call first" flag. */
+/* The warning on a place nobody has confirmed with the provider. */
 .badge-warn {
   background: rgba(214, 69, 69, 0.16);
   color: #e06666;
@@ -487,7 +487,7 @@ body {
   gap: 4px;
 }
 
-/* Lets the open/closed badge and the Call-first warning sit side by side. */
+/* Lets the open/closed badge and the unconfirmed warning sit side by side. */
 .badge-row {
   display: flex;
   flex-wrap: wrap;
@@ -504,6 +504,17 @@ body {
    word "opens" is taken out of sight, not out of the page, so the badge stays
    on its row and a screen reader still reads it. */
 @media (max-width: 359px) {
+  /* "Not confirmed" is wider than the badge it stands in for. Without
+     its icon and with a little less padding, "Closed · Mon 8:30 am" still
+     fits beside it on one row of a 320 px phone. */
+  .badge-row .badge-no-number {
+    padding: 3px 8px;
+  }
+
+  .badge-row .badge-no-number svg {
+    display: none;
+  }
+
   .badge-opens {
     position: absolute;
     width: 1px;
@@ -533,6 +544,40 @@ body {
   color: #e06666;
   flex-shrink: 0;
   margin-top: 1px;
+}
+
+/* In the page for a screen reader, out of sight for everyone else. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Who it's for or what to bring: one line under the badges, cut short with
+   an ellipsis; the detail sheet and the printout show it whole. */
+.resource-item .eligibility {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.resource-item .eligibility svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.eligibility-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .resource-item .address {

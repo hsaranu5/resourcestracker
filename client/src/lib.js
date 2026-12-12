@@ -39,6 +39,58 @@ export const offersLine = (r) => {
 };
 
 /**
+ * Who a place serves or what to bring, for the line on its card, or '' when
+ * the record says nothing or only that everyone is welcome. No "For:" goes in
+ * front of it: the field also holds documents and limits ("Photo ID", "One
+ * load per week").
+ */
+export const eligibilityNote = (resource) => {
+  const text = (resource.eligibility || '').trim();
+  return /^(?:open to all|anyone|all are welcome)\.?$/i.test(text) ? '' : text;
+};
+
+/** A place nobody has confirmed with the provider (a record that doesn't say either way is left alone). */
+export const isUnconfirmed = (place) =>
+  place.verified !== undefined && place.verified !== null &&
+  !(place.verified === true || place.verified === 1 || place.verified === 'TRUE');
+
+/**
+ * The words for a place nobody has confirmed with the provider, or null for a
+ * confirmed one. Every surface takes them from here: the badge on the card,
+ * the sheet and the map popup, the sheet's warning, the printout's line.
+ *
+ * "Call first" is no advice where we have no number, so without one the badge
+ * says only what we know, and the warning names the next best thing: the
+ * website when there is one, otherwise the staff of a library or shelter. It
+ * never says to just go: the hours are what we couldn't confirm.
+ */
+export const confirmNote = (place) => {
+  if (!isUnconfirmed(place)) return null;
+  if ((place.phone || '').trim()) {
+    return {
+      callable: true,
+      badge: 'Call first',
+      hint: 'Not confirmed with the provider — call before going',
+      lead: 'Call before you travel.',
+      // Some visitors have no phone.
+      rest: "We haven't been able to confirm this listing's hours or address directly with the provider. " +
+        "Can't call? Ask library or shelter staff to call for you.",
+      print: 'Not confirmed with the provider — call before going.'
+    };
+  }
+  return {
+    callable: false,
+    badge: 'Not confirmed',
+    hint: 'Not confirmed with the provider',
+    lead: 'Not confirmed.',
+    rest: `We have no phone number for this place. ${(place.website || '').trim()
+      ? 'Check its website before you go.'
+      : 'Ask library or shelter staff before you go.'}`,
+    print: 'Not confirmed with the provider.'
+  };
+};
+
+/**
  * Google Maps handoff. Coordinates when we have them, address search otherwise.
  */
 export const googleMapsUrl = (r) => {

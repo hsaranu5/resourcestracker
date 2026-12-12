@@ -83,7 +83,7 @@ export const placeStatus = (resource, clock) => {
     if (note === 'check') return { status: 'check', ...hotline };
   }
 
-  // "Call first" is no use without a number to call.
+  // Calling first is no advice without a number to call.
   if (read.status === 'holiday' && !hasPhone(resource)) return { ...read, noPhone: true };
 
   if (read.status === 'closed' && !read.season && !read.hotline) {

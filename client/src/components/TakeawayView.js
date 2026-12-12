@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { openStatus, organizationLine, offersLine, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, organizationLine, offersLine, confirmNote, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
 // How many Letter pages a list of n places prints on, with the half-inch
@@ -124,9 +124,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         ) : (
           <ol className="takeaway-list">
             {resources.map((r) => {
-              const unverified =
-                r.verified !== undefined && r.verified !== null &&
-                !(r.verified === true || r.verified === 1 || r.verified === 'TRUE');
+              const unconfirmed = confirmNote(r);
               return (
                 <li key={r.id}>
                   <h2>{r.name}</h2>
@@ -145,9 +143,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
                   {r.hours && <p>Hours: {r.hours}</p>}
                   <StatusLine resource={r} />
                   {r.eligibility && <p>Who it's for: {r.eligibility}</p>}
-                  {unverified && (
-                    <p className="takeaway-warn">Not confirmed with the provider — call before going.</p>
-                  )}
+                  {unconfirmed && <p className="takeaway-warn">{unconfirmed.print}</p>}
                 </li>
               );
             })}
@@ -171,7 +167,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
           </ul>
           <p className="takeaway-note">{TRANSIT_NOTICE}</p>
           <p className="takeaway-note">
-            Hours change. Call before you travel.
+            Hours change. If a number is listed, call before you travel.
           </p>
         </section>
       </div>

@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
 import { categoryOf, googleMapsUrl, organizationLine } from '../lib';
 import { track } from '../usage';
-import { OpenBadge } from './ResourceList';
+import { OpenBadge, VerifiedWarning } from './ResourceList';
 
 // Basemap tiles. CARTO's public endpoint now stamps "API KEY REQUIRED" across
 // every tile, so a key is required for the styled light/dark pair. Set
@@ -124,11 +124,9 @@ const FlyToSelection = ({ selectedResource, markerRefs, clusterFor, compact }) =
 };
 
 // One resource inside a popup — shared by single pins and cluster stacks.
-const PopupResource = ({ resource }) => {
+export const PopupResource = ({ resource }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
-  const unverified = !(resource.verified === true || resource.verified === 1 || resource.verified === 'TRUE')
-    && resource.verified !== undefined && resource.verified !== null;
   return (
     <div className="popup-body">
       <h3>{resource.name}</h3>
@@ -136,9 +134,7 @@ const PopupResource = ({ resource }) => {
       <span className="popup-type" style={{ background: cat.color }}>
         <Icon name={cat.key} size={11} /> {cat.label}
       </span>
-      {unverified && (
-        <span className="popup-warn"><Icon name="alert" size={11} /> Call first</span>
-      )}
+      <VerifiedWarning resource={resource} className="popup-warn" />
       <div className="popup-status"><OpenBadge resource={resource} /></div>
       {resource.address && <p>{resource.address}</p>}
       {resource.phone && <p><Icon name="phone" size={11} /> {resource.phone}</p>}

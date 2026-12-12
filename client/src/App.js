@@ -511,7 +511,7 @@ function PublicApp() {
           </div>
           <p className="community-note">
             <Icon name="calendar" size={13} /> Schedules published in the Street Sheet.
-            Call ahead — times can change.
+            Times can change. Call ahead if a number is listed.
           </p>
 
           {/* Standing notice, not a post: it is ours, not an organisation's,

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl, organizationLine } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote } from '../lib';
 import { useOpenStatus } from '../clock';
 import { track } from '../usage';
 
@@ -26,16 +26,15 @@ export const OpenBadge = ({ resource }) => {
   );
 };
 
-// Shown on entries we haven't been able to confirm directly with the provider.
-// Same intent as the iOS "Call first" flag: don't let an unverified listing look
-// as trustworthy as a confirmed one.
-export const VerifiedWarning = ({ verified }) => {
-  if (verified === undefined || verified === null) return null;
-  const isVerified = verified === true || verified === 1 || verified === 'TRUE';
-  if (isVerified) return null;
+// Shown on places nobody has confirmed with the provider, so an unconfirmed
+// listing doesn't look as trustworthy as a confirmed one. It takes the whole
+// record: the words depend on whether there is a number to call (confirmNote).
+export const VerifiedWarning = ({ resource, className = 'badge badge-warn' }) => {
+  const note = confirmNote(resource);
+  if (!note) return null;
   return (
-    <span className="badge badge-warn" title="Not confirmed with the provider — call before going">
-      <Icon name="alert" size={11} /> Call first
+    <span className={note.callable ? className : `${className} badge-no-number`} title={note.hint}>
+      <Icon name="alert" size={11} /> {note.badge}
     </span>
   );
 };
@@ -115,9 +114,18 @@ const ResourceList = ({
 
         <div className="badge-row">
           <OpenBadge resource={resource} />
-          <VerifiedWarning verified={resource.verified} />
+          <VerifiedWarning resource={resource} />
           {isPhoneOnly(resource) && <span className="badge badge-phone">Phone only</span>}
         </div>
+
+        {/* Under the badge row, so it can't push the badge down. */}
+        {eligibilityNote(resource) && (
+          <div className="eligibility">
+            <Icon name="users" size={12} />
+            <span className="visually-hidden">Who it's for or what to bring: </span>
+            <span className="eligibility-text">{eligibilityNote(resource)}</span>
+          </div>
+        )}
 
         {resource.address && (
           <div className="address">

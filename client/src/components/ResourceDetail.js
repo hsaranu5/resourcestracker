@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl, placeStatus, organizationLine } from '../lib';
+import { categoryOf, googleMapsUrl, placeStatus, organizationLine, confirmNote } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { track } from '../usage';
 
@@ -14,6 +14,7 @@ const ResourceDetail = ({ resource, onClose }) => {
   const services = (resource.services || '').split(';').map((s) => s.trim()).filter(Boolean);
   const read = placeStatus(resource);
   const hotlineToo = Boolean(read.hotline) && read.status !== 'hotline';
+  const warning = confirmNote(resource);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -40,7 +41,7 @@ const ResourceDetail = ({ resource, onClose }) => {
 
         <div className="sheet-badges">
           <OpenBadge resource={resource} />
-          <VerifiedWarning verified={resource.verified} />
+          <VerifiedWarning resource={resource} />
           {resource.distanceMiles != null && (
             <span className="sheet-distance">
               {resource.distanceMiles < 0.1 ? 'Less than 0.1' : resource.distanceMiles.toFixed(1)} mi away
@@ -131,13 +132,11 @@ const ResourceDetail = ({ resource, onClose }) => {
           </div>
         </section>
 
-        {!(resource.verified === true || resource.verified === 1 || resource.verified === 'TRUE') &&
-          resource.verified !== undefined && resource.verified !== null && (
+        {warning && (
           <div className="sheet-warn">
             <Icon name="alert" size={15} />
             <div>
-              <strong>Call before you travel.</strong> We haven't been able to confirm this
-              listing's hours or address directly with the provider.
+              <strong>{warning.lead}</strong> {warning.rest}
             </div>
           </div>
         )}
