@@ -15,6 +15,7 @@ import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView
 import Icon from './icons';
 import { track, startUsage } from './usage';
 import { useServerList, ListNotice } from './serverList';
+import { loadZipTable } from './zipTable';
 import {
   CATEGORIES, KC_CENTER,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
@@ -129,6 +130,7 @@ function PublicApp() {
   const newLocationChoice = () => {
     locationChoice.current += 1;
     setLocating(false);
+    setZipCheck(null);
     return locationChoice.current;
   };
 
@@ -160,18 +162,51 @@ function PublicApp() {
     );
   };
 
+  // A ZIP waits here until it can be decided: { zip, asked, step }.
+  //   'list'    for the list (or its saved copy): centres come from it
+  //   'table'   for the table of ZIP centres, loaded on demand (zipTable.js)
+  //   'failed'  the table couldn't be loaded: "Couldn't check 64102", Retry
+  // A ZIP is decided once, the same way whatever the network's timing: the
+  // list's own centre if it has one, else the table's.
+  const [zipCheck, setZipCheck] = useState(null);
+
   const useZip = (zip) => {
-    const centre = zipCentroids[zip];
-    if (!centre) {
-      setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
+    const asked = newLocationChoice();
+    setLocationError('');
+    setZipCheck({ zip, asked, step: 'list' });
+  };
+
+  useEffect(() => {
+    if (!zipCheck || zipCheck.step !== 'list' || !list.rows) return;
+    const { zip, asked } = zipCheck;
+    const settle = (centre) => {
+      setZipCheck(null);
+      setUserLocation(centre);
+      setOrigin({ kind: 'zip', zip });
+      track('location', { label: 'zip', area: zip });
+    };
+    if (zipCentroids[zip]) {
+      settle(zipCentroids[zip]);
       return;
     }
-    newLocationChoice();
-    setUserLocation(centre);
-    setOrigin({ kind: 'zip', zip });
-    setLocationError('');
-    track('location', { label: 'zip', area: zip });
-  };
+    setZipCheck({ zip, asked, step: 'table' });
+    loadZipTable().then(
+      (table) => {
+        // Back, Skip, "Use my location" or another ZIP since: this one is dropped.
+        if (asked !== locationChoice.current) return;
+        if (table[zip]) {
+          settle({ latitude: table[zip][0], longitude: table[zip][1] });
+        } else {
+          setZipCheck(null);
+          setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
+        }
+      },
+      () => {
+        if (asked !== locationChoice.current) return;
+        setZipCheck({ zip, asked, step: 'failed' });
+      }
+    );
+  }, [zipCheck, list.rows, zipCentroids]);
 
   // Distances exist only from a real origin: the device or a ZIP. Before the
   // visitor answers, and after Skip, nothing anywhere shows miles from downtown.
@@ -355,6 +390,19 @@ function PublicApp() {
           error={locationError}
           onUseDevice={useDeviceLocation}
           onUseZip={useZip}
+          onCancelZip={newLocationChoice}
+          checking={zipCheck ? zipCheck.zip : null}
+          checkProblem={
+            !zipCheck ? null
+              : zipCheck.step === 'failed' ? 'table'
+                : zipCheck.step === 'list' && list.problem && !list.rows ? 'list' : null
+          }
+          retrying={list.loading}
+          onRetryCheck={() => {
+            if (!zipCheck) return;
+            if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list' });
+            else list.retry();
+          }}
           onSkip={() => {
             newLocationChoice();
             setOrigin({ kind: 'skipped' });

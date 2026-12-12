@@ -612,7 +612,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] start GPS, then enter ZIP 64127 → origin stays the ZIP after the fix arrives
   - [ ] after one good load with a downtown location, the saved copy holds all 267 records of the fixture; with the API then blocked, ZIP 66062 at 10 miles lists the same places as online
   - [ ] `savedAt` is the same before and after a load that fell back to the saved copy, also after the location changes
-- **A4b ZIP lookup** (`App.js:130-165`, `LocationBar.js`, `lib.js:44-59`).
+- **A4b ZIP lookup** (`App.js:130-165`, `LocationBar.js`, `lib.js:44-59`). As built: the waiting ZIP is `zipCheck` in `App.js`; the table is loaded by `client/src/zipTable.js` as the chunk `kc-zips` (2.36 kB gzipped). Unit checks in `client/src/zip.test.js` hold the list and the table back with promises the test settles, in place of a 3 s delay; browser checks in `e2e/checks/a4.py`.
 
   **Build.**
   - After A4.
