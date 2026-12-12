@@ -439,12 +439,6 @@ const CLOSING_SOON_MIN = 60;
 // long from that start: long enough for a meal line or a sign-up. Our choice.
 const START_ONLY_MIN = 120;
 
-/** The calendar day before a clock's, as { day, year, month, date }. */
-const dayBefore = (clock) => {
-  const d = new Date(Date.UTC(clock.year, clock.month - 1, clock.date - 1));
-  return { day: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
-};
-
 /** Whether a set of days (weekday -> weeks of the month) holds a date. */
 const daysHold = (days, when) => {
   if (!days.has(when.day)) return false;
@@ -470,6 +464,42 @@ const inSeason = (season, when) => {
   if (!season) return true;
   const md = when.month * 100 + when.date;
   return season.from <= season.to ? md >= season.from && md <= season.to : md >= season.from || md <= season.to;
+};
+
+/** A clock's calendar date moved on by whole days, as { day, year, month, date }. */
+const dayAfter = (clock, days) => {
+  const d = new Date(Date.UTC(clock.year, clock.month - 1, clock.date + days));
+  return { day: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
+};
+
+// The three holidays with a fixed date. On a Saturday they are kept the Friday
+// before, on a Sunday the Monday after, and offices close on that day too.
+const FIXED_HOLIDAYS = [[1, 1], [7, 4], [12, 25]];
+const falls = (when, [month, date]) => when.month === month && when.date === date;
+
+/**
+ * Whether a Kansas City date is one of the six holidays most places close for:
+ * New Year's Day, Memorial Day, July 4, Labor Day, Thanksgiving and Christmas,
+ * or the weekday on which New Year's Day, July 4 or Christmas is observed.
+ * Worked out by rule, so there is no table to keep up each year.
+ *
+ * Martin Luther King Day, Juneteenth, Veterans Day and the like are left out
+ * on purpose: no record says who closes then, and a warning on every card for
+ * five more days would mostly be wrong. The few public offices can therefore
+ * read "Open now" on such a day.
+ */
+export const isHoliday = (clock) => {
+  // A clock, a bare date ({ day, year, month, date }) or a Date.
+  const when = clock && typeof clock.year === 'number' ? clock : asClock(clock);
+  if (FIXED_HOLIDAYS.some((h) => falls(when, h))) return true;
+  if (when.day === 5 && FIXED_HOLIDAYS.some((h) => falls(dayAfter(when, 1), h))) return true;
+  if (when.day === 1 && FIXED_HOLIDAYS.some((h) => falls(dayAfter(when, -1), h))) return true;
+  const lastOfMonth = new Date(Date.UTC(when.year, when.month, 0)).getUTCDate();
+  // Memorial Day: the last Monday of May. Labor Day: the first Monday of September.
+  if (when.month === 5 && when.day === 1 && when.date + 7 > lastOfMonth) return true;
+  if (when.month === 9 && when.day === 1 && when.date <= 7) return true;
+  // Thanksgiving: the fourth Thursday of November.
+  return when.month === 11 && when.day === 4 && Math.ceil(when.date / 7) === 4;
 };
 
 /** When the stretch that is open now ends, following on into any range that takes over before it does. */
@@ -503,6 +533,9 @@ const openUntil = (ranges, now) => {
  *   appointment  the current hours are by appointment (signUp: true when the
  *                text asks people to register, sign up or order first)
  *   phone        the current hours are by phone only
+ *   holiday      one of the six holidays (isHoliday), on a place with hours
+ *                that day, until the last of them ends: nobody's record says
+ *                whether it keeps them, so the badge says to call first
  *   closed       readable hours, and this minute is outside them (season: true
  *                when the place is shut until its season starts)
  *   unknown      no hours text
@@ -511,7 +544,8 @@ const openUntil = (ranges, now) => {
  * phone line, so a closed place can still say "Hotline 24/7".
  *
  * When segments disagree at one moment, the first of these wins: always, open
- * or closing, check, appointment, phone, closed. `clock` is a kcClock() result
+ * or closing, check, appointment, phone, closed. A holiday comes before all of
+ * them but `always`, a 24/7 phone line and a night ("check", overnight). `clock` is a kcClock() result
  * or a Date; left out, it is now.
  */
 export const openStatus = (hours, clock) => {
@@ -535,6 +569,7 @@ export const openStatus = (hours, clock) => {
   let phone = false;
   let outOfSeason = 0;
   let seasonal = 0;
+  let lastEnd = -1;   // when the last of today's hours ends, whatever kind they are
   for (const pair of parsed.pairs) {
     const within = (r) => now >= r.start && now < r.end;
     const note = parsed.signUp ? 'appointment' : pair.note;
@@ -549,7 +584,7 @@ export const openStatus = (hours, clock) => {
     if (pair.nights.length > 0) {
       // A night belongs to the date it starts on: before the range's end, the
       // weekday and the season are the day before's.
-      const night = pair.nights.some((r) => now < r.end) ? dayBefore(today) : today;
+      const night = pair.nights.some((r) => now < r.end) ? dayAfter(today, -1) : today;
       if (!inSeason(pair.season, night)) {
         outOfSeason += 1;
       } else if (pairOn(pair, night)) {
@@ -564,6 +599,8 @@ export const openStatus = (hours, clock) => {
     }
     if (!pairOn(pair, today)) continue;
     const ranges = rangesOn(pair, today);
+    for (const r of ranges) lastEnd = Math.max(lastEnd, r.end);
+    for (const s of pair.starts) lastEnd = Math.max(lastEnd, s + START_ONLY_MIN);
     if (note) {
       // By appointment or by phone: never "open", whatever the range says.
       if (ranges.some(within)) {
@@ -578,6 +615,11 @@ export const openStatus = (hours, clock) => {
     if (pair.starts.some((s) => now >= s && now < s + START_ONLY_MIN)) check = true;
   }
 
+  // A holiday, on a place with hours today that aren't over. It never says
+  // "closed": many meal sites do open. A night keeps its own words, because
+  // those nights matter most at Christmas.
+  if (now < lastEnd && !overnight && isHoliday(today)) return { status: 'holiday', ...hotline };
+
   const end = openUntil(openToday, now);
   if (end >= 0) return { status: end - now <= CLOSING_SOON_MIN ? 'closing' : 'open', ...hotline };
   if (check) return overnight ? { status: 'check', overnight: true, ...hotline } : { status: 'check', ...hotline };
@@ -586,12 +628,6 @@ export const openStatus = (hours, clock) => {
   // Shut until the season starts, when no part of the place is in season.
   if (seasonal > 0 && outOfSeason === seasonal) return { status: 'closed', season: true, ...hotline };
   return { status: 'closed', ...hotline };
-};
-
-/** A clock's calendar date moved on by whole days, as { day, year, month, date }. */
-const dayAfter = (clock, days) => {
-  const d = new Date(Date.UTC(clock.year, clock.month - 1, clock.date + days));
-  return { day: d.getUTCDay(), year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate() };
 };
 
 /**
@@ -627,6 +663,8 @@ export const nextOpening = (hours, clock) => {
   const today = asClock(clock);
   for (let ahead = 0; ahead <= 7; ahead += 1) {
     const when = ahead === 0 ? today : dayAfter(today, ahead);
+    // Nobody's record says whether it opens on a holiday, so none is promised.
+    if (isHoliday(when)) continue;
     let first = -1;
     for (const pair of walkIn) {
       if (!inSeason(pair.season, when) || !pairOn(pair, when)) continue;
@@ -671,6 +709,7 @@ export const statusLabel = (read) => {
       return read.askHours ? 'Call for hours' : 'Check hours';
     case 'appointment': return read.signUp ? 'Sign up first' : 'By appointment';
     case 'phone': return 'By phone';
+    case 'holiday': return read.noPhone ? 'Holiday: may be closed' : 'Holiday: call first';
     case 'closed':
       if (read.season) return 'Closed for the season';
       // The phone line is the useful half, so it keeps its place.

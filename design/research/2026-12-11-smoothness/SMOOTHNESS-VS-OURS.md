@@ -471,7 +471,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] SouthWoods (id 213, 3rd Saturday) at Mon 2026-12-14 10:00 → "Closed · opens Sat 10 am", and at Mon 2026-12-07, twelve days ahead, "Closed now"
   - [ ] at every closed hour of that week ids 30, 93, 123, 137, 154, 179, 184, 212, 220, 229 and 265 read "Closed · by appointment", ids 103 and 216 "Closed · sign up first", id 18 reads "Closed now" and id 266 "Closed · by phone", never "opens"; at Sun 22:00 id 22 reads "Closed · opens Mon 1 pm" and id 23 "Closed · opens Mon 9 am"
   - [ ] Shelter KC (id 47) at Mon 15:10 → "Closed · opens 3:30 pm"
-- **A1g Holidays** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge, `TakeawayView.js` statusWords, `client/src/lib.test.js`).
+- **A1g Holidays** (`client/src/lib.js`, `components/ResourceList.js` OpenBadge, `TakeawayView.js` statusWords, `client/src/lib.test.js`). As built: `isHoliday` is in `client/src/hours.js`; `openStatus` gives `holiday` from midnight until the day's last range ends (so not "Closed · opens 8:30 am" at 7 am on Christmas), and `placeStatus` adds `noPhone`. The table test is in `client/src/status.test.js`; no record of the fixture is without hours, so its `unknown` row is Swope with the hours taken out.
 
   **Build.**
   - After A1f.

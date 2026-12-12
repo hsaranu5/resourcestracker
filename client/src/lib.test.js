@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { openStatus, kcClock, placeStatus, statusLabel, learnServices } from './lib';
+import { openStatus, kcClock, placeStatus, statusLabel, learnServices, isHoliday } from './lib';
 import { parseHours } from './hours';
 import { at, kc } from './testClock';
 import fixture from './__fixtures__/resources.live.json';
@@ -265,8 +265,10 @@ describe('A1j open status: weeks of the month', () => {
 
   test('"last Fri" is the last one of the month', () => {
     const hours = 'Last Fri 9:00am-12:00pm';
-    expect(status(hours, kc('2026-12-25 10:00'))).toBe('open');
-    expect(status(hours, kc('2026-12-18 10:00'))).toBe('closed');
+    expect(status(hours, kc('2027-01-29 10:00'))).toBe('open');
+    expect(status(hours, kc('2027-01-22 10:00'))).toBe('closed');
+    // The last Friday of December 2026 is Christmas Day (A1g).
+    expect(status(hours, kc('2026-12-25 10:00'))).toBe('holiday');
   });
 
   test('over December 2026, hour by hour, only 123 is "check" outside the two hours after a bare start', () => {
@@ -586,5 +588,110 @@ describe('A1f say when it opens next', () => {
       }
     });
     expect(DAY.Mon).toBe(1);
+  });
+});
+
+describe('A1g holidays', () => {
+  beforeAll(() => learnServices(fixture));
+  const words = (id, when) => statusLabel(placeStatus(byId(id), when));
+  const holiday = (date) => isHoliday(kcClock(kc(`${date} 10:00`)));
+
+  test('the six days, by rule', () => {
+    for (const date of ['2026-01-01', '2026-05-25', '2026-07-04', '2026-09-07', '2026-11-26', '2026-12-25',
+      '2027-01-01', '2027-05-31', '2027-07-04', '2027-09-06', '2027-11-25', '2027-12-25', '2028-01-01']) {
+      expect([date, holiday(date)]).toEqual([date, true]);
+    }
+  });
+
+  test('the weekday a weekend holiday is observed on counts too', () => {
+    // July 4, 2027 is a Sunday; Christmas 2027 and New Year's Day 2028 are Saturdays.
+    expect(holiday('2027-07-05')).toBe(true);
+    expect(holiday('2027-12-24')).toBe(true);
+    expect(holiday('2027-12-31')).toBe(true);
+    // July 4, 2026 is a Saturday: kept on Friday the 3rd.
+    expect(holiday('2026-07-03')).toBe(true);
+    // In a year when the day falls midweek, its neighbours are ordinary days.
+    expect(holiday('2026-12-24')).toBe(false);
+    expect(holiday('2026-12-28')).toBe(false);
+    expect(holiday('2026-07-06')).toBe(false);
+  });
+
+  test('other Mondays, Thursdays and public holidays are ordinary days', () => {
+    for (const date of ['2027-05-24', '2027-09-13', '2026-11-19', '2026-12-03', '2027-01-18', '2027-06-19', '2026-11-11',
+      '2026-12-14', '2027-05-03', '2027-09-27']) {
+      expect([date, holiday(date)]).toEqual([date, false]);
+    }
+    const days = [];
+    for (let d = 0; d < 365; d += 1) {
+      const date = new Date(Date.UTC(2026, 0, 1 + d));
+      if (isHoliday({ day: date.getUTCDay(), year: 2026, month: date.getUTCMonth() + 1, date: date.getUTCDate() })) {
+        days.push(date.toISOString().slice(5, 10));
+      }
+    }
+    expect(days).toEqual(['01-01', '05-25', '07-03', '07-04', '09-07', '11-26', '12-25']);
+  });
+
+  test('isHoliday reads Kansas City\'s date, not the device\'s', () => {
+    // 03:00 UTC on December 26 is still 21:00 on Christmas Day in Kansas City.
+    expect(isHoliday(new Date('2026-12-26T03:00:00Z'))).toBe(true);
+    expect(isHoliday(new Date('2026-12-25T03:00:00Z'))).toBe(false);
+  });
+
+  test('Swope on Christmas: holiday until its last range ends, then closed until Monday', () => {
+    expect(statusOf(35, kc('2026-12-25 10:30'))).toBe('holiday');
+    expect(statusOf(35, kc('2026-12-25 07:00'))).toBe('holiday');
+    expect(statusOf(35, kc('2026-12-25 12:30'))).toBe('holiday');
+    expect(statusOf(35, kc('2026-12-25 18:00'))).toBe('closed');
+    expect(words(35, kc('2026-12-25 10:30'))).toBe('Holiday: call first');
+    expect(words(35, kc('2026-12-25 18:00'))).toBe('Closed · opens Mon 8:30 am');
+    // The evening before, the next opening passes over the holiday.
+    expect(words(35, kc('2026-12-24 18:00'))).toBe('Closed · opens Mon 8:30 am');
+    expect(words(35, kc('2026-12-23 18:00'))).toBe('Closed · opens Thu 8:30 am');
+  });
+
+  test('around the clock and hotlines read as usual', () => {
+    expect(status('24/7', kc('2026-12-25 10:30'))).toBe('always');
+    expect(status('24/7 hotline', kc('2026-12-25 10:30'))).toBe('hotline');
+    expect(openStatus('Mon-Fri 9:00am-5:00pm; hotline 24/7', kc('2026-12-25 10:30'))).toEqual({ status: 'holiday', hotline: true });
+  });
+
+  test('on Christmas morning no record reads open or closing', () => {
+    const when = kc('2026-12-25 10:30');
+    const open = fixture.filter((r) => ['open', 'closing'].includes(placeStatus(r, when).status)).map((r) => r.id);
+    expect(open).toEqual([]);
+    const count = (s) => fixture.filter((r) => placeStatus(r, when).status === s).length;
+    // The ordinary Friday before, the same minute, for the size of the change.
+    const usual = fixture.filter((r) => ['open', 'closing'].includes(placeStatus(r, kc('2026-12-18 10:30')).status)).length;
+    expect(count('holiday')).toBeGreaterThanOrEqual(usual);
+    expect(usual).toBeGreaterThan(50);
+  });
+
+  test('a place with no hours that day, or none at all, reads as usual', () => {
+    // SouthWoods is the 3rd Saturday; Christmas 2026 is a Friday.
+    expect(statusOf(213, kc('2026-12-25 10:30'))).toBe('closed');
+    expect(status('', kc('2026-12-25 10:30'))).toBe('unknown');
+    expect(status('Call for hours', kc('2026-12-25 10:30'))).toBe('check');
+    expect(status('By appointment only', kc('2026-12-25 10:30'))).toBe('appointment');
+  });
+
+  test('with no phone the badge says "may be closed": ids 8, 11, 142 and 244 on Christmas 2026', () => {
+    expect(words(11, kc('2026-12-25 10:30'))).toBe('Holiday: may be closed');
+    const noPhone = new Set();
+    for (let h = 0; h < 24; h += 1) {
+      const when = kc(`2026-12-25 ${String(h).padStart(2, '0')}:30`);
+      for (const r of fixture) if (placeStatus(r, when).noPhone) noPhone.add(r.id);
+    }
+    expect([...noPhone].sort((a, b) => a - b)).toEqual([8, 11, 142, 244]);
+  });
+
+  test('a night keeps its own words: Project 10/20 on Christmas night', () => {
+    expect(openStatus(byId(234).hours, kc('2026-12-25 22:00'))).toEqual({ status: 'check', overnight: true });
+    expect(openStatus(byId(234).hours, kc('2026-12-25 03:00'))).toEqual({ status: 'check', overnight: true });
+  });
+
+  test('an ordinary week has no holiday in it', () => {
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+      for (const r of fixture) expect(placeStatus(r, at(`${day} 10:30`)).status).not.toBe('holiday');
+    }
   });
 });

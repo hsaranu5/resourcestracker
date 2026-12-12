@@ -184,3 +184,53 @@ describe('A1f: when it opens next', () => {
     expect(container.querySelector('.badge-opens').getAttribute('aria-hidden')).toBeNull();
   });
 });
+
+describe('A1g: holidays, and every status in one place', () => {
+  test('Swope on Christmas morning reads "Holiday: call first" on the badge and on paper', () => {
+    setNow(kc('2026-12-25 10:30'));
+    expect(badgeText(byId(35))).toBe('Holiday: call first');
+    expect(takeawayLine(byId(35))).toBe('Holiday: call first (as of printing)');
+    expect(badgeText(byId(11))).toBe('Holiday: may be closed');
+    expect(takeawayLine(byId(11))).toContain('Holiday: may be closed (as of printing)');
+  });
+
+  // One record per row of the table in the study (section 5, A1g).
+  const always = fixture.find((r) => r.hours === '24/7');
+  const hotline = fixture.find((r) => r.hours === '24/7 hotline');
+  const beds = fixture.find((r) => /^call for availability/i.test(r.hours || '') && r.type === 'shelter');
+  const askHours = fixture.find((r) => /^call for hours\W*$/i.test(r.hours || '') && r.phone);
+  // Every record of the fixture has hours, so this row is Swope with its hours taken out.
+  const noHours = { ...byId(35), hours: '' };
+  const ROWS = [
+    ['always', always, at('Sun 03:00'), 'Open 24/7', 'Open 24/7'],
+    ['open', byId(35), at('Mon 14:00'), 'Open now', 'Open now'],
+    ['closing', byId(35), at('Mon 15:30'), 'Closing soon', 'Closing soon'],
+    ['hotline', hotline, at('Sun 22:00'), 'Hotline 24/7', 'Hotline 24/7'],
+    ['check', byId(128), at('Mon 19:45'), 'Check hours', 'Call to check hours'],
+    ['check, a shelter that says to call', beds, at('Mon 10:00'), 'Call about beds', 'Call about beds'],
+    ['check, "Call for hours"', askHours, at('Mon 10:00'), 'Call for hours', 'Call for hours'],
+    ['appointment', byId(30), at('Fri 10:00'), 'By appointment', 'By appointment'],
+    ['appointment, sign up first', byId(103), at('Mon 10:00'), 'Sign up first', 'Sign up first'],
+    ['phone', byId(266), at('Mon 10:00'), 'By phone', 'By phone'],
+    ['holiday', byId(35), kc('2026-12-25 10:30'), 'Holiday: call first', 'Holiday: call first'],
+    ['holiday, no phone', byId(11), kc('2026-12-25 10:30'), 'Holiday: may be closed', 'Holiday: may be closed'],
+    ['unknown', noHours, at('Mon 10:00'), '', null],
+    ['closed with hotline', byId(46), at('Sun 22:00'), 'Closed now · Hotline 24/7', 'Closed · Hotline 24/7'],
+    ['closed, opens today', byId(35), at('Mon 12:30'), 'Closed · opens 1 pm', 'Closed'],
+    ['closed, opens another day', byId(35), at('Sun 22:00'), 'Closed · opens Mon 8:30 am', 'Closed'],
+    ['closed, nothing in seven days', byId(213), kc('2026-12-07 10:00'), 'Closed now', 'Closed'],
+    ['closed, only by appointment', byId(30), at('Mon 10:00'), 'Closed · by appointment', 'Closed'],
+    ['closed, sign up first', byId(103), at('Sun 22:00'), 'Closed · sign up first', 'Closed'],
+    ['closed, only by phone', byId(266), at('Sun 22:00'), 'Closed · by phone', 'Closed'],
+    ['closed with season', byId(234), kc('2027-07-15 22:00'), 'Closed for the season', 'Closed for the season']
+  ];
+
+  test.each(ROWS)('%s', (row, resource, when, badge, paper) => {
+    expect(resource).toBeTruthy();
+    setNow(when);
+    expect(badgeText(resource)).toBe(badge);
+    const line = takeawayLine(resource);
+    if (paper === null) expect(line).not.toContain('(as of printing)');
+    else expect(line).toContain(`${paper} (as of printing)`);
+  });
+});

@@ -55,11 +55,12 @@ const isShelter = (resource) =>
 const hasPhone = (resource) => Boolean((resource.phone || '').trim());
 
 /**
- * { status, hotline, overnight, season, signUp, beds, askHours, next }
+ * { status, hotline, overnight, season, signUp, beds, askHours, next, noPhone }
  *
  *   beds      a shelter whose hours say to call: the badge reads "Call about
  *             beds". It never says "open": we don't know whether a bed is free.
  *   askHours  hours that are just "Call for hours", on a record with a phone
+ *   noPhone   on a holiday, a place with no phone: "Holiday: may be closed"
  *   next      on a closed place, when it next opens to a walk-in, or that it
  *             never does: see nextOpening() in hours.js. What the description
  *             asks for counts here as it does while the place is open.
@@ -81,6 +82,9 @@ export const placeStatus = (resource, clock) => {
     if (note === 'signUp') return { status: 'appointment', signUp: true, ...hotline };
     if (note === 'check') return { status: 'check', ...hotline };
   }
+
+  // "Call first" is no use without a number to call.
+  if (read.status === 'holiday' && !hasPhone(resource)) return { ...read, noPhone: true };
 
   if (read.status === 'closed' && !read.season && !read.hotline) {
     const note = placeNote(resource);
