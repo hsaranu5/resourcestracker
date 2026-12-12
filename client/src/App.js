@@ -14,13 +14,16 @@ import LocationBar from './components/LocationBar';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
+import { useServerList, ListNotice } from './serverList';
 import {
-  CATEGORIES, KC_CENTER, OFFLINE_RADIUS_MI,
-  haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE, learnServices,
+  CATEGORIES, KC_CENTER,
+  haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
   isFindable, WALK_MILES, PRECISE_METERS
 } from './lib';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
+const NONE = [];
+const fetchResources = () => axios.get(`${API_URL}/resources`).then((res) => res.data || []);
 const RADII = [1, 3, 5, 10, 25];
 // How far past the radius a place known only by its ZIP may be and still show.
 const ZIP_SLACK_MI = 3;
@@ -65,7 +68,6 @@ function PublicApp() {
   const [mapMode, setMapMode] = useState('mini');
   const [sidebarWidth, setSidebarWidth] = useState(420);
   const [communityView, setCommunityView] = useState('events');
-  const [resources, setResources] = useState([]);
   const [category, setCategory] = useState('all');
   const [radius, setRadius] = useState(10);
   const [query, setQuery] = useState('');
@@ -81,7 +83,6 @@ function PublicApp() {
   const [selectedResource, setSelectedResource] = useState(null);
   // The open sheet, by id, with the copy it was opened from (see detailResource).
   const [detail, setDetail] = useState(null);
-  const [offlineSince, setOfflineSince] = useState(null); // savedAt of the standby copy in use
   const postsRef = useRef(null);
   const eventsRef = useRef(null);
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
@@ -108,46 +109,41 @@ function PublicApp() {
     } catch (e) { /* storage unavailable (private mode) */ }
   }, [theme]);
 
-  useEffect(() => {
-    axios.get(`${API_URL}/resources`)
-      .then((res) => {
-        learnServices(res.data || []);
-        setResources(res.data || []);
-        resourcesLoaded.current = true;
-        setOfflineSince(null);
-      })
-      .catch(() => {
-        // Server unreachable: fall back to the standby copy (saved within
-        // 15 mi of wherever the user last was).
-        const cached = loadOffline('resources');
-        if (cached) {
-          learnServices(cached.items);
-          setResources(cached.items);
-          resourcesLoaded.current = true;
-          setOfflineSince(cached.savedAt);
-        }
-      });
-  }, []);
-
-  // Keep the offline standby copy fresh: every time we have live data and a
-  // location fix, re-save the subset within OFFLINE_RADIUS_MI.
-  useEffect(() => {
-    if (resources.length > 0 && !offlineSince) {
-      saveOffline('resources', resources, userLocation);
-    }
-  }, [resources, userLocation, offlineSince]);
+  // The places: from the server, or from the copy saved on this device when
+  // the server can't be reached (serverList.js has the rules).
+  const list = useServerList('resources', fetchResources);
+  const resources = useMemo(() => {
+    const rows = list.rows || NONE;
+    // Before anything reads a status: which words name a service (services.js).
+    learnServices(rows);
+    return rows;
+  }, [list.rows]);
+  resourcesLoaded.current = list.rows != null;
 
   const zipCentroids = useMemo(() => buildZipCentroids(resources), [resources]);
+
+  // Every answer to "where from?" takes a number, and the latest wins: a GPS
+  // fix can take eight seconds, and the visitor may have chosen Skip or a ZIP
+  // by then.
+  const locationChoice = useRef(0);
+  const newLocationChoice = () => {
+    locationChoice.current += 1;
+    setLocating(false);
+    return locationChoice.current;
+  };
 
   const useDeviceLocation = () => {
     if (!navigator.geolocation) {
       setLocationError('This browser cannot share a location. Try a ZIP instead.');
       return;
     }
+    const asked = newLocationChoice();
     setLocating(true);
     setLocationError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        // A fix that arrives after Skip or a ZIP changes nothing.
+        if (asked !== locationChoice.current) return;
         setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
         // `rough`: good enough to sort by, not to call a place a short walk.
         setOrigin(pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true });
@@ -156,6 +152,7 @@ function PublicApp() {
         track('location', { label: 'device', area: nearestZip(zipCentroids, pos.coords.latitude, pos.coords.longitude) });
       },
       () => {
+        if (asked !== locationChoice.current) return;
         setLocating(false);
         setLocationError('Location unavailable. Enter a ZIP, or skip.');
       },
@@ -169,6 +166,7 @@ function PublicApp() {
       setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
       return;
     }
+    newLocationChoice();
     setUserLocation(centre);
     setOrigin({ kind: 'zip', zip });
     setLocationError('');
@@ -357,8 +355,13 @@ function PublicApp() {
           error={locationError}
           onUseDevice={useDeviceLocation}
           onUseZip={useZip}
-          onSkip={() => { setOrigin({ kind: 'skipped' }); setLocationError(''); track('location', { label: 'skipped' }); }}
-          onReset={() => { setOrigin({ kind: 'unknown' }); setLocationError(''); }}
+          onSkip={() => {
+            newLocationChoice();
+            setOrigin({ kind: 'skipped' });
+            setLocationError('');
+            track('location', { label: 'skipped' });
+          }}
+          onReset={() => { newLocationChoice(); setOrigin({ kind: 'unknown' }); setLocationError(''); }}
         />
 
         <span className="found-count">
@@ -416,7 +419,14 @@ function PublicApp() {
     });
   };
 
-  const resourceList = (
+  // Nothing to list yet: the load failed with no copy saved (say so, with
+  // Retry) or it is still on its way. Never "No resources match": that is a
+  // finding, and we have none.
+  const resourceList = !list.rows ? (
+    list.problem
+      ? <ListNotice list={list} failed="Couldn't load the list of places." />
+      : <div className="empty-state"><p>Loading places...</p></div>
+  ) : (
     <ResourceList
       resources={filtered}
       onSelectResource={selectResource}
@@ -442,12 +452,9 @@ function PublicApp() {
     />
   );
 
-  const offlineBanner = offlineSince ? (
-    <div className="offline-banner">
-      <Icon name="alert" size={13} /> Offline — showing saved data within {OFFLINE_RADIUS_MI} mi
-      (saved {relativeTime(offlineSince)})
-    </div>
-  ) : null;
+  // Above the list when its last request failed and rows are on screen:
+  // "Couldn't refresh · saved 2 hours ago", with Retry.
+  const listNotice = list.rows ? <ListNotice list={list} /> : null;
 
   if (showTakeaway) {
     // Every tick goes along, whatever the filters show now: a Food place
@@ -484,7 +491,7 @@ function PublicApp() {
 
       {activeTab === 'map' && mapMode === 'mini' && (
         <main className="find-column">
-          {offlineBanner}
+          {listNotice}
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -506,7 +513,7 @@ function PublicApp() {
       {activeTab === 'map' && mapMode === 'split' && (
         <div className="main-container">
           <div className="sidebar" style={{ width: sidebarWidth }}>
-            {offlineBanner}
+            {listNotice}
             {findControls}
             {resourceList}
           </div>
@@ -529,7 +536,6 @@ function PublicApp() {
 
       {activeTab === 'community' && (
         <main className="find-column">
-          {offlineBanner}
           <div className="segmented">
             <button
               className={communityView === 'events' ? 'active' : ''}

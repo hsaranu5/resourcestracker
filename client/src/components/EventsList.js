@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useMemo, useImperativeHandle, forwardRef } from 'react';
+import React, { useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
 import {
-  CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline,
+  CATEGORIES, categoryOf, googleMapsUrl, haversineMiles,
   eventOver, eventDayLabel, eventTimeRange, telHref, WALK_MILES
 } from '../lib';
 import { track } from '../usage';
 import { useClock, currentClock } from '../clock';
+import { useServerList, ListNotice } from '../serverList';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -15,31 +16,22 @@ const API_URL = process.env.REACT_APP_API_URL || '/api';
  * clinic buses, resource fairs. Reads /community/events (which the server
  * keeps mirrored in data/events.json and archives a week after they end).
  */
+const NONE = [];
+
+const fetchEvents = () => {
+  const to = new Date(Date.now() + 21 * 86400000).toISOString();
+  return axios.get(`${API_URL}/community/events`, { params: { to } }).then((res) => res.data.events || []);
+};
+
 const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = false }, ref) => {
-  const [events, setEvents] = useState([]);
   const [category, setCategory] = useState('all');
-  const [loading, setLoading] = useState(true);
 
-  const fetchEvents = () => {
-    const to = new Date(Date.now() + 21 * 86400000).toISOString();
-    axios.get(`${API_URL}/community/events`, { params: { to } })
-      .then((res) => {
-        const fetched = res.data.events || [];
-        // The server keeps a start-only event for 48 hours; its Kansas City
-        // day decides here (lib.js eventOver).
-        setEvents(fetched.filter((e) => !eventOver(e)));
-        if (userLocation) saveOffline('events', fetched, userLocation);
-      })
-      .catch(() => {
-        // Offline: standby copy, capped to 15 mi when it was saved.
-        const cached = loadOffline('events');
-        if (cached) setEvents(cached.items.filter((e) => !eventOver(e)));
-      })
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(fetchEvents, []);
-  useImperativeHandle(ref, () => ({ refresh: fetchEvents }));
+  // The server keeps a start-only event for 48 hours; its Kansas City day
+  // decides here (lib.js eventOver), each time the list is worked out, so a
+  // saved copy or rows a failed refresh left on screen drop what has ended.
+  const list = useServerList('events', fetchEvents);
+  const events = list.rows || NONE;
+  useImperativeHandle(ref, () => ({ refresh: list.retry }));
 
   // The shared clock (clock.js), read as Kansas City's date plus how many of
   // the loaded events are over: the list is worked out again only when an
@@ -62,12 +54,17 @@ const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, category, turn]);
 
-  if (loading) {
-    return <div className="empty-state"><p>Loading events...</p></div>;
+  if (!list.rows) {
+    // Nothing to show yet: still asking, or the load failed and no copy is
+    // saved. Never "No upcoming events": we don't know that.
+    return list.problem
+      ? <ListNotice list={list} failed="Couldn't load events." />
+      : <div className="empty-state"><p>Loading events...</p></div>;
   }
 
   return (
     <div className="events-wrap">
+      <ListNotice list={list} />
       <div className="chip-row">
         <button
           className={`chip ${category === 'all' ? 'chip-active' : ''}`}

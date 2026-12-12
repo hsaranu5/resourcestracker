@@ -3,8 +3,8 @@
 /**
  * App shell cache — the smallest thing that makes the offline copy usable.
  *
- * lib.js has saved a standby copy of the catalogue to localStorage since well
- * before this file existed, but loadOffline() can only run once the app's
+ * The app has saved a standby copy of the catalogue to localStorage since well
+ * before this file existed (serverList.js), but it can only be read once the app's
  * JavaScript has run, and with no connection the page never loaded at all. So
  * the feature only helped if the tab was already open. Caching the shell fixes
  * exactly that: the app boots with no network, then reads the copy it already

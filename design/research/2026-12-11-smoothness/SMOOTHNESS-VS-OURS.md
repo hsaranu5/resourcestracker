@@ -592,7 +592,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] The events part uses A3's mocked event with coordinates
   - [ ] with the same device location given an `accuracy` of 5,000 m, every Directions link has `transit`
   - [ ] with C2's device location, a place under 1 mile has `travelmode=walking` on its card, sheet and popup and a farther one `travelmode=transit`; with ZIP 64127 and after Skip every link has `transit`
-- **A4 Load error vs no match + stale GPS** (`App.js:107-156`, `lib.js:91-107`, `ResourceList.js:52`, `LocationBar.js`, `EventsList.js:45-50,94`, `CommunityPosts.js:23-29,50`).
+- **A4 Load error vs no match + stale GPS** (`App.js:107-156`, `lib.js:91-107`, `ResourceList.js:52`, `LocationBar.js`, `EventsList.js:45-50,94`, `CommunityPosts.js:23-29,50`). As built: one hook, `useServerList(key, fetcher)` in the new `client/src/serverList.js`, loads the places, the events and the posts under these rules, and `ListNotice` says the words; `saveOffline`, `loadOffline`, `capToRadius` and the 15 miles are gone from `lib.js`. The copy is saved under a new key (`saved:resources`), so a copy an earlier version cut to 15 miles is never shown as the whole list. Find's own notice reads "Couldn't refresh · saved X ago" with Retry in place of "Offline — showing saved data within 15 mi", and while the list is still on its way the page reads "Loading places..." where it read "No resources match" (B1a replaces that with skeletons). Unit checks in `client/src/loading.test.js`, a browser check in `e2e/checks/a4.py`.
 
   **Build.**
   - A failed fetch with no cache shows an error with Retry on Find and on both Community lists, never an empty-state sentence.

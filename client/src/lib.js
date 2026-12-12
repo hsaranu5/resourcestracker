@@ -250,44 +250,6 @@ export const POST_CATEGORIES = {
   need:    { label: 'Need',    icon: 'need',      color: '#8E5FBF' }
 };
 
-// ---------------------------------------------------------------------------
-// Offline standby cache.
-//
-// Every successful fetch saves a copy to localStorage so a wifi outage (or a
-// venue with no signal) still has data on standby. The saved copy is capped
-// to OFFLINE_RADIUS_MI around the user — a shop in California is useless to
-// someone in Kansas. Entries without coordinates (hotlines, text lines)
-// always stay: they work from anywhere.
-// ---------------------------------------------------------------------------
-
-export const OFFLINE_RADIUS_MI = 15;
-
-export const capToRadius = (items, location, radiusMi = OFFLINE_RADIUS_MI) =>
-  items.filter((item) => {
-    if (item.latitude == null || item.longitude == null) return true;
-    return haversineMiles(location.latitude, location.longitude, item.latitude, item.longitude) <= radiusMi;
-  });
-
-export const saveOffline = (key, items, location) => {
-  try {
-    localStorage.setItem(
-      `offline:${key}`,
-      JSON.stringify({ savedAt: new Date().toISOString(), items: capToRadius(items, location) })
-    );
-  } catch (e) {
-    // Storage full or blocked (private browsing) — the live app still works.
-  }
-};
-
-export const loadOffline = (key) => {
-  try {
-    const raw = localStorage.getItem(`offline:${key}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
-};
-
 /** "4 days ago" style relative time for post metadata. */
 export const relativeTime = (dateString) => {
   const then = new Date(dateString).getTime();

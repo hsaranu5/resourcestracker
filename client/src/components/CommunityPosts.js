@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
+import React, { useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
-import { POST_CATEGORIES, relativeTime, saveOffline, loadOffline, KC_CENTER } from '../lib';
+import { POST_CATEGORIES, relativeTime } from '../lib';
 import { useClock, currentClock } from '../clock';
+import { useServerList, ListNotice } from '../serverList';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -12,32 +13,14 @@ const API_URL = process.env.REACT_APP_API_URL || '/api';
  */
 const expired = (post, now) => Boolean(post.expiresAt) && new Date(post.expiresAt).getTime() <= now;
 
+const NONE = [];
+
+const fetchPosts = () => axios.get(`${API_URL}/community/posts`).then((res) => res.data.posts || []);
+
 const CommunityPosts = forwardRef((props, ref) => {
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchPosts = async () => {
-    try {
-      const response = await axios.get(`${API_URL}/community/posts`);
-      const fetched = response.data.posts || [];
-      setPosts(fetched);
-      // Posts have no coordinates, so the standby copy is the whole feed.
-      saveOffline('posts', fetched, KC_CENTER);
-    } catch (error) {
-      const cached = loadOffline('posts');
-      if (cached) {
-        setPosts(cached.items.filter((p) => !expired(p, Date.now())));
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchPosts();
-  }, []);
-
-  useImperativeHandle(ref, () => ({ refresh: fetchPosts }));
+  const list = useServerList('posts', fetchPosts);
+  const posts = list.rows || NONE;
+  useImperativeHandle(ref, () => ({ refresh: list.retry }));
 
   // The shared clock, read as the number of loaded posts whose time is up: a
   // closure notice that ends at noon leaves the screen by 12:01, not when the
@@ -45,16 +28,20 @@ const CommunityPosts = forwardRef((props, ref) => {
   useClock((now) => posts.filter((p) => expired(p, now.ms)).length);
   const current = posts.filter((p) => !expired(p, currentClock().ms));
 
-  if (loading) {
+  if (!list.rows) {
+    // Still asking, or the load failed with no copy saved: never "No posts yet".
     return (
       <div className="posts-container">
-        <div className="empty-state"><p>Loading posts...</p></div>
+        {list.problem
+          ? <ListNotice list={list} failed="Couldn't load posts." />
+          : <div className="empty-state"><p>Loading posts...</p></div>}
       </div>
     );
   }
 
   return (
     <div className="posts-container">
+      <ListNotice list={list} />
       {current.length === 0 ? (
         <div className="empty-state">
           <p>No posts yet</p>

@@ -1122,11 +1122,12 @@ body {
   margin: 10px 0;
 }
 
-/* ---------- Offline banner ---------- */
-.offline-banner {
+/* ---------- A list that couldn't be refreshed, or couldn't be loaded ---------- */
+.list-notice {
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin: 10px 14px 0;
   padding: 8px 12px;
   border-radius: 10px;
@@ -1135,6 +1136,29 @@ body {
   font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
+}
+
+.list-notice .location-link {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.list-error {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text);
+}
+
+.list-error p {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.list-error .list-error-hint {
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
 }
 
 /* ---------- Segmented control + community ---------- */
