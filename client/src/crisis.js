@@ -20,6 +20,7 @@ const BY_NAME = new Map(bundled.map((line) => [key(line.name), line]));
 /**
  * What the bundled file adds to a record of that name:
  *   short   the name under a featured number
+ *   group   the heading it stands under in the opened list
  *   text    how to reach the line by text message: { to, body, label, how }.
  *           `label` is what a link says, `how` the provider's own sentence.
  */
@@ -28,6 +29,7 @@ const extras = (name) => {
   if (!known) return {};
   const more = {};
   if (known.short) more.short = known.short;
+  if (known.group) more.group = known.group;
   if (known.text) more.text = known.text;
   return more;
 };
@@ -82,6 +84,32 @@ export const featuredLines = (lines, count = 3) => {
     if (!picked.includes(line)) picked.push(line);
   }
   return picked.slice(0, count);
+};
+
+// The opened list's headings, in the order they stand. The lines under each
+// keep the bundled file's order; a line the file doesn't know (added on the
+// server since the last rebuild) goes last, under OTHER_GROUP.
+export const GROUPS = [
+  'Violence and abuse', 'Mental health', 'Young people', 'LGBTQ+',
+  'Alcohol and drugs', 'A place to sleep', 'Food help'
+];
+export const OTHER_GROUP = 'More lines';
+const FILE_ORDER = new Map(bundled.map((line, i) => [key(line.name), i]));
+
+/**
+ * The lines that aren't featured, under their headings:
+ * [{ heading, lines }], empty groups left out.
+ */
+export const groupedLines = (lines, featured = []) => {
+  const rest = lines.filter((l) => !featured.includes(l));
+  const place = (l) => (FILE_ORDER.has(key(l.name)) ? FILE_ORDER.get(key(l.name)) : Infinity);
+  const groups = [...GROUPS, OTHER_GROUP].map((heading) => ({
+    heading,
+    lines: rest
+      .filter((l) => (GROUPS.includes(l.group) ? l.group : OTHER_GROUP) === heading)
+      .sort((a, b) => place(a) - place(b))
+  }));
+  return groups.filter((g) => g.lines.length > 0);
 };
 
 /**

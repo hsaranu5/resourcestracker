@@ -414,3 +414,36 @@ def six_printed_lines(h):
                 'Domestic Violence Hotline (KC)', 'Safe Place (Text 4HELP)', 'Johnson County Street Outreach']
         assert len(rows) == 6 and all(name in row for name, row in zip(want, rows)), rows
         assert all(word in rows[4] for word in ('SAFE', '4HELP', '44357')), rows[4]
+
+
+# ---- B1e: the opened list in groups ----
+
+GROUPS_ON_SCREEN = """() => [...document.querySelectorAll('.crisis-all ul')].map(ul => [
+    ul.previousElementSibling && ul.previousElementSibling.tagName === 'H3' ? ul.previousElementSibling.innerText : null,
+    ul.querySelectorAll('li').length])"""
+
+
+@check('B1e the opened list: three featured lines, then seven headings with their lines, 22 in all; an unknown line under "More lines"', live=False)
+def opened_list_in_groups(h):
+    import json
+    from harness import fixture
+    with h.session(fixture=True, viewport=(390, 664)) as s:
+        page = s.open()
+        open_crisis_list(page)
+        groups = page.evaluate(GROUPS_ON_SCREEN)
+        assert [g[0].upper() if g[0] else None for g in groups] == [None, 'VIOLENCE AND ABUSE', 'MENTAL HEALTH', 'YOUNG PEOPLE', 'LGBTQ+',
+                                                                 'ALCOHOL AND DRUGS', 'A PLACE TO SLEEP', 'FOOD HELP'], groups
+        assert [g[1] for g in groups] == [3, 7, 1, 4, 2, 3, 1, 1], groups
+        names = page.locator('.crisis-all .crisis-all-name').all_inner_texts()
+        assert len(names) == 22 and len(set(names)) == 22, names
+        # Headings a screen reader can jump between.
+        assert page.locator('.crisis-all').get_by_role('heading', level=3).count() == 7
+    rows = fixture()
+    made = dict(next(r for r in rows if r['id'] == 61), id=9001, name='Made-up Warm Line', phone='(816) 555-0142')
+    with h.session(resources=rows + [made], viewport=(390, 664)) as s:
+        page = s.open()
+        open_crisis_list(page)
+        groups = page.evaluate(GROUPS_ON_SCREEN)
+        assert groups[-1][0].upper() == 'MORE LINES' and groups[-1][1] == 1, groups
+        last = page.locator('.crisis-all ul').last.inner_text()
+        assert 'Made-up Warm Line' in last, last

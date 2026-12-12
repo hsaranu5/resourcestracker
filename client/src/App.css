@@ -760,14 +760,49 @@ body {
   cursor: pointer;
 }
 
+/* Opened: every line. It never grows past the screen; it scrolls in itself
+   (on phones at half the screen, see the 900 px rule). */
 .crisis-all {
-  list-style: none;
   margin: 6px 0 0;
+  font-size: 13px;
+  max-height: 70vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.crisis-all ul {
+  list-style: none;
+  margin: 0;
   padding: 0;
+}
+
+/* The three featured lines side by side, then the groups in columns, each
+   kept whole. */
+.crisis-top {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 0 20px;
-  font-size: 13px;
+}
+
+.crisis-groups {
+  columns: 280px;
+  column-gap: 20px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.crisis-group {
+  break-inside: avoid;
+  padding-top: 8px;
+}
+
+.crisis-all h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 /* One link a row: the number, then whose it is and when it answers. */
@@ -1709,8 +1744,12 @@ body {
     padding: 0 8px;
   }
 
-  .crisis-all {
+  .crisis-top {
     grid-template-columns: 1fr;
+  }
+
+  .crisis-groups {
+    columns: auto;
   }
 
   /* The number, and under it whose it is: every row reads the same way,

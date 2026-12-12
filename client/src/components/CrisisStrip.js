@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Icon from '../icons';
 import { telHref } from '../lib';
-import { crisisLines, featuredLines, crisisLabel, smsHref } from '../crisis';
+import { crisisLines, featuredLines, groupedLines, crisisLabel, smsHref } from '../crisis';
 import { track } from '../usage';
 
 /**
@@ -26,6 +26,31 @@ const CrisisStrip = ({ resources }) => {
   if (featured.length === 0) return null;
 
   const rest = lines.filter((l) => !featured.includes(l));
+
+  const row = (line) => (
+    <li key={line.name}>
+      {line.phone ? (
+        <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
+          <strong>{line.phone}</strong>
+          <span className="crisis-all-name">
+            {line.name}
+            {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+          </span>
+        </a>
+      ) : (
+        // No number to call: the row opens a text message, and says
+        // in the provider's own words what to send.
+        <a className="crisis-text-row" href={smsHref(line.text)} onClick={() => track('crisis', { label: line.name })}>
+          <strong>Text {line.text.to}</strong>
+          <span className="crisis-all-name">
+            {line.name}
+            {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
+          </span>
+          <span className="crisis-how">{line.text.how}</span>
+        </a>
+      )}
+    </li>
+  );
 
   return (
     <section className="crisis-strip" aria-label="Crisis lines">
@@ -56,35 +81,22 @@ const CrisisStrip = ({ resources }) => {
       </div>
 
       {/* Every line, the three above included: this is the only place a
-          phone shows their full names and hours. Each row is one link, 44 px
-          tall, like the numbers in the strip. */}
+          phone shows their full names and hours. The three stay on top; the
+          others stand under short headings, real ones, so a screen reader
+          can jump between them. Each row is one link, 44 px tall, like the
+          numbers in the strip. */}
       {open && (
-        <ul className="crisis-all">
-          {[...featured, ...rest].map((line) => (
-            <li key={line.name}>
-              {line.phone ? (
-                <a href={telHref(line.phone)} onClick={() => track('crisis', { label: line.name })}>
-                  <strong>{line.phone}</strong>
-                  <span className="crisis-all-name">
-                    {line.name}
-                    {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
-                  </span>
-                </a>
-              ) : (
-                // No number to call: the row opens a text message, and says
-                // in the provider's own words what to send.
-                <a className="crisis-text-row" href={smsHref(line.text)} onClick={() => track('crisis', { label: line.name })}>
-                  <strong>Text {line.text.to}</strong>
-                  <span className="crisis-all-name">
-                    {line.name}
-                    {line.hours && <span className="crisis-hours"> · {line.hours}</span>}
-                  </span>
-                  <span className="crisis-how">{line.text.how}</span>
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="crisis-all">
+          <ul className="crisis-top">{featured.map(row)}</ul>
+          <div className="crisis-groups">
+            {groupedLines(lines, featured).map((group) => (
+              <div className="crisis-group" key={group.heading}>
+                <h3>{group.heading}</h3>
+                <ul>{group.lines.map(row)}</ul>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
     </section>
   );

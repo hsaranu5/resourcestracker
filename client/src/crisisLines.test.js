@@ -9,7 +9,9 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import bundled from './crisisLines.json';
 import fixture from './__fixtures__/resources.live.json';
-import { crisisLines, featuredLines, crisisLabel, printedLines, smsHref, textAction, PRINTED_LINES } from './crisis';
+import {
+  crisisLines, featuredLines, groupedLines, crisisLabel, printedLines, smsHref, textAction, PRINTED_LINES, GROUPS, OTHER_GROUP
+} from './crisis';
 import { learnServices } from './lib';
 import ResourceList from './components/ResourceList';
 import TakeawayView from './components/TakeawayView';
@@ -211,5 +213,58 @@ describe('the six crisis lines on every printout', () => {
     SIX.forEach((name, i) => expect(rows[i]).toContain(name));
     for (const word of ['SAFE', '4HELP', '44357']) expect(rows[4]).toContain(word);
     expect(rows[3]).toContain('(816) 468-5463');
+  });
+});
+
+// B1e: opened, the list is 22 rows; the 19 that aren't featured stand under headings.
+describe('the opened crisis list in groups', () => {
+  const opened = (resources) => {
+    const { container } = render(<CrisisStrip resources={resources} />);
+    fireEvent.click(container.querySelector('.crisis-more'));
+    const all = container.querySelector('.crisis-all');
+    // [heading or null, [names]] for each list, in the order on screen.
+    return [...all.querySelectorAll('ul')].map((ul) => [
+      ul.previousElementSibling && ul.previousElementSibling.tagName === 'H3' ? ul.previousElementSibling.textContent : null,
+      [...ul.querySelectorAll('li .crisis-all-name')].map((n) => n.firstChild.textContent)
+    ]);
+  };
+
+  test('the three featured lines, then seven headings, each with its lines: 22 in all and none twice', () => {
+    const lists = opened(fixture);
+    expect(lists[0]).toEqual([null, ['988 Suicide & Crisis Lifeline', 'United Way 211', 'Hotline for the Homeless']]);
+    expect(lists.slice(1)).toEqual([
+      ['Violence and abuse', [
+        'Domestic Violence Hotline (KC)', 'Hope House', 'Newhouse', 'Rose Brooks Center', 'Synergy Services',
+        'Rape / Sexual Abuse Hotline', 'National Human Trafficking Hotline'
+      ]],
+      ['Mental health', ['Mental Health Crisis Line']],
+      ['Young people', ['Safe Place (Text 4HELP)', 'National Runaway Safeline', "Children's Center Hotline", 'The Trevor Project']],
+      ['LGBTQ+', ['LGBT+ National Hotline', 'Transgender Helpline']],
+      ['Alcohol and drugs', ['First Call (Substance Abuse)', 'Alcoholics Anonymous', 'Narcotics Anonymous']],
+      ['A place to sleep', ['Johnson County Street Outreach']],
+      ['Food help', ['Harvesters SNAP Assistance']]
+    ]);
+    const names = lists.flatMap(([, list]) => list);
+    expect(names.length).toBe(22);
+    expect(new Set(names).size).toBe(22);
+    // The bundled copy alone gives the same list.
+    expect(opened([])).toEqual(lists);
+  });
+
+  test('a crisis record the file does not know goes last, under "More lines"', () => {
+    const made = { ...byId(61), id: 9001, name: 'Made-up Warm Line', phone: '(816) 555-0142', hours: '24/7' };
+    const lists = opened([...fixture, made]);
+    expect(lists.length).toBe(9);
+    expect(lists[8]).toEqual([OTHER_GROUP, ['Made-up Warm Line']]);
+    expect(lists.flatMap(([, list]) => list).length).toBe(23);
+  });
+
+  test('every bundled line that is not featured names one of the seven groups', () => {
+    for (const line of bundled) {
+      if (line.short) expect(line.group).toBeUndefined();
+      else expect(GROUPS).toContain(line.group);
+    }
+    const lines = crisisLines([]);
+    expect(groupedLines(lines, featuredLines(lines)).map((g) => g.heading)).toEqual(GROUPS);
   });
 });
