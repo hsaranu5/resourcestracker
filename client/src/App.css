@@ -579,7 +579,8 @@ button.night-line {
 }
 
 .show-closed,
-.show-more {
+.show-more,
+.show-earlier {
   display: block;
   margin: 16px auto;
 }

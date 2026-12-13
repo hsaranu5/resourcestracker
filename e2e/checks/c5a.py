@@ -338,6 +338,7 @@ def far_pin(h):
         where = page.evaluate("""(n) => { const c = [...document.querySelectorAll('.resource-item')].find(e => e.querySelector('h3').textContent === n);
           const r = c.getBoundingClientRect(), b = document.querySelector('.find-column').getBoundingClientRect();
           return {top: r.top, bottom: r.bottom, from: b.top, to: b.bottom, i: [...document.querySelectorAll('.resource-item')].indexOf(c)}; }""", pin['name'])
-        assert where['i'] >= 40, where
+        # With the 40 around it drawn, not every one before it (C5b).
+        assert page.evaluate("document.querySelectorAll('.resource-item').length") <= 41, where
         assert where['top'] >= where['from'] - 1 and where['bottom'] <= where['to'] + 1, (pin, where)
         print(f"C5a far pin: {pin['name']}, card {where['i'] + 1}")

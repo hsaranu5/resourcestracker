@@ -194,19 +194,19 @@ const viewTop = (box) => {
   return (head || box).getBoundingClientRect()[head ? 'bottom' : 'top'];
 };
 
-// The first card fully in view, by its number among the drawn ones; null at
-// the very top, or with no cards.
+// The id of the first card fully in view; null at the very top, or with no
+// cards. A list that starts at a later card (C5b) has no top to stay at.
 const firstInView = (box) => {
-  if (!box || box.scrollTop < 1) return null;
+  if (!box || (box.scrollTop < 1 && !box.querySelector('.show-earlier'))) return null;
   const cards = [...box.querySelectorAll('.resource-item')];
   if (cards.length === 0) return null;
   const top = viewTop(box) - 1;
-  const n = cards.findIndex((card) => card.getBoundingClientRect().top >= top);
-  return n < 0 ? cards.length - 1 : n;
+  const card = cards.find((c) => c.getBoundingClientRect().top >= top) || cards[cards.length - 1];
+  return card.dataset.id;
 };
 
-const putFirst = (box, n) => {
-  const card = box && box.querySelectorAll('.resource-item')[n];
+const putFirst = (box, id) => {
+  const card = box && [...box.querySelectorAll('.resource-item')].find((c) => c.dataset.id === id);
   if (card) box.scrollTop += card.getBoundingClientRect().top - viewTop(box);
 };
 
@@ -863,8 +863,9 @@ function PublicApp() {
   const switching = useRef(null);
   const toggleRef = useRef(null);
   const switchLayout = (mode) => {
-    switching.current = { card: firstInView(scrollerRef.current) };
-    listKept.current.moving = true;
+    const card = firstInView(scrollerRef.current);
+    switching.current = { card };
+    Object.assign(listKept.current, { moving: true, first: card });
     setMapMode(mode);
   };
   useLayoutEffect(() => {
