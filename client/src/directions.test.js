@@ -207,7 +207,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
     fireEvent.change(view.container.querySelector('#zip-input'), { target: { value: zip } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
-    fireEvent.click(screen.getByRole('button', { name: '1 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '1' } });
     return view.container;
   };
 
@@ -220,7 +220,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     const view = render(<App />);
     await screen.findByText('267 found');
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Use my location' })); });
-    fireEvent.click(screen.getByRole('button', { name: '1 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '1' } });
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: original });
     return view.container;
   };
@@ -258,7 +258,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     // so the three stand alone above the phone lines.
     expect(check()).toBe(-1);
     // At 3 miles there are places with a distance, and the three come after the last of them.
-    fireEvent.click(screen.getByRole('button', { name: '3 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '3' } });
     expect(check()).toBeGreaterThanOrEqual(3);
   });
 

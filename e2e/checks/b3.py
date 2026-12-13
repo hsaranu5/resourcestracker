@@ -30,8 +30,12 @@ def chip(page, name):
     return page.locator('.find-controls .chip', has_text=name)
 
 
-def pill(page, mi):
-    return page.locator('.find-controls .radius-pill', has_text=re.compile(rf'^{mi} mi$'))
+def set_radius(page, mi):
+    page.locator('.find-controls .radius-select').select_option(str(mi))
+
+
+def radius(page):
+    return page.locator('.find-controls .radius-select').input_value()
 
 
 def phone_or_desktop(h, **kw):
@@ -125,7 +129,7 @@ def clear_and_offer(h):
             set_zip(page, '64127')
             full = count(page)
             chip(page, 'Food').click()
-            pill(page, 5).click()
+            set_radius(page, 5)
             page.locator('.search-input').fill('edgerton')
             page.wait_for_timeout(300)
             assert page.locator('.resource-item').count() == 0
@@ -137,12 +141,12 @@ def clear_and_offer(h):
             page.wait_for_timeout(300)
             assert page.locator('.search-input').input_value() == ''
             assert 'chip-active' in chip(page, 'All').get_attribute('class')
-            assert 'radius-active' in pill(page, 10).get_attribute('class')
+            assert radius(page) == '10'
             assert count(page) == full, (count(page), full)
             assert page.locator('.list-lead').count() == 0
-            assert 'Distances from 64127' in page.locator('.location-bar-settled').inner_text()
+            assert 'Near 64127' in page.locator('.location-bar-settled').inner_text()
             # Radius 1 and a search that matches only farther away.
-            pill(page, 1).click()
+            set_radius(page, 1)
             page.locator('.search-input').fill('conservancy')
             page.wait_for_timeout(300)
             assert page.evaluate(LEAD_BUTTONS) == ['Show 1 within 10 mi', 'Clear filters'], page.evaluate(LEAD_BUTTONS)
@@ -153,12 +157,12 @@ def clear_and_offer(h):
             assert offer.bounding_box()['height'] >= 44 - 0.5
             offer.click()
             page.wait_for_timeout(300)
-            assert 'radius-active' in pill(page, 10).get_attribute('class')
+            assert radius(page) == '10'
             assert page.locator('.resource-item').count() == 1
             assert 'onservancy' in page.locator('.resource-item h3').inner_text()
             assert page.locator('.list-lead').count() == 0
             # With no match at 25 mi only Clear filters shows.
-            pill(page, 1).click()
+            set_radius(page, 1)
             page.locator('.search-input').fill('edgerton')
             page.wait_for_timeout(300)
             assert page.evaluate(LEAD_BUTTONS) == ['Clear filters']
@@ -169,7 +173,7 @@ def offer_then_closest(h):
     with h.session(fixture=True, clock=CLOCK) as s:
         page = s.open()
         set_zip(page, '64127')
-        pill(page, 1).click()
+        set_radius(page, 1)
         page.locator('.search-input').fill('family conservancy')
         page.wait_for_timeout(300)
         order = page.evaluate("""() => [...document.querySelectorAll('.list-lead, .search-notes, .resource-item')]
@@ -600,7 +604,7 @@ def offline_start(h):
             go_offline_and_reload(s, page)
             assert_started(page, size)
             set_zip(page, '64102')
-            assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+            assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
 
 
 @check('B3e with the ZIP table answering 404, the worker still becomes active and the same offline reload starts the app with the crisis numbers', live=False)
@@ -1239,7 +1243,7 @@ def night_line_with_a_radius(h):
         with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=size) as s:
             page = s.open()
             set_zip(page, '64127')
-            pill(page, 25).click()
+            set_radius(page, 25)
             page.wait_for_timeout(300)
             box = page.evaluate(NIGHT_BOX)
             assert box['first'] and box['tag'] == 'BUTTON', box
@@ -1285,10 +1289,10 @@ def night_line_follows_the_radius(h):
         set_zip(page, '64127')
         assert page.locator('.night-line').count() == 0
         chip(page, 'Veterans').click()
-        pill(page, 5).click()
+        set_radius(page, 5)
         page.wait_for_timeout(300)
         assert night_text(page) == 'No Veterans place listed open within 5 mi.', night_text(page)
-        pill(page, 10).click()
+        set_radius(page, 10)
         page.wait_for_timeout(300)
         assert page.locator('.night-line').count() == 0
     with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:

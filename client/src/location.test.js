@@ -141,7 +141,7 @@ describe('the settled row', () => {
     askDevice();
     fixWith(5000);
     expect(bar(container).textContent).toContain('Roughly here');
-    expect(bar(container).textContent).not.toContain('Distances from you');
+    expect(bar(container).textContent).not.toContain('Near you');
     const change = screen.getByRole('button', { name: 'Change: your device gave only a rough location, a ZIP is closer' });
     expect(change.textContent).toBe('Change');
   });
@@ -150,7 +150,7 @@ describe('the settled row', () => {
     const container = await start();
     askDevice();
     fixWith(50);
-    expect(bar(container).textContent).toContain('Distances from you');
+    expect(bar(container).textContent).toContain('Near you');
     expect(bar(container).textContent).not.toContain('Roughly');
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
   });
@@ -173,6 +173,60 @@ describe('the settled row', () => {
     const change = document.querySelector('.location-bar-settled .location-link');
     expect(change).not.toBeNull();
     expect(document.activeElement).toBe(change);
+  });
+
+  // B4c: one row, the radius first; the words shortened.
+  const radiusSelect = () => screen.queryByRole('combobox', { name: 'How far to look' });
+  // What the row shows: the select reads as the radius it is on, not as its five options.
+  const rowText = (container) => [...container.querySelector('.location-bar-settled').children]
+    .map((e) => (e.tagName === 'SELECT' ? e.options[e.selectedIndex].textContent : e.textContent))
+    .filter(Boolean).join(' ');
+
+  test('with a ZIP the row is one select, "Near 64127" and Change, in that order', async () => {
+    const container = await start();
+    fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
+    fireEvent.change(document.querySelector('#zip-input'), { target: { value: '64127' } });
+    fireEvent.submit(document.querySelector('#zip-input').closest('form'));
+    await settle();
+    const row = container.querySelector('.location-bar-settled');
+    expect([...row.children].map((e) => e.tagName)).toEqual(['SELECT', 'svg', 'SPAN', 'BUTTON']);
+    expect(row.firstChild).toBe(radiusSelect());
+    expect(rowText(container)).toBe('Within 10 mi Near 64127 Change');
+    expect(screen.queryByText('Distances from 64127')).toBeNull();
+    expect(container.querySelector('.radius-pill')).toBeNull();
+  });
+
+  test('the select holds the radius, lists the five radii as "Within N mi" and changes it', async () => {
+    const container = await start();
+    askDevice();
+    fixWith(20);
+    expect(rowText(container)).toContain('Near you');
+    const select = radiusSelect();
+    expect(select.tagName).toBe('SELECT');
+    expect([...select.options].map((o) => o.textContent)).toEqual(
+      ['Within 1 mi', 'Within 3 mi', 'Within 5 mi', 'Within 10 mi', 'Within 25 mi']);
+    expect(select.value).toBe('10');
+    fireEvent.change(select, { target: { value: '3' } });
+    expect(radiusSelect().value).toBe('3');
+    // Nothing farther than three miles is listed any more.
+    const miles = [...container.querySelectorAll('.resource-item .distance')].map((d) => parseFloat(d.textContent)).filter((n) => !Number.isNaN(n));
+    expect(miles.length).toBeGreaterThan(0);
+    expect(Math.max(...miles)).toBeLessThanOrEqual(3);
+  });
+
+  test('skipped, the row is "No distances" and Change, with no select', async () => {
+    const container = await start();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(radiusSelect()).toBeNull();
+    expect(rowText(container)).toBe('No distances Change');
+  });
+
+  test('a rough fix reads "Roughly here" after the select', async () => {
+    const container = await start();
+    askDevice();
+    fixWith(5000);
+    expect(radiusSelect()).not.toBeNull();
+    expect(rowText(container)).toBe('Within 10 mi Roughly here Change');
   });
 
   test('a late fix does not take the cursor from somewhere else', async () => {

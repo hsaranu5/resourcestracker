@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../icons';
+import { RADII } from '../empty';
 
 /**
  * Where distances are measured from — asked once, then always stated.
@@ -17,6 +18,9 @@ const ROUGH_CHANGE = 'Change: your device gave only a rough location, a ZIP is c
 
 const LocationBar = ({
   origin, onUseDevice, onUseZip, onSkip, onReset, busy, error,
+  // How far to look, and how to change it: set only while distances exist,
+  // and then it stands first in the settled row (B4c).
+  radius = null, onRadius,
   // Counts up each time App wants the ZIP form open (a failed GPS fix).
   askZip = 0,
   // A ZIP that is still being decided (App.js zipCheck): it waits for the
@@ -58,9 +62,19 @@ const LocationBar = ({
     const rough = origin.kind === 'device' && origin.rough;
     return (
       <div className="location-bar location-bar-settled">
+        {radius != null && (
+          <select
+            className="radius-select"
+            aria-label="How far to look"
+            value={radius}
+            onChange={(e) => onRadius(Number(e.target.value))}
+          >
+            {RADII.map((mi) => <option key={mi} value={mi}>Within {mi} mi</option>)}
+          </select>
+        )}
         <Icon name="pin" size={13} />
-        {origin.kind === 'device' && <span>{rough ? 'Roughly here' : 'Distances from you'}</span>}
-        {origin.kind === 'zip' && <span>Distances from {origin.zip}</span>}
+        {origin.kind === 'device' && <span>{rough ? 'Roughly here' : 'Near you'}</span>}
+        {origin.kind === 'zip' && <span>Near {origin.zip}</span>}
         {origin.kind === 'skipped' && <span>No distances</span>}
         <button
           ref={changeRef}

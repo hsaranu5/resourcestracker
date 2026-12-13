@@ -200,7 +200,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
     fireEvent.change(container.querySelector('#zip-input'), { target: { value: '66062' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
-    fireEvent.click(screen.getByRole('button', { name: '10 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '10' } });
     return names(container);
   };
 
@@ -230,7 +230,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     fireEvent.change(container.querySelector('#zip-input'), { target: { value: '64127' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     await settle();
-    expect(screen.getByText('Distances from 64127')).toBeInTheDocument();
+    expect(screen.getByText('Near 64127')).toBeInTheDocument();
     expect(loadSavedList('resources').savedAt).toBe(then);
     expect(container.querySelector('.found-line').textContent).toMatch(/^Offline · saved \d+ days? ago Retry$/);
   });
@@ -278,7 +278,7 @@ describe('a late GPS fix never overrides a later answer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     const first = container.querySelector('.resource-item h3').textContent;
     fix();
-    expect(container.querySelector('.location-bar-settled').textContent).toContain('Distances from 64127');
+    expect(container.querySelector('.location-bar-settled').textContent).toContain('Near 64127');
     expect(container.querySelector('.resource-item h3').textContent).toBe(first);
   });
 
@@ -287,6 +287,6 @@ describe('a late GPS fix never overrides a later answer', () => {
     await screen.findByText('267 found');
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
     fix();
-    expect(container.querySelector('.location-bar-settled').textContent).toContain('Distances from you');
+    expect(container.querySelector('.location-bar-settled').textContent).toContain('Near you');
   });
 });

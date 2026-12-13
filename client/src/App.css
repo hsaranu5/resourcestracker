@@ -536,34 +536,32 @@ button.night-line {
   position: relative;
 }
 
-.radius-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.radius-pills {
-  display: flex;
-  background: var(--card);
+/* How far to look: one native select, first in the settled row. 44 px tall,
+   16 px text (Safari on iPhone zooms in on anything smaller), the same pill
+   shape and card colour as the old row of buttons it replaces. The arrow is
+   drawn with two gradients in --muted so it follows the theme. */
+.radius-select {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 28px 0 14px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px;
-  gap: 2px;
-}
-
-.radius-pill {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.radius-active {
-  background: var(--pill);
+  background-color: var(--card);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 14px top 19px, right 9px top 19px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
 }
 
 .found-count {
@@ -1236,9 +1234,48 @@ button.night-line {
   }
 }
 
+/* One row whatever the width: the select, the pin, the words and "Change". */
 .location-bar-settled {
   color: var(--muted);
   gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.location-bar-settled .radius-select {
+  margin-right: 5px;
+}
+
+.location-bar-settled > span {
+  white-space: nowrap;
+}
+
+/* "Within 25 mi", "Near 64127" and "Change" need 292 px at 320 wide, and
+   the pin is only a picture of the words beside it. */
+@media (max-width: 359px) {
+  .location-bar-settled > svg {
+    display: none;
+  }
+}
+
+/* The row is 44 px tall with the select in it. Without one ("No distances")
+   it is only as tall as its words, and "Change" takes its 44 px from the room
+   around the row, as "Retry" does in the count's line. */
+.location-bar-settled .location-link {
+  position: relative;
+  white-space: nowrap;
+}
+
+.location-bar-settled .radius-select ~ .location-link {
+  min-height: 44px;
+}
+
+.location-bar-settled .location-link::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: -8px;
+  bottom: -8px;
 }
 
 .location-ask {
@@ -2858,4 +2895,37 @@ button.night-line {
 
 .admin-app .header-action {
   text-decoration: none;
+}
+
+/* ---------- Short screens: under 600 px tall (B4c) ----------
+   An iPhone in a Safari tab shows about 375x553 of page, and the bars above
+   and below the list take 49 px each instead of 65 and 59: a 2 px edge round
+   44 px targets (the header's buttons, the crisis numbers) is enough. The
+   view row gets a little air under it, so the first card does not touch the
+   switch. The same two rules are in public/index.html for the numbers
+   painted before the app starts. Last in the file so it wins over the
+   per-width padding above. */
+@media (max-height: 599px) {
+  .header,
+  .crisis-strip {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .view-row {
+    margin-bottom: 4px;
+  }
+
+  /* The badge above the name, by CSS alone: the DOM still reads the name
+     first, so a screen reader says it before the badge. The card becomes a
+     column for that; its rows keep their order and their own spacing. */
+  .resource-item {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .resource-item .badge-row {
+    order: -1;
+    margin: 0 0 10px;
+  }
 }

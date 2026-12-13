@@ -153,7 +153,7 @@ HEADER = """() => { const r = (e) => e.getBoundingClientRect();
     right: r(document.querySelector('.header')).right, sideways: document.documentElement.scrollWidth - innerWidth }; }"""
 
 
-@check('B4 the header\'s button reads "Start over" at 390x664, 375, 360 and 320x568, 44 px tall, clear of the title and the theme button, and the header is 65 px at 390x664', live=False)
+@check('B4 the header\'s button reads "Start over" at 390x664, 375, 360 and 320x568, 44 px tall, clear of the title and the theme button, and the header is 65 px at 390x664 (49 px at 320x568, B4c)', live=False)
 def start_over_words(h):
     for size in ((390, 664), (375, 667), (360, 640), (320, 568)):
         with h.session(phone=True, fixture=True, viewport=size, clock=MON_1000) as s:
@@ -165,7 +165,8 @@ def start_over_words(h):
             assert m['button']['right'] <= m['theme']['left'], (size, m)
             assert abs(m['theme']['width'] - 44) <= 0.5, (size, m)
             assert m['sideways'] <= 0, (size, m)
-            assert abs(m['header'] - 65) <= 1, (size, m['header'])
+            # Under 600 px tall B4c takes the header to 49 px (2 px of padding).
+            assert abs(m['header'] - (65 if size[1] >= 600 else 49)) <= 1, (size, m['header'])
             assert page.get_by_role('button', name='Start over').count() == 1
             print(f"B4 header at {size[0]}x{size[1]}: {round(m['header'])} px, title ends {round(m['brand'])}, button {round(m['button']['left'])} to {round(m['button']['right'])}")
 

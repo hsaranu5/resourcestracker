@@ -60,6 +60,11 @@
     </script>
     <style>
       .is-admin .first-paint { display: none; }
+      /* Under 600 px tall the app's header and crisis strip are 49 px, not
+         65 and 59 (App.css, B4c): the numbers stand there from the start. */
+      @media (max-height: 599px) {
+        .header, .crisis-strip { padding-top: 2px; padding-bottom: 2px; }
+      }
     </style>
   </head>
   <body>

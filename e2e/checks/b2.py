@@ -47,7 +47,8 @@ def active(page):
 
 
 def settled_text(page):
-    return page.locator('.location-bar-settled').inner_text().strip()
+    # The words only: the radius select beside them lists five options of its own (B4c).
+    return page.locator('.location-bar-settled > span').inner_text().strip()
 
 
 def phone_session(h, size=(390, 664), **kw):
@@ -191,11 +192,10 @@ def rough_words(h):
             change = page.locator('.location-bar-settled button')
             label = change.get_attribute('aria-label')
             if rough:
-                assert text.startswith('Roughly here'), text
+                assert text == 'Roughly here', text
                 assert label == 'Change: your device gave only a rough location, a ZIP is closer', label
             else:
-                # B4c turns this into "Near you"; until then it is today's sentence.
-                assert 'Roughly' not in text and text.startswith('Distances from you'), text
+                assert text == 'Near you', text
                 assert label is None
             assert change.inner_text().strip() == 'Change'
 

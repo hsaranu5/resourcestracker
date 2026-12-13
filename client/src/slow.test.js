@@ -158,7 +158,7 @@ describe('the places, with a saved copy', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     expect(container.querySelector('.location-bar').textContent).toContain('Checking 64127…');
     await wait(3500);
-    expect(container.querySelector('.location-bar').textContent).toContain('Distances from 64127');
+    expect(container.querySelector('.location-bar').textContent).toContain('Near 64127');
     expect(container.querySelector('.location-bar').textContent).not.toContain('Checking');
     expect(container.querySelector('.resource-item .distance').textContent).toMatch(/mi$/);
   });
@@ -202,7 +202,7 @@ describe('the places, with nothing saved', () => {
     await wait(0);
     expect(pending('resources').length).toBe(2);
     await answer(pending('resources')[1], fixture);
-    expect(container.querySelector('.location-bar').textContent).toContain('Distances from 64127');
+    expect(container.querySelector('.location-bar').textContent).toContain('Near 64127');
   });
 });
 

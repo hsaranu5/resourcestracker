@@ -62,7 +62,7 @@ const enterZip = async (c, zip) => {
   fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
   await flush();
 };
-const radiusPill = (c, mi) => [...c.querySelectorAll('.radius-pill')].find((b) => b.textContent === `${mi} mi`);
+const radiusTo = (mi) => fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: String(mi) } });
 const nightEl = (c) => c.querySelector('.night-line');
 const text = (el) => el.textContent.replace(/\s+/g, ' ').trim();
 
@@ -302,10 +302,10 @@ describe('the line on the page', () => {
     await enterZip(c, '64127');
     expect(nightEl(c)).toBeNull();
     fireEvent.click(chip('Veterans'));
-    fireEvent.click(radiusPill(c, 5));
+    radiusTo(5);
     expect(nightEl(c)).not.toBeNull();
     expect(text(nightEl(c))).toBe('No Veterans place listed open within 5 mi.');
-    fireEvent.click(radiusPill(c, 10));
+    radiusTo(10);
     expect(nightEl(c)).toBeNull();
   });
 
@@ -313,7 +313,7 @@ describe('the line on the page', () => {
     const c = await start(at('Sun 22:00'));
     await enterZip(c, '64127');
     fireEvent.click(chip('Veterans'));
-    fireEvent.click(radiusPill(c, 25));
+    radiusTo(25);
     expect(text(nightEl(c))).toBe('No Veterans place listed open within 25 mi.');
   });
 
@@ -339,7 +339,7 @@ describe('the line on the page', () => {
     const c = await start(at('Sun 22:00'));
     await enterZip(c, '66062');
     fireEvent.click(chip('Veterans'));
-    fireEvent.click(radiusPill(c, 1));
+    radiusTo(1);
     expect(c.querySelector('.list-lead')).not.toBeNull();
     expect(nightEl(c)).toBeNull();
   });

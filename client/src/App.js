@@ -29,7 +29,7 @@ import { loadZipTable } from './zipTable';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
 import {
-  RADII, DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
+  DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
 } from './empty';
 import {
   CATEGORIES, KC_CENTER,
@@ -829,30 +829,16 @@ function PublicApp() {
         ))}
       </div>
 
-      {/* A radius is meaningless without an origin, so it only appears once
-          there is one. */}
       <div className="radius-row">
-        {showDistance && (
-          <>
-            <span className="radius-label">Within</span>
-            <div className="radius-pills">
-              {RADII.map((mi) => (
-                <button
-                  key={mi}
-                  className={`radius-pill ${radius === mi ? 'radius-active' : ''}`}
-                  onClick={() => setRadius(mi)}
-                >
-                  {mi} mi
-                </button>
-              ))}
-            </div>
-          </>
-        )}
         {/* Settled, this is a short label and rides on the same line as the
             count. Unanswered, it is a question with three buttons and wraps
             onto its own. */}
         <LocationBar
           origin={origin}
+          // A radius is meaningless without an origin, so the choice only
+          // stands in the settled row when distances exist (B4c).
+          radius={showDistance ? radius : null}
+          onRadius={setRadius}
           busy={locating}
           error={locationError}
           onUseDevice={useDeviceLocation}

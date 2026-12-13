@@ -60,7 +60,7 @@ describe('a ZIP sent before the list has arrived', () => {
     expect(container.querySelector('#zip-input').value).toBe('64127');
     expect(bar(container)).not.toContain('No resources listed');
     await listArrives();
-    expect(bar(container)).toContain('Distances from 64127');
+    expect(bar(container)).toContain('Near 64127');
     expect(container.textContent).not.toContain('No resources listed');
     expect(tableLoads).toBe(0);
 
@@ -79,7 +79,7 @@ describe('a ZIP sent before the list has arrived', () => {
     submitZip(container, '64102');
     expect(bar(container)).toContain('Checking 64102…');
     await listArrives();
-    expect(bar(container)).toContain('Distances from 64102');
+    expect(bar(container)).toContain('Near 64102');
     expect(tableLoads).toBe(1);
     // Distances are from the table's centre: the nearest card is as far as the nearest mapped place is from it.
     const [lat, lng] = kcZips['64102'];
@@ -98,7 +98,7 @@ describe('a ZIP sent before the list has arrived', () => {
     list = deferred();
     fireEvent.click(container.querySelector('.location-bar .location-link:not([type="button"]), .location-bar .location-error button'));
     await listArrives();
-    expect(bar(container)).toContain('Distances from 64127');
+    expect(bar(container)).toContain('Near 64127');
   });
 });
 
@@ -113,7 +113,7 @@ describe('with the list loaded', () => {
     const container = await loaded();
     submitZip(container, '64102');
     await settle();
-    expect(bar(container)).toContain('Distances from 64102');
+    expect(bar(container)).toContain('Near 64102');
     expect(firstDistance(container)).toMatch(/mi$/);
   });
 
@@ -122,7 +122,7 @@ describe('with the list loaded', () => {
     expect(tableLoads).toBe(0);
     submitZip(container, '64127');
     await settle();
-    expect(bar(container)).toContain('Distances from 64127');
+    expect(bar(container)).toContain('Near 64127');
     expect(tableLoads).toBe(0);
   });
 
@@ -147,7 +147,7 @@ describe('with the list loaded', () => {
     table = null;
     fireEvent.click(container.querySelector('.location-error button'));
     await settle();
-    expect(bar(container)).toContain('Distances from 64102');
+    expect(bar(container)).toContain('Near 64102');
     expect(tableLoads).toBe(2);
   });
 });
@@ -223,7 +223,7 @@ describe('a waiting ZIP gives way to any later choice', () => {
     submitZip(container, '64102');
     expect(bar(container)).toContain('Checking 64102…');
     await listArrives();
-    expect(bar(container)).toContain('Distances from 64102');
+    expect(bar(container)).toContain('Near 64102');
   });
 
   test('64102 waiting for the table, then 64127: it ends on 64127 whenever the table answers', async () => {
@@ -233,10 +233,10 @@ describe('a waiting ZIP gives way to any later choice', () => {
     submitZip(container, '64102');
     submitZip(container, '64127');
     await settle();
-    expect(bar(container)).toContain('Distances from 64127');
+    expect(bar(container)).toContain('Near 64127');
     table.resolve(kcZips);
     await settle();
-    expect(bar(container)).toContain('Distances from 64127');
+    expect(bar(container)).toContain('Near 64127');
   });
 
   test('a waiting ZIP gives way to "Use my location"', async () => {
@@ -250,7 +250,7 @@ describe('a waiting ZIP gives way to any later choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Use my location' })); });
     await listArrives();
-    expect(bar(container)).toContain('Distances from you');
+    expect(bar(container)).toContain('Near you');
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: real });
   });
 });

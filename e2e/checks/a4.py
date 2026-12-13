@@ -64,7 +64,7 @@ def zip_waits_for_the_list(h):
         assert len(held) == 1, len(held)
         held[0].fulfill(status=200, content_type='application/json', body=FIXTURE_BODY)
         page.wait_for_selector('.location-bar-settled', timeout=10000)
-        assert 'Distances from 64127' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64127' in page.locator('.location-bar-settled').inner_text()
         assert 'No resources listed' not in page.locator('body').inner_text()
         waited = page.locator('.resource-item .distance').first.inner_text()
     with h.session(fixture=True, clock='2026-12-14T16:00:00+00:00') as s:
@@ -86,7 +86,7 @@ def zip_table_on_demand(h):
         page.get_by_role('button', name='Change').click()
         submit_zip(page, '64102')
         page.wait_for_selector('.location-bar-settled', timeout=10000)
-        assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
         assert len(asked) == 1, asked
         assert page.locator('.resource-item .distance').first.inner_text().endswith('mi')
         page.get_by_role('button', name='Change').click()
@@ -105,7 +105,7 @@ def zip_table_on_demand(h):
         s.ctx.unroute(ZIP_CHUNK, block)
         page.locator('.location-error').get_by_role('button', name='Retry').click()
         page.wait_for_selector('.location-bar-settled', timeout=10000)
-        assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
 
 
 def zip_chunk_path():
@@ -147,7 +147,7 @@ def chunk_answered_with_the_page(h):
             assert kept is None or 'html' not in kept, 'the worker stored the page as the script: %s' % kept
             page.locator('.location-error').get_by_role('button', name='Retry').click()
             page.wait_for_selector('.location-bar-settled', timeout=10000)
-            assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+            assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
         finally:
             stand_in(path, 'file')
 
@@ -411,7 +411,7 @@ def zip_while_the_list_hangs(h):
         assert page.locator('.location-checking').inner_text().strip() == 'Checking 64127…'
         page.clock.fast_forward(5000)
         page.wait_for_selector('.location-bar-settled', timeout=5000)
-        assert 'Distances from 64127' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64127' in page.locator('.location-bar-settled').inner_text()
         assert 'Checking' not in body_text(page)
         assert page.locator('.found-line').inner_text().startswith('Still loading · saved')
         assert page.locator('.resource-item .distance').first.inner_text().endswith('mi')

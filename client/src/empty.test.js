@@ -177,7 +177,8 @@ const start = async () => {
 };
 const type = (container, text) => fireEvent.change(container.querySelector('.search-input'), { target: { value: text } });
 const chip = (name) => screen.getByRole('button', { name: new RegExp(name) });
-const pill = (mi) => screen.getByRole('button', { name: `${mi} mi` });
+const radiusSelect = () => screen.getByRole('combobox', { name: 'How far to look' });
+const pick = (mi) => fireEvent.change(radiusSelect(), { target: { value: String(mi) } });
 const cards = (container) => [...container.querySelectorAll('.resource-item')];
 const lead = (container) => container.querySelector('.list-lead');
 const leadButtons = (container) => [...container.querySelectorAll('.list-lead button')].map((b) => b.textContent);
@@ -187,7 +188,7 @@ const useZip = async (container, zip) => {
   fireEvent.change(container.querySelector('#zip-input'), { target: { value: zip } });
   fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
   await flush();
-  expect(screen.getByText(`Distances from ${zip}`)).toBeInTheDocument();
+  expect(screen.getByText(`Near ${zip}`)).toBeInTheDocument();
 };
 
 describe('the count', () => {
@@ -291,7 +292,7 @@ describe('the empty state', () => {
     await useZip(container, '64127');
     const full = countText(container);
     fireEvent.click(chip('Food'));
-    fireEvent.click(pill(5));
+    pick(5);
     type(container, 'edgerton');
     expect(cards(container).length).toBe(0);
     expect(lead(container).textContent).toContain('No food place matches within 5 mi.');
@@ -299,22 +300,22 @@ describe('the empty state', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(container.querySelector('.search-input').value).toBe('');
     expect(chip('All').className).toContain('chip-active');
-    expect(pill(10).className).toContain('radius-active');
+    expect(radiusSelect().value).toBe('10');
     expect(countText(container)).toBe(full);
-    expect(screen.getByText('Distances from 64127')).toBeInTheDocument();
+    expect(screen.getByText('Near 64127')).toBeInTheDocument();
     expect(lead(container)).toBeNull();
   });
 
   test('ZIP 64127, radius 1, a search that matches only farther away: the smallest radius with a match, and a tap shows it', async () => {
     const container = await start();
     await useZip(container, '64127');
-    fireEvent.click(pill(1));
+    pick(1);
     type(container, 'conservancy');
     expect(cards(container).length).toBe(0);
     expect(lead(container).textContent).toContain('No place matches within 1 mi.');
     expect(leadButtons(container)).toEqual(['Show 1 within 10 mi', 'Clear filters']);
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 within 10 mi' }));
-    expect(pill(10).className).toContain('radius-active');
+    expect(radiusSelect().value).toBe('10');
     expect(cards(container).length).toBe(1);
     expect(container.querySelector('.resource-item h3').textContent).toMatch(/conservancy/i);
     expect(lead(container)).toBeNull();
@@ -323,7 +324,7 @@ describe('the empty state', () => {
   test('with no match even at 25 mi only Clear filters shows', async () => {
     const container = await start();
     await useZip(container, '64127');
-    fireEvent.click(pill(1));
+    pick(1);
     type(container, 'edgerton');
     expect(leadButtons(container)).toEqual(['Clear filters']);
   });
@@ -331,7 +332,7 @@ describe('the empty state', () => {
   test('closest matches: the offer comes first, then "Closest matches:", then their cards', async () => {
     const container = await start();
     await useZip(container, '64127');
-    fireEvent.click(pill(1));
+    pick(1);
     type(container, 'family conservancy');
     const order = [...container.querySelectorAll('.list-lead, .search-notes, .resource-item')]
       .map((n) => (n.classList.contains('resource-item') ? 'card' : n.className.split(' ')[0]));
@@ -357,7 +358,7 @@ describe('the empty state', () => {
     expect(cards(container).length).toBe(7);
     fireEvent.click(screen.getByRole('button', { name: 'Show 18 within 25 mi' }));
     expect(lead(container)).toBeNull();
-    expect(pill(25).className).toContain('radius-active');
+    expect(radiusSelect().value).toBe('25');
     const placed = cards(container).filter((c) => !c.querySelector('.badge-phone'));
     expect(placed.length).toBe(18);
   });
@@ -376,7 +377,7 @@ describe('outside the area', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
     fix({ ...TOPEKA, accuracy: 20 });
     await flush();
-    expect(screen.getByText('Distances from you')).toBeInTheDocument();
+    expect(screen.getByText('Near you')).toBeInTheDocument();
   };
 
   test('the list starts with the sentence and two buttons, with All and with Food, and the phone lines follow', async () => {
