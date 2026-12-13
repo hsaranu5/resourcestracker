@@ -25,8 +25,14 @@ const map = {
   flyTo() { return map; },
   getZoom() { return 12; },
   getCenter() { return { lat: 39.0997, lng: -94.5786 }; },
+  // A tenth of a degree each way is on the screen.
+  getBounds() {
+    const { lat, lng } = map.getCenter();
+    return { contains: ([y, x]) => Math.abs(y - lat) < 0.1 && Math.abs(x - lng) < 0.1 };
+  },
+  getContainer() { return document.querySelector('[data-testid="map"]'); },
   invalidateSize() { return map; },
-  on(type, fn) { if (type === 'moveend') onMove.add(fn); return map; },
+  on(type, fn) { if (/^moveend/.test(type)) onMove.add(fn); return map; },
   off(type, fn) { onMove.delete(fn); return map; }
 };
 exports.map = map;
@@ -41,16 +47,22 @@ exports.leaflet = {
 
 exports.reactLeaflet = {
   __esModule: true,
-  MapContainer: ({ children, center, zoom }) => React.createElement(
-    'div', { 'data-testid': 'map', 'data-view': `${center.join(' ')} z${zoom}` }, children
-  ),
+  MapContainer: ({ children, center, zoom, ref }) => {
+    React.useImperativeHandle(ref, () => map);
+    return React.createElement(
+      'div', { 'data-testid': 'map', 'data-view': `${center.join(' ')} z${zoom}`, tabIndex: 0 }, children
+    );
+  },
   TileLayer: () => null,
   Circle: () => React.createElement('div', { 'data-testid': 'radius-circle' }),
   CircleMarker: () => null,
   // `title` and `keyboard` are what Leaflet would put on the pin's icon.
-  Marker: ({ children, title, keyboard }) => React.createElement(
-    'div', { 'data-testid': 'marker', title, 'data-keyboard': String(keyboard !== false) }, children
-  ),
+  // The dot where the visitor is (C2b) is a marker too, and not a pin.
+  Marker: ({ children, title, keyboard, icon }) => React.createElement('div', {
+    'data-testid': icon.options.className === 'origin-dot' ? 'origin-dot' : 'marker',
+    title,
+    'data-keyboard': String(keyboard !== false)
+  }, children),
   Popup: pass('popup'),
   useMap: () => map,
   useMapEvents: () => map

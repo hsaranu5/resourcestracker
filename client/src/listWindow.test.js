@@ -19,7 +19,7 @@ jest.mock('react-leaflet', () => {
   const { createElement } = require('react');
   return {
     ...mocks,
-    Marker: ({ title, eventHandlers }) => createElement('button', { 'data-testid': 'marker', title, onClick: eventHandlers.click })
+    Marker: ({ title, eventHandlers }) => createElement('button', { 'data-testid': 'marker', title, onClick: eventHandlers?.click })
   };
 });
 jest.mock('axios');

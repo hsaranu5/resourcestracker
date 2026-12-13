@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -79,10 +79,18 @@ const outOfTabOrder = (event) => {
 // The tab it is on can be hidden (C1), where a map measures nothing: the window
 // may have been resized meanwhile, or the map may have been built there. It is
 // measured again as it comes back, before it is painted, round the same centre.
+// On screen it is measured whenever its box changes size, at most once a frame:
+// Leaflet itself watches only the window, not the divider beside the map.
 const MeasureWhenShown = ({ shown }) => {
   const map = useMap();
   useLayoutEffect(() => {
-    if (shown) map.invalidateSize({ animate: false });
+    if (!shown) return undefined;
+    const measure = () => map.invalidateSize({ animate: false });
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const box = new ResizeObserver(() => { if (map.getContainer().offsetParent) measure(); });
+    box.observe(map.getContainer());
+    return () => box.disconnect();
   }, [map, shown]);
   return null;
 };
@@ -262,18 +270,110 @@ export const PopupResource = ({ resource, onShowDetail, showDistance = false }) 
   );
 };
 
-// One marker. Its position is the same array until the spot itself moves: a
-// new one, even of the same numbers, makes Leaflet place the pin again and pan
-// the map back to its open popup.
-const Pin = ({ lat, lng, markerRef, children, ...marker }) => {
+// The location the visitor gave, as words: what the dot is called, and the
+// button that goes back to it. Null when none was given, because downtown is
+// only where the map starts.
+const placeWords = ({ kind, zip, rough }) => {
+  if (kind === 'zip') return { dot: `ZIP ${zip}`, back: `Back to ${zip}` };
+  if (kind === 'device') return { dot: rough ? 'Roughly here' : 'You are here', back: 'Back to me' };
+  return null;
+};
+
+const ORIGIN_ICON = L.divIcon({ className: 'origin-dot', html: '', iconSize: [20, 20], iconAnchor: [10, 10] });
+
+// A dot where the visitor is. It takes no taps and no Tab stop, so a pin under
+// it is still the pin; it stands above the pins to be seen among them.
+const OriginDot = ({ latitude, longitude, name }) => {
+  const position = useMemo(() => [latitude, longitude], [latitude, longitude]);
+  const marker = useRef(null);
+  useEffect(() => {
+    const icon = marker.current && marker.current.getElement();
+    if (!icon) return;
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', name);
+  }, [name]);
+  return (
+    <Marker
+      ref={marker}
+      position={position}
+      icon={ORIGIN_ICON}
+      interactive={false}
+      keyboard={false}
+      zIndexOffset={10000}
+    />
+  );
+};
+
+// On a phone the kept view can be far from where the person stands, so once
+// the dot is off the screen a button goes back to it. It leaves with the press,
+// so focus goes to the map.
+const BackToOrigin = ({ map, latitude, longitude, words }) => {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const look = () => setAway(!map.getBounds().contains([latitude, longitude]));
+    look();
+    map.on('moveend resize', look);
+    return () => { map.off('moveend resize', look); };
+  }, [map, latitude, longitude]);
+  if (!away) return null;
+  return (
+    <button
+      type="button"
+      className="map-mode-toggle map-back"
+      onClick={() => {
+        map.getContainer().focus({ preventScroll: true });
+        map.setView([latitude, longitude], START_ZOOM);
+      }}
+    >
+      {words}
+    </button>
+  );
+};
+
+// One marker. What Leaflet is given stays the same from one drawing to the
+// next: a new position, even of the same numbers, makes it place the pin again
+// and pan the map back to its open popup, and new handlers are taken off and
+// put on again for every pin. A pin's key is its members, so what is made here
+// lasts as long as they do; the newest copy of the lead place is read at a tap.
+const Pin = ({ cluster, markerRefs, compact, onResourceSelect, children }) => {
+  const { id, lat, lng, members } = cluster;
   const position = useMemo(() => [lat, lng], [lat, lng]);
-  return <Marker ref={markerRef} position={position} {...marker}>{children}</Marker>;
+  const lead = useRef(null);
+  lead.current = members[0];
+  const keepRef = useCallback((marker) => { markerRefs.current[id] = marker; }, [markerRefs, id]);
+  const eventHandlers = useMemo(() => ({
+    click: () => {
+      const place = lead.current;
+      // Its own kind beside the `open` that selecting records, so the usage
+      // log can tell a pin open from a list open.
+      if (place.id != null) track('pin', { label: String(place.id) });
+      onResourceSelect(place);
+    },
+    ...(compact ? { add: outOfTabOrder } : null)
+  }), [onResourceSelect, compact]);
+  return (
+    <Marker
+      ref={keepRef}
+      position={position}
+      icon={getIcon(members[0].type, members.length)}
+      // Leaflet reads both when the marker is made. A pin whose places change
+      // is made anew.
+      title={pinTitle(members)}
+      // Tab skips the minimap's pins: the list beside it holds the same
+      // places, and 195 pins stood before the first card.
+      keyboard={!compact}
+      eventHandlers={eventHandlers}
+    >
+      {children}
+    </Marker>
+  );
 };
 
 const MapView = ({
   resources, userLocation, origin, keep, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
-  showDistance = false, compact = false, shown = true
+  showDistance = false, compact = false, shown = true, phone = false
 }) => {
+  const [map, setMap] = useState(null);
   const center = [userLocation.latitude, userLocation.longitude];
   const markerRefs = useRef({});
 
@@ -297,8 +397,11 @@ const MapView = ({
     return (resource) => index[resource?.id];
   }, [clusters]);
 
+  const place = placeWords(origin);
+
   return (
-    <MapContainer center={start.center} zoom={start.zoom} style={{ height: '100%', width: '100%' }}>
+    <>
+    <MapContainer ref={setMap} center={start.center} zoom={start.zoom} style={{ height: '100%', width: '100%' }}>
       <TileLayer key={theme} attribution={TILES.attribution} url={TILES[theme] || TILES.light} />
 
       <MeasureWhenShown shown={shown} />
@@ -326,54 +429,44 @@ const MapView = ({
         />
       )}
 
-      {clusters.map((cluster) => {
-        const lead = cluster.members[0];
-        return (
-          <Pin
-            key={cluster.id}
-            markerRef={(m) => { markerRefs.current[cluster.id] = m; }}
-            lat={cluster.lat}
-            lng={cluster.lng}
-            icon={getIcon(lead.type, cluster.members.length)}
-            // Leaflet reads both when the marker is made. A marker's key is
-            // its members, so a pin whose places change is made anew.
-            title={pinTitle(cluster.members)}
-            // Tab skips the minimap's pins: the list beside it holds the
-            // same places, and 195 pins stood before the first card.
-            keyboard={!compact}
-            eventHandlers={{
-              click: () => {
-                // Its own kind beside the `open` that selecting records, so
-                // the usage log can tell a pin open from a list open.
-                if (lead.id != null) track('pin', { label: String(lead.id) });
-                onResourceSelect(lead);
-              },
-              ...(compact ? { add: outOfTabOrder } : null)
-            }}
-          >
-            {/* No popups on the minimap — a marker tap selects the resource,
-                which scrolls its card into view in the list beside it. A
-                popup is panned into view clear of the zoom buttons at the
-                top left. */}
-            {!compact && (
-              <Popup autoPanPaddingTopLeft={[52, 12]} minWidth={256}>
-                {cluster.members.length > 1 && (
-                  <div className="popup-cluster-head">
-                    {cluster.members.length} services at this location
-                  </div>
-                )}
-                <div className={cluster.members.length > 1 ? 'popup-cluster-list' : ''}>
-                  {cluster.members.map((member) => (
-                    <PopupResource key={member.id} resource={member} onShowDetail={onShowDetail} showDistance={showDistance} />
-                  ))}
+      {place && <OriginDot latitude={userLocation.latitude} longitude={userLocation.longitude} name={place.dot} />}
+
+      {clusters.map((cluster) => (
+        <Pin
+          key={cluster.id}
+          cluster={cluster}
+          markerRefs={markerRefs}
+          compact={compact}
+          onResourceSelect={onResourceSelect}
+        >
+          {/* No popups on the minimap — a marker tap selects the resource,
+              which scrolls its card into view in the list beside it. A
+              popup is panned into view clear of the zoom buttons at the
+              top left. */}
+          {!compact && (
+            <Popup autoPanPaddingTopLeft={[52, 12]} minWidth={256}>
+              {cluster.members.length > 1 && (
+                <div className="popup-cluster-head">
+                  {cluster.members.length} services at this location
                 </div>
-              </Popup>
-            )}
-          </Pin>
-        );
-      })}
+              )}
+              <div className={cluster.members.length > 1 ? 'popup-cluster-list' : ''}>
+                {cluster.members.map((member) => (
+                  <PopupResource key={member.id} resource={member} onShowDetail={onShowDetail} showDistance={showDistance} />
+                ))}
+              </div>
+            </Popup>
+          )}
+        </Pin>
+      ))}
     </MapContainer>
+    {phone && map && place && (
+      <BackToOrigin map={map} latitude={userLocation.latitude} longitude={userLocation.longitude} words={place.back} />
+    )}
+    </>
   );
 };
 
-export default MapView;
+// Drawn again only for something the map shows: App is drawn on every letter
+// typed and every tick, and each pin is a marker of Leaflet's.
+export default memo(MapView);

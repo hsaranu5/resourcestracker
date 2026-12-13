@@ -207,6 +207,14 @@ const putFirst = (box, n) => {
   if (card) box.scrollTop += card.getBoundingClientRect().top - viewTop(box);
 };
 
+// The same function for as long as the page stands, that does what the newest
+// one does: for the map, which is not drawn again while its props are the same.
+const useSteady = (fn) => {
+  const newest = useRef(fn);
+  useLayoutEffect(() => { newest.current = fn; });
+  return useCallback((...args) => newest.current(...args), []);
+};
+
 function PublicApp() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -496,7 +504,7 @@ function PublicApp() {
     () => (openNowOn ? { ...splitOpenNow(filtered, currentClock(), asked), again: openAgain } : null),
     [openNowOn, filtered, asked, openAgain]
   );
-  const visible = openSplit ? keptRows(openSplit) : filtered;
+  const visible = useMemo(() => (openSplit ? keptRows(openSplit) : filtered), [openSplit, filtered]);
   const openCounts = useOpenCounts(openSplit, asked);
 
   // A card that has left the list isn't the picked one any more, on the map
@@ -610,9 +618,17 @@ function PublicApp() {
   // primary control and this is an extra.
   const startDividerDrag = (event) => {
     event.preventDefault();
-    const move = (e) => {
-      const x = e.touches ? e.touches[0].clientX : e.clientX;
+    // Once a frame: a mouse reports more often than the screen is drawn, and
+    // each new width lays out every card again.
+    let x = null;
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
       setSidebarWidth(Math.min(Math.max(x, 320), window.innerWidth - 280));
+    };
+    const move = (e) => {
+      x = e.touches ? e.touches[0].clientX : e.clientX;
+      if (!frame) frame = window.requestAnimationFrame(draw);
     };
     const stop = () => {
       window.removeEventListener('mousemove', move);
@@ -1078,6 +1094,10 @@ function PublicApp() {
     setDetail({ id: resource.id, copy: resource });
   };
 
+  // For the map, which compares them (MapView is a memo).
+  const pickOnMap = useSteady(selectResource);
+  const detailOnMap = useSteady(showDetail);
+
   // Done, Escape and a scrim click. With the screen turned wide over an open
   // map, the map goes in the same routine.
   const closeDetail = () => sheets.close(!narrow && phoneView === 'map' ? ['detail', 'card', 'map'] : ['detail']);
@@ -1155,6 +1175,7 @@ function PublicApp() {
     <>
       <LazyMap
         words={narrow}
+        phone={narrow}
         resources={rows}
         userLocation={userLocation}
         origin={origin}
@@ -1162,8 +1183,8 @@ function PublicApp() {
         showDistance={showDistance}
         radiusMiles={radius}
         selectedResource={selectedResource}
-        onResourceSelect={selectResource}
-        onShowDetail={showDetail}
+        onResourceSelect={pickOnMap}
+        onShowDetail={detailOnMap}
         theme={theme}
         compact={compact}
         shown={activeTab === 'map'}

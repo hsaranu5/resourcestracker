@@ -1444,7 +1444,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with a downtown Food card selected, a device fix in Olathe (Playwright `setGeolocation` 38.8814, −94.8191, then "Use my location") leaves the map centred within 1 km of that fix 1 s later (today it returns downtown), and if the card is no longer listed no card is outlined
   - [ ] with an origin set and a selected card still listed, pan the map 200 px, then widen the radius, and separately choose All: each time the map centre stays where the pan left it (± 1 px)
   - Note: baseline: today it flies back to the card
-- **C2b You are here, and a quieter map** (`MapView.js:194,201-210`, `App.js:243-259`, `App.css`). After C2.
+- **C2b You are here, and a quieter map** (`MapView.js:194,201-210`, `App.js:243-259`, `App.css`). After C2. As built: a rough device fix is named "Roughly here", as the location row says it; the button moves focus to the map, because it leaves with the press; the map is measured again by a `ResizeObserver` on its own box rather than by the divider's handler, so anything that changes its size counts; App passes the map `useSteady` handlers and a memoized `visible`.
 
   **Build.**
   - On every screen, desktop's maps included, a small dot marks the location the visitor gave, named "You are here" or "ZIP 64127" (a `divIcon` that takes no taps and no Tab stop); with none there is no dot, because downtown is only a starting view.
