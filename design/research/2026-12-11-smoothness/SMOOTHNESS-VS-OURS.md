@@ -1374,7 +1374,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with print media emulated the button computes `display: none`
   - Note: Needs only A2 and A2b, so it doesn't wait for the map work.
   - [ ] the text for St. Mary's Food Kitchen (id 110, no phone, no website) says "Not confirmed" and "Ask library or shelter staff before you go.", and its own lines hold no "call"; id 109's names its website; id 229's says "call before going"
-- **A8 "Something wrong here?"** (`components/ResourceDetail.js`, `client/src/usage.js`, `server/usageFunnel.js` (the list of kinds, moved there by C6), `server/controllers/usageController.js:57-86` and its summary, `components/admin/UsagePage.js`).
+- **A8 "Something wrong here?"** (`components/ResourceDetail.js`, `client/src/usage.js`, `server/usageFunnel.js` (the list of kinds, moved there by C6), `server/controllers/usageController.js:57-86` and its summary, `components/admin/UsagePage.js`). As built: the row is `components/ReportRow.js`, after the footer, and the reasons are checked in `server/usageFunnel.js` (`isReport`). "Once per visit" also survives a reload while storage works; a second try just thanks. The server answers 201 only when a report row was stored: a report dropped for its reason gets 503 even when other events in its batch were kept. On localhost, where tracking is off, nothing is sent and the row says it didn't go through. The admin table counts distinct visits and shows the 100 newest.
 
   **Build.**
   - After A5.

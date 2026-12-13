@@ -8,8 +8,13 @@
 
 const KINDS = new Set([
   'visit', 'tab', 'category', 'search', 'open', 'detail', 'pin', 'call', 'directions',
-  'website', 'crisis', 'event_call', 'event_directions', 'print', 'copy', 'location'
+  'website', 'crisis', 'event_call', 'event_directions', 'print', 'copy', 'location', 'report'
 ]);
+
+// "Something wrong here?" in a place's details: the only things a `report` can
+// say (in `ref`). Its label is the place's id. Nothing is typed.
+const REPORT_REASONS = new Set(['closed', 'phone', 'moved']);
+const isReport = (label, ref) => /^\d{1,10}$/.test(label || '') && REPORT_REASONS.has(ref);
 
 // What counts as opening a place, by any route. List "Details" records only
 // `detail`, a card or pin tap records `open`, and a pin tap also records `pin`.
@@ -45,4 +50,4 @@ const pinFunnel = (rows) => {
   return { n, m };
 };
 
-module.exports = { KINDS, FUNNEL_KINDS, pinFunnel };
+module.exports = { KINDS, FUNNEL_KINDS, isReport, pinFunnel };

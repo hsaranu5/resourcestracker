@@ -2197,6 +2197,42 @@ button.night-line {
   opacity: 0.85;
 }
 
+/* "Something wrong here?": the last line of the details, quiet until asked. */
+.report {
+  margin-top: 8px;
+}
+
+.report-open {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.report-status {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.report-status:not(:empty) {
+  padding: 12px 0;
+}
+
+.report-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  scroll-margin-bottom: 20px;
+}
+
 /* The bus costs money again: said under Directions, before the route opens. */
 .sheet-fare {
   margin: 0 0 8px;

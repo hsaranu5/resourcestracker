@@ -27,11 +27,14 @@ const BATCH = 25;        // the server keeps at most this many per request
 const MAX_QUEUE = 100;   // a tab left open offline mustn't grow without bound
 const SID_KEY = 'kc_sid';
 const VISIT_KEY = 'kc_visit';
+const REPORTED_KEY = 'kc_reported';
+const REPORT_MS = 8000;
 
 let queue = [];
 let timer = null;
 let sid = null;
 let wired = false;
+const reported = new Set(); // "148:closed": what this visit has already said
 
 const enabled = () => {
   if (typeof window === 'undefined') return false;
@@ -139,6 +142,61 @@ export const track = (kind, { label, n, area } = {}) => {
     wire();
     enqueue({ kind, label, n, area });
   } catch (e) { /* storage unavailable: stay quiet */ }
+};
+
+// What this visit has reported, also after a reload while storage works.
+const alreadyReported = (key) => {
+  if (reported.has(key)) return true;
+  try {
+    return (window.sessionStorage.getItem(REPORTED_KEY) || '').split(' ').includes(key);
+  } catch (e) {
+    return false;
+  }
+};
+const rememberReport = (key) => {
+  reported.add(key);
+  try {
+    const before = window.sessionStorage.getItem(REPORTED_KEY);
+    window.sessionStorage.setItem(REPORTED_KEY, before ? `${before} ${key}` : key);
+  } catch (e) { /* kept in memory above */ }
+};
+
+/**
+ * "Something wrong here?" on a place's details: the one event the visitor is
+ * answered about, so it doesn't go through track(), whose beacon never hears
+ * back. Resolves true only when the server says the report is stored (201), or
+ * this visit has already sent the same one. `reason`: closed, phone or moved.
+ */
+export const sendReport = async (id, reason) => {
+  let timeout;
+  try {
+    if (!enabled()) return false;
+    const key = `${id}:${reason}`;
+    if (alreadyReported(key)) return true;
+    // Storage blocked: an id that lives as long as the page.
+    try { sessionId(); } catch (e) { sid = sid || newSid(); }
+    const aborter = typeof AbortController === 'function' ? new AbortController() : null;
+    const late = new Promise((resolve) => {
+      timeout = setTimeout(() => {
+        resolve(null);
+        if (aborter) aborter.abort();
+      }, REPORT_MS);
+    });
+    const sent = fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sid, events: [{ kind: 'report', label: String(id), ref: reason }] }),
+      signal: aborter ? aborter.signal : undefined
+    });
+    const res = await Promise.race([sent, late]);
+    if (!res || res.status !== 201) return false;
+    rememberReport(key);
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
 };
 
 export default track;
