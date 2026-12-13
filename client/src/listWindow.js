@@ -29,10 +29,11 @@ export const moreLabel = (left) => {
  *
  * `scrollerRef` is the box that scrolls: with the page's own root the 600 px
  * would not reach inside a nested scroller, and the button would load only on
- * arrival.
+ * arrival. `from` is how many the first render draws, when the same list was
+ * already longer in the other layout (C2).
  */
-export const useListWindow = ({ total, resetKey, scrollerRef }) => {
-  const [drawn, setDrawn] = useState({ key: resetKey, count: STEP });
+export const useListWindow = ({ total, resetKey, scrollerRef, from = STEP }) => {
+  const [drawn, setDrawn] = useState({ key: resetKey, count: from });
   // Forgotten at once, not only passed over: Food and back to All is a new
   // question too, and must not bring back All's long window.
   if (drawn.key !== resetKey) setDrawn({ key: resetKey, count: STEP });

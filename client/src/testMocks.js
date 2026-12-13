@@ -12,16 +12,24 @@
  */
 const React = require('react');
 
+// `rest()` is the map coming to rest at a place, as a drag or a flight ends.
+const onMove = new Set();
 const map = {
+  rest(lat, lng, zoom) {
+    map.getCenter = () => ({ lat, lng });
+    map.getZoom = () => zoom;
+    onMove.forEach((fn) => fn());
+  },
   setView() { return map; },
   panTo() { return map; },
   flyTo() { return map; },
   getZoom() { return 12; },
   getCenter() { return { lat: 39.0997, lng: -94.5786 }; },
   invalidateSize() { return map; },
-  on() { return map; },
-  off() { return map; }
+  on(type, fn) { if (type === 'moveend') onMove.add(fn); return map; },
+  off(type, fn) { onMove.delete(fn); return map; }
 };
+exports.map = map;
 
 const pass = (testId) => ({ children }) => React.createElement('div', { 'data-testid': testId }, children);
 
@@ -33,7 +41,9 @@ exports.leaflet = {
 
 exports.reactLeaflet = {
   __esModule: true,
-  MapContainer: pass('map'),
+  MapContainer: ({ children, center, zoom }) => React.createElement(
+    'div', { 'data-testid': 'map', 'data-view': `${center.join(' ')} z${zoom}` }, children
+  ),
   TileLayer: () => null,
   Circle: () => React.createElement('div', { 'data-testid': 'radius-circle' }),
   CircleMarker: () => null,

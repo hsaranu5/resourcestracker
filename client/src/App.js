@@ -184,6 +184,29 @@ const MapGap = ({ unmapped, drawn, onList }) => {
   );
 };
 
+// Where the cards start to show in the box that scrolls them: under the head
+// that stays at its top, when it has one.
+const viewTop = (box) => {
+  const head = box.querySelector('.find-head');
+  return (head || box).getBoundingClientRect()[head ? 'bottom' : 'top'];
+};
+
+// The first card fully in view, by its number among the drawn ones; null at
+// the very top, or with no cards.
+const firstInView = (box) => {
+  if (!box || box.scrollTop < 1) return null;
+  const cards = [...box.querySelectorAll('.resource-item')];
+  if (cards.length === 0) return null;
+  const top = viewTop(box) - 1;
+  const n = cards.findIndex((card) => card.getBoundingClientRect().top >= top);
+  return n < 0 ? cards.length - 1 : n;
+};
+
+const putFirst = (box, n) => {
+  const card = box && box.querySelectorAll('.resource-item')[n];
+  if (card) box.scrollTop += card.getBoundingClientRect().top - viewTop(box);
+};
+
 function PublicApp() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -229,6 +252,8 @@ function PublicApp() {
   const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
+  // Where the map stands, for the next map built (MapView's MoveMap, C2).
+  const mapKeep = useRef({ view: null, flown: null });
   // The open sheet, by id, with the copy it was opened from (see detailResource).
   const [detail, setDetail] = useState(null);
   // Back for sheets (D1a, historySheet.js): each layer that opens pushes one
@@ -473,6 +498,12 @@ function PublicApp() {
   );
   const visible = openSplit ? keptRows(openSplit) : filtered;
   const openCounts = useOpenCounts(openSplit, asked);
+
+  // A card that has left the list isn't the picked one any more, on the map
+  // either: it must not come back outlined with another filter.
+  useEffect(() => {
+    if (selectedResource && !visible.some((r) => r.id === selectedResource.id)) setSelectedResource(null);
+  }, [visible, selectedResource]);
 
   // Nothing to walk to under the filters: the radius to widen to, or that the
   // origin is somewhere the directory doesn't cover (empty.js has the rules).
@@ -759,6 +790,27 @@ function PublicApp() {
     // only when the list comes back on screen, never because the layout changed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listShown]);
+
+  // "Expand map" and "Back to list" each build the other layout, with a list
+  // and a scroller of its own (C2). The cards are narrower there, so the place
+  // is kept by card, not by pixels: the first one fully in view goes to the top
+  // of the new list at once. A list at its top stays there. The pressed button
+  // is gone, so focus goes to the one that took its place.
+  const listKept = useRef({});
+  const switching = useRef(null);
+  const toggleRef = useRef(null);
+  const switchLayout = (mode) => {
+    switching.current = { card: firstInView(scrollerRef.current) };
+    listKept.current.moving = true;
+    setMapMode(mode);
+  };
+  useLayoutEffect(() => {
+    const was = switching.current;
+    switching.current = null;
+    if (!was) return;
+    if (was.card != null) putFirst(scrollerRef.current, was.card);
+    if (toggleRef.current) toggleRef.current.focus({ preventScroll: true });
+  }, [split, scrollerRef]);
 
   // Community keeps its place the same way. What has ended or expired is gone
   // the moment it is shown, not at the shared clock's next minute.
@@ -1083,6 +1135,7 @@ function PublicApp() {
         listRef={listRef}
         resetKey={resetKey}
         scrollerRef={scrollerRef}
+        keptRef={listKept}
         onSelectResource={selectResource}
         selectedResource={selectedResource}
         onShowDetail={showDetail}
@@ -1104,6 +1157,8 @@ function PublicApp() {
         words={narrow}
         resources={rows}
         userLocation={userLocation}
+        origin={origin}
+        keep={mapKeep}
         showDistance={showDistance}
         radiusMiles={radius}
         selectedResource={selectedResource}
@@ -1166,7 +1221,7 @@ function PublicApp() {
             {narrow ? viewRow : (
               <div className="minimap">
                 {renderMap(true)}
-                <button className="map-mode-toggle" onClick={() => setMapMode('split')}>
+                <button className="map-mode-toggle" ref={toggleRef} onClick={() => switchLayout('split')}>
                   <Icon name="expand" size={14} /> Expand map
                 </button>
               </div>
@@ -1220,7 +1275,7 @@ function PublicApp() {
               Skip the map
             </a>
             {renderMap(false)}
-            <button id="after-map" className="map-mode-toggle" onClick={() => setMapMode('mini')}>
+            <button id="after-map" className="map-mode-toggle" ref={toggleRef} onClick={() => switchLayout('mini')}>
               <Icon name="collapse" size={14} /> Back to list
             </button>
           </div>

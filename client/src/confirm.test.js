@@ -127,7 +127,7 @@ describe('places nobody has confirmed', () => {
     const without = { ...stMarys, latitude: 39.1, longitude: -94.57 };
     const { container } = render(
       <MapView resources={[withPhone, without]} userLocation={{ latitude: 39.1, longitude: -94.57 }} radiusMiles={10}
-        selectedResource={null} onResourceSelect={() => {}} theme="light" />
+        origin={{ kind: 'unknown' }} keep={{ current: {} }} selectedResource={null} onResourceSelect={() => {}} theme="light" />
     );
     expect(container.textContent).toContain('2 services at this location');
     const bodies = [...container.querySelectorAll('.popup-body')];

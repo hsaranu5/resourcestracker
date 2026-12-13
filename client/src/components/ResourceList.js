@@ -142,10 +142,18 @@ const ResourceList = ({
   // The cards are drawn 40 at a time (C5a, listWindow.js): the question they
   // answer (another one starts at 40 again) and the box that scrolls them.
   resetKey = '',
-  scrollerRef = null
+  scrollerRef = null,
+  // What this list has drawn and opened, kept for the list that takes its
+  // place when the map is expanded or put back (C2). App sets `moving` as it
+  // switches; the new list then starts with the same cards.
+  keptRef = null
 }) => {
   const itemRefs = useRef({});
-  const [nightOpen, setNightOpen] = useState(false);
+  const [taken] = useState(() => {
+    const kept = keptRef && keptRef.current;
+    return kept && kept.moving && kept.key === resetKey ? kept : null;
+  });
+  const [nightOpen, setNightOpen] = useState(taken ? taken.nightOpen : false);
 
   // Phone and text lines have no distance, so a distance-sorted list dumps
   // them at the bottom looking like the least relevant results. They are not —
@@ -153,7 +161,9 @@ const ResourceList = ({
   // A walk-in place whose coordinates we lack is not one of them: it stays in
   // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
-  const { count, left, buttonRef, grow, reach } = useListWindow({ total: placed.length, resetKey, scrollerRef });
+  const { count, left, buttonRef, grow, reach } = useListWindow({
+    total: placed.length, resetKey, scrollerRef, from: taken ? taken.count : undefined
+  });
   const later = callFirst || [];
   // The call-first group holds both kinds, places you can go to first.
   const laterPlaced = later.filter((r) => !isPhoneOnly(r));
@@ -165,7 +175,7 @@ const ResourceList = ({
   // open, as there a closed one could hide every match. Another question
   // closes them again.
   const folded = placed.length > STEP;
-  const [unfolded, setUnfolded] = useState({ key: resetKey });
+  const [unfolded, setUnfolded] = useState(taken ? taken.unfolded : { key: resetKey });
   if (unfolded.key !== resetKey) setUnfolded({ key: resetKey });
   const isUnfolded = (group) => unfolded.key === resetKey && Boolean(unfolded[group]);
   const toggleGroup = (group) => setUnfolded((was) => ({ ...was, [group]: !was[group] }));
@@ -175,7 +185,13 @@ const ResourceList = ({
   // a folded group (the small map draws the call-first places too), is drawn
   // first, and scrolled to once it is there.
   const wanted = useRef(null);
-  useEffect(() => { wanted.current = selectedResource?.id ?? null; }, [selectedResource]);
+  useEffect(() => {
+    // Not as the layout switches: the list keeps its place, and the picked
+    // card may be far from it.
+    const moving = keptRef && keptRef.current.moving;
+    wanted.current = moving ? null : selectedResource?.id ?? null;
+    if (moving) keptRef.current.moving = false;
+  }, [selectedResource, keptRef]);
   useEffect(() => {
     const id = wanted.current;
     if (id == null) return;
@@ -187,6 +203,10 @@ const ResourceList = ({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are only looked through, at a tap or a step
   }, [selectedResource, count, unfolded]);
+
+  useEffect(() => {
+    if (keptRef) keptRef.current = { key: resetKey, count, unfolded, nightOpen };
+  }, [keptRef, resetKey, count, unfolded, nightOpen]);
 
   // The button's press draws cards where the button was, so a keyboard goes on
   // from the first of them.
