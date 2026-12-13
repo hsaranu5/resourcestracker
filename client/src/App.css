@@ -14,6 +14,9 @@
   --muted: #6b7280;
   --accent: #3b6fd4;
   --open: #1e8e3e;
+  --open-text: #186a30;
+  --closing-text: #8f4506;
+  --warn-text: #a82a2a;
   --pill: #ffffff;
   --sheet-scrim: rgba(0, 0, 0, 0.35);
 }
@@ -29,6 +32,9 @@
   --muted: #9aa0a6;
   --accent: #4a80e8;
   --open: #34a853;
+  --open-text: #58c47a;
+  --closing-text: #e8842c;
+  --warn-text: #e06666;
   --pill: #3a4250;
   --sheet-scrim: rgba(0, 0, 0, 0.6);
 }
@@ -817,12 +823,12 @@ button.night-line {
 
 .badge-open {
   background: rgba(52, 168, 83, 0.18);
-  color: #58c47a;
+  color: var(--open-text);
 }
 
 .badge-closing {
   background: rgba(232, 132, 44, 0.18);
-  color: #e8842c;
+  color: var(--closing-text);
 }
 
 .badge-closed {
@@ -838,7 +844,7 @@ button.night-line {
 /* The warning on a place nobody has confirmed with the provider. */
 .badge-warn {
   background: rgba(214, 69, 69, 0.16);
-  color: #e06666;
+  color: var(--warn-text);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1628,7 +1634,7 @@ button.night-line {
   align-items: center;
   gap: 3px;
   margin-left: 6px;
-  color: #e06666;
+  color: var(--warn-text);
   font-size: 11px;
   font-weight: 700;
 }
