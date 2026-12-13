@@ -270,11 +270,12 @@ function PublicApp() {
   const sheets = useHistorySheet((layer) => {
     if (layer === 'detail') setDetail(null);
     else if (layer === 'takeaway') setShowTakeaway(false);
-    else if (layer === 'map') {
-      setPhoneView('list');
+    else {
+      // The pin's card, or the map and it. The list is found as it was left,
+      // unless "Show in list" asked for the place: a picked one would scroll to
+      // its card.
+      if (layer === 'map') setPhoneView('list');
       setSpotIds(null);
-      // The list is found as it was left, unless "Show in list" asked for the
-      // place: a picked one would scroll to its card.
       if (askedFor.current == null) setSelectedResource(null);
     }
   });
@@ -786,8 +787,8 @@ function PublicApp() {
   };
   // Every way off the Map side (List, "See the list", a tab tap, the screen
   // turning wide) goes back through the entry Map pushed; `then` runs once
-  // history has settled. The card is the pin preview: it goes with the map
-  // (C4a), and has no entry of its own yet (D1c).
+  // history has settled. The card is the pin preview: it goes first, through an
+  // entry of its own (D1c).
   const leaveMap = (then) => sheets.close(['card', 'map'], then);
   const showListSide = () => leaveMap();
   // "See the list" leaves with the tap; focus goes to the half it opens.
@@ -1116,6 +1117,11 @@ function PublicApp() {
     </div>
   );
 
+  // On a phone's map a picked place, or a pin for several, stands in the card,
+  // which is a layer of its own (D1c): opened with the first pin, swapped by the
+  // next, and closed by Back before the map is. The layer's close clears both.
+  const closeCard = () => sheets.close(['card']);
+
   const changeTab = (tab) => {
     if (tab === activeTab) return;
     // From the Map side the list's place was kept when Map was tapped.
@@ -1141,6 +1147,8 @@ function PublicApp() {
   };
 
   const selectResource = (resource) => {
+    if (onMap && !resource) { closeCard(); return; }
+    if (onMap && !sheets.open('card')) return;
     if (resource && resource.id != null) track('open', { label: String(resource.id) });
     setSelectedResource(resource);
     setSpotIds(null);
@@ -1166,7 +1174,15 @@ function PublicApp() {
     return rows.length > 1 ? rows : null;
   }, [onMap, spotIds, mapRows]);
   useEffect(() => { if (spotIds && !spot) setSpotIds(null); }, [spotIds, spot]);
+  // A filter or a new list can take the card away with no one closing it; its
+  // entry then goes too, or the next Back would do nothing. Not from under the
+  // details: someone is reading them, and it goes once they close.
+  const cardGone = onMap && !detail && !pinned && !spot;
+  useEffect(() => {
+    if (cardGone && sheets.isOpen('card')) sheets.close(['card']);
+  }, [cardGone, sheets]);
   const selectSpot = (places) => {
+    if (!sheets.open('card')) return;
     setSelectedResource(null);
     setSpotIds(places.map((r) => r.id));
   };
@@ -1358,7 +1374,7 @@ function PublicApp() {
                       ref={pinCardRef}
                       resource={pinned}
                       escapes={!detail}
-                      onClose={() => setSelectedResource(null)}
+                      onClose={closeCard}
                       onShowDetail={showDetail}
                       onShowInList={showInList}
                     />
@@ -1367,7 +1383,7 @@ function PublicApp() {
                     <PinPlaces
                       ref={pinCardRef}
                       places={spot}
-                      onClose={() => setSpotIds(null)}
+                      onClose={closeCard}
                       onPick={pickRow}
                     />
                   )}

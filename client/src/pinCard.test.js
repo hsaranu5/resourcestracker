@@ -161,6 +161,8 @@ describe('on a phone\'s map', () => {
       fireEvent.click(pin(name));
       expect(card()).not.toBeNull();
       way();
+      // Closing goes back through history (D1c).
+      await settle();
       expect(card()).toBeNull();
       expect(document.activeElement).toBe(pin(name));
       expect(screen.getByTestId('map')).toBeTruthy();
@@ -214,6 +216,8 @@ describe('on a phone\'s map', () => {
       fireEvent.click(shared());
       expect(card()).not.toBeNull();
       way();
+      // Closing goes back through history (D1c).
+      await settle();
       expect(card()).toBeNull();
       expect(document.activeElement).toBe(shared());
       expect(c.querySelector('.map-gap')).not.toBeNull();
@@ -258,5 +262,83 @@ describe('on a phone\'s map', () => {
     fireEvent.click(half('Map'));
     await screen.findByTestId('map');
     expect(card()).toBeNull();
+  });
+
+  // D1c: the card is a layer of its own. The real Back and Forward are the
+  // browser checks' (e2e/checks/d1c.py).
+  const layer = () => window.history.state && window.history.state.sheet;
+  const goBack = async () => { act(() => window.history.back()); await settle(); };
+
+  test('the card has one entry that names only the layer; other pins and rows add none; Back closes it, then the map', async () => {
+    await start();
+    expect(window.history.state).toEqual({ sheet: 'map' });
+    const before = window.history.length;
+    fireEvent.click(pin(plain[0].name));
+    expect(window.history.state).toEqual({ sheet: 'card' });
+    const n = window.history.length;
+    expect(n).toBeGreaterThanOrEqual(before);
+    fireEvent.click(pin(plain[1].name));
+    fireEvent.click(shared());
+    fireEvent.click(rows()[0]);
+    expect(window.history.length).toBe(n);
+    expect(window.history.state).toEqual({ sheet: 'card' });
+    const name = text(card().querySelector('h2'));
+    expect(name).toBeTruthy();
+    await goBack();
+    expect(card()).toBeNull();
+    expect(screen.getByTestId('map')).toBeTruthy();
+    expect(document.querySelector('.marker-picked')).toBeNull();
+    expect(layer()).toBe('map');
+    await goBack();
+    expect(screen.queryByTestId('map')).toBeNull();
+    expect(layer()).toBe(null);
+  });
+
+  test('Back from the details shows the card again, with its place', async () => {
+    await start();
+    fireEvent.click(pin(plain[0].name));
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(layer()).toBe('detail');
+    await goBack();
+    expect(document.querySelector('.sheet')).toBeNull();
+    expect(text(card().querySelector('h2'))).toBe(plain[0].name);
+    expect(layer()).toBe('card');
+  });
+
+  test('every way off the map with the card open leaves a plain entry', async () => {
+    const c = await start();
+    const listed = [...c.querySelectorAll('.resource-item h3')].map(text);
+    const place = plain.find((r) => listed.includes(r.name));
+    const ways = [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Show in list' })),
+      () => fireEvent.click(half('List')),
+      () => fireEvent.click(screen.getAllByRole('button', { name: 'Community' })[0])
+    ];
+    for (const way of ways) {
+      if (!screen.queryByTestId('map')) {
+        fireEvent.click(half('Map'));
+        await screen.findByTestId('map');
+        act(() => map.closer());
+      }
+      fireEvent.click(pin(place.name));
+      expect(layer()).toBe('card');
+      way();
+      await settle();
+      expect(screen.queryByTestId('map')).toBeNull();
+      expect(layer()).toBe(null);
+    }
+  });
+
+  test('a list that loses the place takes the card\'s entry with it', async () => {
+    const c = await start();
+    fireEvent.click(pin(plain[0].name));
+    expect(layer()).toBe('card');
+    // The map's side hides the search, not the field itself.
+    fireEvent.change(c.querySelector('.search-input'), { target: { value: plain[1].name } });
+    await settle();
+    await settle();
+    expect(card()).toBeNull();
+    expect(screen.getByTestId('map')).toBeTruthy();
+    expect(layer()).toBe('map');
   });
 });
