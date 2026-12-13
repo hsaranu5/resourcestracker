@@ -82,6 +82,11 @@ export const kcDayNumber = (at = new Date()) => {
 /** Options for toLocale*String that put the result in Kansas City time ({} where the browser can't). */
 export const kcZone = kcFormatter ? { timeZone: KC_ZONE } : {};
 
+/** A date in Kansas City, written out: "Monday, December 14, 2026". */
+export const kcLongDate = (at) => new Date(at).toLocaleDateString('en-US', {
+  weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', ...kcZone
+});
+
 /** A clock as given, or one made from a Date (or from now). */
 const asClock = (clock) => (clock && typeof clock.minutes === 'number' ? clock : kcClock(clock || new Date()));
 

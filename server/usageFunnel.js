@@ -8,7 +8,7 @@
 
 const KINDS = new Set([
   'visit', 'tab', 'category', 'search', 'open', 'detail', 'pin', 'call', 'directions',
-  'website', 'crisis', 'event_call', 'event_directions', 'print', 'location'
+  'website', 'crisis', 'event_call', 'event_directions', 'print', 'copy', 'location'
 ]);
 
 // What counts as opening a place, by any route. List "Details" records only

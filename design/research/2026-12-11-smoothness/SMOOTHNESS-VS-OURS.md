@@ -1353,7 +1353,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
 
 **Two small additions, once the first screen is right**
 
-- **A5 Copy the list as text** (`TakeawayView.js:92-97`, `client/src/lib.js`, `client/src/lib.test.js`).
+- **A5 Copy the list as text** (`TakeawayView.js:92-97`, `client/src/lib.js`, `client/src/lib.test.js`). As built: `takeawayText` has its own file, `client/src/takeawayText.js` (`lib.js` can't import `crisis.js`, which imports it), and the button, the success line and the box are `components/CopyList.js`, in the bar of both the takeaway and the long-list warning; with no places to copy there is no button. Where a place has no phone, the part of its hours or eligibility that says to call is left out ("Walk-in - call to confirm hours" reads "Walk-in"; St. Mary's gets no hours line), and its website is named. With the box, `copy` is recorded when the visitor copies from it, not when it opens. Unit checks in `client/src/copyList.test.js` and `client/src/usagePage.test.js`, browser checks in `e2e/checks/a5.py`.
 
   **Build.**
   - On phones the takeaway's bar gets "Copy as text" beside "Print this page": most phone visitors have no printer.

@@ -2751,6 +2751,42 @@ button.night-line {
   font-size: 13px;
 }
 
+/* What "Copy as text" says, on a row of its own under the buttons. Empty, it
+   stays in the page for screen readers and gives its row gap back. */
+.takeaway-copied {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.takeaway-copied:empty {
+  margin-top: -12px;
+}
+
+.takeaway-byhand {
+  order: 1;
+  flex-basis: 100%;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.takeaway-byhand textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
 .takeaway-page {
   max-width: 640px;
   margin: 0 auto;
@@ -2902,6 +2938,7 @@ button.night-line {
   /* Ink and coin-operated printers: black on white, no chrome, nothing that
      only reads in colour. */
   .takeaway-bar,
+  .takeaway-copy,
   .bed-row,
   .crisis-strip,
   .header,

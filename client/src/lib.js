@@ -70,6 +70,11 @@ export const offersLine = (r) => {
   return services.length > 0 ? services.join(', ') : categoryOf(r.type).label;
 };
 
+/** The address on one line, as the takeaway writes it, or '' when the record has none. */
+export const addressLine = (r) => (r.address
+  ? `${[r.address, r.city, r.state].filter(Boolean).join(', ')}${r.zip_code ? ` ${r.zip_code}` : ''}`
+  : '');
+
 /**
  * Who a place serves or what to bring, for the line on its card, or '' when
  * the record says nothing or only that everyone is welcome. No "For:" goes in
