@@ -14,6 +14,11 @@
  * unavailable.
  */
 
+import { deviceType, isPhone } from './device';
+
+// The one test for "this is a phone" (device.js), for the rest of the app.
+export { isPhone };
+
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 const ENDPOINT = `${API_URL}/usage`;
 
@@ -56,15 +61,6 @@ const sessionId = () => {
   }
   sid = id;
   return id;
-};
-
-const deviceType = () => {
-  const ua = navigator.userAgent || '';
-  // iPadOS reports itself as a Mac; a Mac with a touch screen is an iPad.
-  if (/iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'tablet';
-  if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? 'mobile' : 'tablet';
-  if (/iPhone|iPod|Mobi/i.test(ua)) return 'mobile';
-  return 'desktop';
 };
 
 const referrerHost = () => {

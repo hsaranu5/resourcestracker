@@ -13,11 +13,13 @@ import CommunityPosts from './components/CommunityPosts';
 import AdminApp from './components/AdminApp';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
+import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
 import { useServerList, ListNotice } from './serverList';
 import { loadZipTable } from './zipTable';
+import { crisisLines } from './crisis';
 import {
   CATEGORIES, KC_CENTER,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
@@ -26,7 +28,20 @@ import {
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 const NONE = [];
-const fetchResources = (signal) => axios.get(`${API_URL}/resources`, { signal }).then((res) => res.data || []);
+// The page itself asked for the list before this script was downloaded
+// (index.html, `window.firstList`), so the first load takes that answer and
+// sends no request of its own. Once only: Retry and every later refresh ask
+// again. It is given up after this tick, not at once, because development's
+// StrictMode mounts twice in one tick. A failure reaches the list as one of
+// its own requests failing would.
+const fetchResources = (signal) => {
+  const first = API_URL === '/api' && typeof window !== 'undefined' ? window.firstList : null;
+  if (first) {
+    setTimeout(() => { if (window.firstList === first) window.firstList = null; }, 0);
+    return first.then((rows) => rows || []);
+  }
+  return axios.get(`${API_URL}/resources`, { signal }).then((res) => res.data || []);
+};
 const RADII = [1, 3, 5, 10, 25];
 // How far past the radius a place known only by its ZIP may be and still show.
 const ZIP_SLACK_MI = 3;
@@ -510,8 +525,8 @@ function PublicApp() {
       ? <ListNotice list={list} failed="Couldn't load the list of places." />
       : (
         <>
-          <div className="empty-state"><p>Loading places...</p></div>
           <ListNotice list={list} />
+          <div className="resource-list"><SkeletonList kind="place" label="Loading places..." /></div>
         </>
       )
   ) : (
@@ -560,7 +575,7 @@ function PublicApp() {
       <TakeawayView
         resources={picked}
         ticked={selectedForPrint.size > 0}
-        crisisLines={resources.filter((r) => r.type === 'crisis' && r.phone)}
+        crisisLines={crisisLines(resources)}
         origin={origin}
         onBack={() => setShowTakeaway(false)}
       />

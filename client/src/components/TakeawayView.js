@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { openStatus, organizationLine, offersLine, confirmNote, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, organizationLine, offersLine, confirmNote, TRANSIT_NOTICE } from '../lib';
+import { printedLines, callOrText } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
 // How many Letter pages a list of n places prints on, with the half-inch
@@ -76,17 +77,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
     );
   }
 
-  const featured = [];
-  for (const want of PRIORITY_LINES) {
-    const match = crisisLines.find(
-      (r) => r.phone && (r.phone.replace(/\D/g, '') === want || r.name.toLowerCase().includes(want.toLowerCase()))
-    );
-    if (match && !featured.includes(match)) featured.push(match);
-  }
-  for (const line of crisisLines) {
-    if (featured.length >= 6) break;
-    if (!featured.includes(line)) featured.push(line);
-  }
+  const featured = printedLines(crisisLines);
 
   return (
     <div className="takeaway">
@@ -157,9 +148,18 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
           <ul>
             {featured.map((line) => {
               const always = ['always', 'hotline'].includes(openStatus(line.hours).status);
+              // A line reached only by text (Safe Place): what to send, in full.
+              if (!line.phone) {
+                return (
+                  <li key={line.name}>
+                    <strong>Text {line.text.to}</strong> {line.name}
+                    {always ? ' · 24/7' : ''} · {line.text.how}
+                  </li>
+                );
+              }
               return (
-                <li key={line.id}>
-                  <strong>{line.phone}</strong> {line.name}
+                <li key={line.name}>
+                  <strong>{line.phone}{callOrText(line) ? ' · call or text' : ''}</strong> {line.name}
                   {always ? ' · 24/7' : line.hours ? ` · ${line.hours}` : ''}
                 </li>
               );

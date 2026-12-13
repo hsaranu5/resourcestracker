@@ -388,7 +388,8 @@ body {
   padding: 4px 14px 20px;
 }
 
-.resource-item {
+.resource-item,
+.skeleton-place {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -428,7 +429,8 @@ body {
   min-width: 0;
 }
 
-.resource-item h3 {
+.resource-item h3,
+.skeleton-place h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
@@ -666,7 +668,8 @@ body {
   white-space: nowrap;
 }
 
-.resource-item .address {
+.resource-item .address,
+.skeleton-place .address {
   color: var(--muted);
   font-size: 13px;
   margin-top: 6px;
@@ -714,23 +717,33 @@ body {
   color: #ef8a80;
 }
 
+/* A number with a short name under it, one 44 px tap target. */
 .crisis-line {
-  font-size: 13px;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
   color: var(--text);
   text-decoration: none;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .crisis-line strong {
+  font-size: 15px;
   color: #c0392b;
-  margin-right: 5px;
 }
 
 [data-theme='dark'] .crisis-line strong {
   color: #ef8a80;
 }
 
-.crisis-line:hover {
+.crisis-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.crisis-line:hover strong {
   text-decoration: underline;
 }
 
@@ -740,29 +753,145 @@ body {
   background: var(--panel);
   color: var(--text);
   border-radius: 999px;
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 12px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 
+/* Opened: every line. It never grows past the screen; it scrolls in itself
+   (on phones at half the screen, see the 900 px rule). */
 .crisis-all {
-  list-style: none;
-  margin: 10px 0 2px;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 6px 20px;
+  margin: 6px 0 0;
   font-size: 13px;
+  max-height: 70vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
+.crisis-all ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The three featured lines side by side, then the groups in columns, each
+   kept whole. */
+.crisis-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0 20px;
+}
+
+.crisis-groups {
+  columns: 280px;
+  column-gap: 20px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.crisis-group {
+  break-inside: avoid;
+  padding-top: 8px;
+}
+
+.crisis-all h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* One link a row: the number, then whose it is and when it answers. */
 .crisis-all a {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 4px 0;
+  color: var(--text);
   text-decoration: none;
+  line-height: 1.25;
+}
+
+/* "Text 988" and "Chat online" under a line that takes them (CrisisStrip.js
+   TextAndChat), in the opened list and in a place's details: links 44 px
+   tall, and on a computer the text as plain words. */
+.reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 6px;
+}
+
+.reach-link,
+.reach-words {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reach-link {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.crisis-all .reach-link {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+}
+
+.reach-words {
+  color: var(--text);
+}
+
+.sheet-reach {
+  margin: 4px 0 14px;
+}
+
+/* "No phone service? 988 also has an online chat." */
+.crisis-chat-note {
+  margin: 0;
+  color: var(--text);
+}
+
+.crisis-all .crisis-chat-note a {
+  display: inline-flex;
+  min-width: 44px;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* Safe Place: reached by text only, so its row says what to send. */
+.crisis-how {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
+.crisis-all a:hover strong {
+  text-decoration: underline;
 }
 
 .crisis-all strong {
   color: #c0392b;
+  white-space: nowrap;
 }
 
 [data-theme='dark'] .crisis-all strong {
@@ -944,7 +1073,8 @@ body {
   cursor: pointer;
 }
 
-.resource-item .hours {
+.resource-item .hours,
+.skeleton-place .hours {
   color: var(--muted);
   font-size: 12px;
   margin-top: 4px;
@@ -1215,10 +1345,10 @@ body {
   font-weight: 700;
 }
 
-/* "This is taking long." under the loading words, with nothing else to show. */
+/* "This is taking long." above the grey rows, with nothing else to show. */
 .list-notice-alone {
   justify-content: center;
-  margin-top: 0;
+  margin-bottom: 10px;
 }
 
 .list-error {
@@ -1587,6 +1717,16 @@ body {
 /* Not enough width to put the map beside the controls: stack it, let it
    scroll away, and give the results the full column. */
 @media (max-width: 900px) {
+  /* Opened, the crisis list stays inside the screen and scrolls in itself:
+     uncapped it ran under the bottom nav and the page grew a second
+     scroller. */
+  .crisis-all {
+    max-height: 50vh;
+    max-height: 50dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .find-head {
     position: static;
     display: block;
@@ -1643,27 +1783,44 @@ body {
     height: 170px;
   }
 
+  /* One row: three numbers with their names, and "N more" at its end. The
+     words "Crisis lines" go; the names under the numbers say it. */
   .crisis-strip {
     padding: 7px 14px;
   }
 
-  .crisis-name {
+  .crisis-label {
     display: none;
   }
 
-  .crisis-label {
-    font-size: 11px;
-  }
-
+  /* No fixed gap: the room left over is shared out between the four, so
+     the row holds at every phone width. */
   .crisis-row {
-    gap: 6px 12px;
+    gap: 6px 0;
+    justify-content: space-between;
   }
 
-  /* margin-left:auto pushed this onto a row of its own on a phone. */
   .crisis-more {
     margin-left: 0;
-    min-height: 28px;
-    padding: 0 9px;
+    padding: 0 8px;
+  }
+
+  .crisis-top {
+    grid-template-columns: 1fr;
+  }
+
+  .crisis-groups {
+    columns: auto;
+  }
+
+  /* The number, and under it whose it is: every row reads the same way,
+     whether or not the name would have fitted beside the number. */
+  .crisis-all a {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
   }
 
   /* Nine chips wrap to three rows at 375px, which costs a row of the fold.
@@ -1726,6 +1883,41 @@ body {
   .map-container {
     height: 45vh;
     order: 1;
+  }
+}
+
+/* Narrow phones keep the crisis strip on one row, with room between the
+   names so they don't read as one sentence: under 390 px "N more" breaks
+   onto two lines, and under 360 px the type is a little smaller (13 px names
+   would not fit). */
+@media (max-width: 389px) {
+  .crisis-more {
+    flex: 0 1 auto;
+    width: min-content;
+    min-width: 44px;
+    padding: 0 5px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
+
+@media (max-width: 374px) {
+  .crisis-strip {
+    padding: 7px 9px;
+  }
+}
+
+@media (max-width: 359px) {
+  .crisis-strip {
+    padding: 7px 8px;
+  }
+
+  .crisis-line strong {
+    font-size: 14px;
+  }
+
+  .crisis-name {
+    font-size: 11px;
   }
 }
 
@@ -1865,6 +2057,55 @@ body {
   padding-left: 20px;
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* ---------- Rows on their way (Skeleton.js) ----------
+   The real card's classes with blank text inside, so each row is as tall as
+   a plain card at every width. Only the tint moves, and only when the
+   visitor hasn't asked for less motion. */
+.skeleton-row {
+  cursor: default;
+  pointer-events: none;
+}
+.skeleton-bar,
+.skeleton-block {
+  border-color: transparent;
+  color: transparent;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+.skeleton-block {
+  background: var(--border);
+}
+/* The bar keeps the line's own box, so the row is exactly as tall as text
+   would make it; only the middle two thirds of it are tinted. */
+.skeleton-bar {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  background: linear-gradient(var(--border), var(--border)) left center / 100% 64% no-repeat;
+}
+.skeleton-row .skeleton-block .skeleton-bar {
+  background: none;
+  animation: none;
+}
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* The one off switch for motion: every transition and animation on the page,
+   this item's and every later one's. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* The paper's margins, said out loud. Browsers each pick their own otherwise

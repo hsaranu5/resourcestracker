@@ -27,7 +27,8 @@ if [ ! -x "$VENV/bin/python" ]; then
   else
     python3 -m venv "$VENV" && "$VENV/bin/pip" install -q -r "$HERE/requirements.txt"
   fi
-  "$VENV/bin/playwright" install chromium
+  # WebKit too: one check (B1f) counts list requests in Safari's engine.
+  "$VENV/bin/playwright" install chromium webkit
 fi
 
 # Once, before anything changes: the sizes B5 and E1 compare against.
