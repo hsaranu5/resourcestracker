@@ -2786,6 +2786,68 @@ button.night-line {
   cursor: pointer;
 }
 
+/* A pin for several (C4d, PinPlaces.js): a row each under a heading that stays,
+   at most 40 % of the screen tall. */
+.pin-places {
+  display: flex;
+  flex-direction: column;
+  max-height: min(40vh, calc(100% - 112px));
+  max-height: min(40dvh, calc(100% - 112px));
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.pin-places .pin-card-top {
+  flex-shrink: 0;
+}
+
+.pin-places-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px 8px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  /* A shade at the lower edge while more rows follow. The cover over it moves
+     with the rows, and lies on it once the last one is in view. */
+  background:
+    linear-gradient(var(--panel), var(--panel)) bottom / 100% 16px no-repeat local,
+    linear-gradient(transparent, var(--border)) bottom / 100% 16px no-repeat scroll;
+}
+
+.pin-places-list li {
+  border-top: 1px solid var(--border);
+}
+
+.pin-place {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pin-place-name {
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* Inside the row: the box that scrolls would cut a ring outside it. */
+.pin-place:focus-visible {
+  outline-offset: -2px;
+}
+
 /* The pin the card is about. */
 .marker-picked .marker-dot {
   box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.5);
@@ -2800,6 +2862,11 @@ button.night-line {
     bottom: auto;
     width: 300px;
     max-height: calc(100% - 28px);
+  }
+
+  .pin-places {
+    max-height: min(40vh, calc(100% - 28px));
+    max-height: min(40dvh, calc(100% - 28px));
   }
 }
 

@@ -1532,7 +1532,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] every bar button is ≥ 44 px tall
   - [ ] at 360×560 scrolled to scrollTop 3000, at least 350 px of list shows (98, S17, to the nav's top at 499: 401 px) between the crisis strip's bottom and the bar's top
   - [ ] with print media emulated, the bar computes `display: none`
-- **C4d Shared-address rows in the preview** (`MapView.js:201-210`, the C4a card, `App.css`).
+- **C4d Shared-address rows in the preview** (`MapView.js:201-210`, the C4a card, `App.css`). As built: the rows are `components/PinPlaces.js`, in the box C4a's card then fills; the heading (the pin's own name, "4 places at 717 E 31st Street") stays and the rows scroll under it; closing works as C4a's card does, and a tap on the same pin lists the rows again. A filter that leaves fewer than two of them closes the rows, because the pin is then another one. Phones only: a computer's popup already lists every service, and §6 counts phones only, so its pins still record the first place.
 
   **Build.** When a pin stands for several services at one address (today a tap selects only the first, `MapView.js:208`), the card lists each one as a row (name + status, A7b's while a search is on), capped at 40 % of the viewport height and scrolling inside. A tap on such a pin, or on one of C4e's groups, records nothing, because no place has been chosen yet; the row tap shows that service in the card and records `pin` with its id, so §6 joins the later `detail` / `call` / `directions` to the right place.
 

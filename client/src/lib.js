@@ -359,3 +359,13 @@ export const eventTimeRange = (startsAt, endsAt) => {
   const fmt = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...kcZone });
   return endsAt ? `${fmt(startsAt)} – ${fmt(endsAt)}` : fmt(startsAt);
 };
+
+// What a pin is called: the name a screen reader says for it and the tooltip
+// a mouse shows (MapView.js: Leaflet puts a marker's `title` on its icon). Without it a
+// pin is a bare drawing with the role of a button. It heads
+// the rows of a pin for several too (PinPlaces.js).
+export const pinTitle = (members) => {
+  if (members.length === 1) return members[0].name || 'A place';
+  const street = (members[0].address || '').split(',')[0].trim();
+  return street ? `${members.length} places at ${street}` : `${members.length} places at one address`;
+};

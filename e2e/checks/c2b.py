@@ -80,8 +80,8 @@ def dot(h):
         at = page.evaluate("() => { const r = document.querySelector('.origin-dot').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
         page.mouse.click(*at)
         page.wait_for_selector('.pin-card')
-        # Two clinics share this pin, and the card shows one of them until C4d lists both.
-        assert page.locator('.pin-card h2').inner_text() in ('Swope Health West', 'Vibrant Health - Central Clinic')
+        # Two clinics share this pin, so it lists both (C4d).
+        assert sorted(page.locator('.pin-place-name').all_inner_texts()) == ['Swope Health West', 'Vibrant Health - Central Clinic']
 
 
 @check('C2b at 1280x800 a 200 px drag of the divider leaves no blank tile', live=False)

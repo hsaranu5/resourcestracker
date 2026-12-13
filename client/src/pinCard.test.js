@@ -170,6 +170,65 @@ describe('on a phone\'s map', () => {
     expect(text(card())).toContain('Dental: opens Wed 11 am');
   });
 
+  const at717 = mapped.filter((r) => (r.address || '').startsWith('717 E 31st'));
+  const rows = () => [...document.querySelectorAll('.pin-place')];
+  const sent = (kind) => track.mock.calls.filter(([k]) => k === kind).map(([, { label }]) => label);
+  const shared = () => screen.getAllByTestId('marker').find((m) => /places at 717 E 31st/.test(m.title));
+
+  test('a pin for several lists each with its status and sends nothing; a row shows its card and sends its id', async () => {
+    const c = await start();
+    fireEvent.click(shared());
+    const heading = screen.getByRole('heading', { name: `${at717.length} places at 717 E 31st Street` });
+    expect(document.activeElement).toBe(heading);
+    expect(rows().map((b) => text(b.querySelector('.pin-place-name'))).sort()).toEqual(at717.map((r) => r.name).sort());
+    rows().forEach((b) => expect(text(b)).not.toBe(text(b.querySelector('.pin-place-name'))));
+    expect(sent('pin').concat(sent('open'))).toEqual([]);
+    expect(shared().className).toContain('marker-picked');
+    expect(c.querySelector('.map-gap')).toBeNull();
+    const second = at717.find((r) => r.name === text(rows()[1].querySelector('.pin-place-name')));
+    fireEvent.click(rows()[1]);
+    expect(rows()).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: second.name }));
+    expect(sent('pin')).toEqual([String(second.id)]);
+    expect(sent('open')).toEqual([String(second.id)]);
+    // The pin again lists them again.
+    fireEvent.click(shared());
+    expect(rows().length).toBe(at717.length);
+    expect(document.querySelectorAll('.pin-card').length).toBe(1);
+    expect(sent('pin').length).toBe(1);
+  });
+
+  test('the rows close as the card does, with the focus back on the pin; another pin swaps them for its card', async () => {
+    const c = await start();
+    const ways = [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Close' })),
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => act(() => map.tap())
+    ];
+    for (const way of ways) {
+      fireEvent.click(shared());
+      expect(card()).not.toBeNull();
+      way();
+      expect(card()).toBeNull();
+      expect(document.activeElement).toBe(shared());
+      expect(c.querySelector('.map-gap')).not.toBeNull();
+    }
+    fireEvent.click(shared());
+    fireEvent.click(pin(plain[0].name));
+    expect(rows()).toEqual([]);
+    expect(text(card().querySelector('h2'))).toBe(plain[0].name);
+  });
+
+  test('the rows do not outlast the map they were opened on', async () => {
+    await start();
+    fireEvent.click(shared());
+    fireEvent.click(half('List'));
+    await settle();
+    fireEvent.click(half('Map'));
+    await screen.findByTestId('map');
+    expect(card()).toBeNull();
+  });
+
   test('Show in list goes to the place\'s card, with the focus on its Details', async () => {
     const c = await start();
     const listed = [...c.querySelectorAll('.resource-item h3')].map(text);

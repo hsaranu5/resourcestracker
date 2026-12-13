@@ -6,7 +6,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import axios from 'axios';
 import App from './App';
-import { pinTitle } from './components/MapView';
+import { pinTitle } from './lib';
 import fixture from './__fixtures__/resources.live.json';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);

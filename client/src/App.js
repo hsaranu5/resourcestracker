@@ -15,6 +15,7 @@ import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
 import PinCard from './components/PinCard';
+import PinPlaces from './components/PinPlaces';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
@@ -261,6 +262,9 @@ function PublicApp() {
   const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
+  // The places of the pin for several just tapped on a phone's map, by id, until
+  // one of them is picked (C4d).
+  const [spotIds, setSpotIds] = useState(null);
   // Where the map stands, for the next map built (MapView's MoveMap, C2).
   const mapKeep = useRef({ view: null, flown: null });
   // The open sheet, by id, with the copy it was opened from (see detailResource).
@@ -275,6 +279,7 @@ function PublicApp() {
     else if (layer === 'takeaway') setShowTakeaway(false);
     else if (layer === 'map') {
       setPhoneView('list');
+      setSpotIds(null);
       // The list is found as it was left, unless "Show in list" asked for the
       // place: a picked one would scroll to its card.
       if (askedFor.current == null) setSelectedResource(null);
@@ -777,6 +782,7 @@ function PublicApp() {
     // The map opens on its own view; a card opened on the list long ago must
     // not bring up its preview here.
     setSelectedResource(null);
+    setSpotIds(null);
     askedFor.current = null;
     // Not while a close is still going back through history: the tap is lost,
     // as a double tap on Done is.
@@ -1143,6 +1149,7 @@ function PublicApp() {
   const selectResource = (resource) => {
     if (resource && resource.id != null) track('open', { label: String(resource.id) });
     setSelectedResource(resource);
+    setSpotIds(null);
   };
 
   const showDetail = (resource) => {
@@ -1158,6 +1165,22 @@ function PublicApp() {
   const pinned = onMap && selectedResource
     ? withDistance.find((r) => r.id === selectedResource.id) || selectedResource
     : null;
+  // Or the rows of a pin for several, as the map draws them now. A filter that
+  // leaves fewer than two has made it another pin, so they go with it.
+  const spot = useMemo(() => {
+    const rows = onMap && spotIds ? mapRows.filter((r) => spotIds.includes(r.id)) : [];
+    return rows.length > 1 ? rows : null;
+  }, [onMap, spotIds, mapRows]);
+  useEffect(() => { if (spotIds && !spot) setSpotIds(null); }, [spotIds, spot]);
+  const selectSpot = (places) => {
+    setSelectedResource(null);
+    setSpotIds(places.map((r) => r.id));
+  };
+  // The row is the pin tap: until it, no place had been chosen.
+  const pickRow = (resource) => {
+    if (resource.id != null) track('pin', { label: String(resource.id) });
+    selectResource(resource);
+  };
   const showInList = (resource) => {
     askedFor.current = resource.id;
     if (!leaveMap()) askedFor.current = null;
@@ -1165,6 +1188,7 @@ function PublicApp() {
 
   // For the map, which compares them (MapView is a memo).
   const pickOnMap = useSteady(selectResource);
+  const spotOnMap = useSteady(selectSpot);
   const detailOnMap = useSteady(showDetail);
 
   // Done, Escape and a scrim click. With the screen turned wide over an open
@@ -1255,6 +1279,8 @@ function PublicApp() {
         radiusMiles={radius}
         selectedResource={selectedResource}
         onResourceSelect={pickOnMap}
+        spot={spot}
+        onSpotSelect={spotOnMap}
         onShowDetail={detailOnMap}
         theme={theme}
         compact={compact}
@@ -1343,7 +1369,15 @@ function PublicApp() {
                       onShowInList={showInList}
                     />
                   )}
-                  {list.rows && !pinned && (
+                  {spot && !pinned && (
+                    <PinPlaces
+                      ref={pinCardRef}
+                      places={spot}
+                      onClose={() => setSpotIds(null)}
+                      onPick={pickRow}
+                    />
+                  )}
+                  {list.rows && !pinned && !spot && (
                     <MapGap unmapped={unmapped} drawn={mapped.length} onList={seeList} />
                   )}
                 </div>

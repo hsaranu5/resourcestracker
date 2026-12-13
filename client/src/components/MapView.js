@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
-import { categoryOf, googleMapsUrl, organizationLine, addressesInHours, telHref, TILES } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine, addressesInHours, pinTitle, telHref, TILES } from '../lib';
 import { track } from '../usage';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 
@@ -53,15 +53,6 @@ const buildClusters = (resources) => {
     lng: members[0].longitude,
     members
   }));
-};
-
-// What a pin is called: the name a screen reader says for it and the tooltip
-// a mouse shows (Leaflet puts a marker's `title` on its icon). Without it a
-// pin is a bare drawing with the role of a button.
-export const pinTitle = (members) => {
-  if (members.length === 1) return members[0].name || 'A place';
-  const street = (members[0].address || '').split(',')[0].trim();
-  return street ? `${members.length} places at ${street}` : `${members.length} places at one address`;
 };
 
 // A minimap pin is out of the Tab order, and still a button. With
@@ -208,26 +199,26 @@ const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, marke
 // How far a pin's middle stays from the card and the map's edges.
 const PIN_ROOM = 28;
 
-// A phone's map (C4a): the card App draws over it holds the picked place, so
-// nothing flies and no popup opens. The map only moves as far as it takes to
+// A phone's map (C4a): the card App draws over it holds the picked place, or
+// the rows of a pin that stands for several (C4d), so nothing flies and no popup
+// opens. `held` is the place the card is about, or the first of its rows. The map only moves as far as it takes to
 // have the pin clear of the card, and again when a turned phone gives both
 // another shape. A tap on the empty map closes the card. When the card has gone
 // with the focus in it, the focus goes to the pin, or to the one that holds the
 // place.
-const ClearOfCard = ({ cardRef, selectedResource, markerRefs, clusterFor, onResourceSelect }) => {
+const ClearOfCard = ({ cardRef, held, heldKey, markerRefs, clusterFor, onResourceSelect }) => {
   const map = useMap();
   const now = useRef(null);
-  now.current = { selectedResource, clusterFor };
-  const selectedId = selectedResource?.id ?? null;
+  now.current = { held, clusterFor };
 
   useEffect(() => {
-    const onTap = () => { if (now.current.selectedResource) onResourceSelect(null); };
+    const onTap = () => { if (now.current.held) onResourceSelect(null); };
     map.on('click', onTap);
     return () => { map.off('click', onTap); };
   }, [map, onResourceSelect]);
 
   useEffect(() => {
-    const { selectedResource: resource } = now.current;
+    const { held: resource } = now.current;
     const pins = markerRefs.current;
     if (resource?.latitude == null || resource?.longitude == null) return undefined;
     const clear = () => {
@@ -249,11 +240,11 @@ const ClearOfCard = ({ cardRef, selectedResource, markerRefs, clusterFor, onReso
     return () => {
       map.off('resize', clear);
       const at = document.activeElement;
-      if (now.current.selectedResource || (at && at !== document.body)) return;
+      if (now.current.held || (at && at !== document.body)) return;
       const pin = pins[now.current.clusterFor(resource)]?.getElement();
       if (pin) pin.focus({ preventScroll: true });
     };
-  }, [selectedId, map, cardRef, markerRefs]);
+  }, [heldKey, map, cardRef, markerRefs]);
   return null;
 };
 
@@ -387,23 +378,26 @@ const BackToOrigin = ({ map, latitude, longitude, words }) => {
 // next: a new position, even of the same numbers, makes it place the pin again
 // and pan the map back to its open popup, and new handlers are taken off and
 // put on again for every pin. A pin's key is its members, so what is made here
-// lasts as long as they do; the newest copy of the lead place is read at a tap.
-const Pin = ({ cluster, markerRefs, compact, picked, onResourceSelect, children }) => {
+// lasts as long as they do; the newest copy of its places is read at a tap.
+const Pin = ({ cluster, markerRefs, compact, picked, onResourceSelect, onSpotSelect, children }) => {
   const { id, lat, lng, members } = cluster;
   const position = useMemo(() => [lat, lng], [lat, lng]);
-  const lead = useRef(null);
-  lead.current = members[0];
+  const newest = useRef(null);
+  newest.current = members;
   const keepRef = useCallback((marker) => { markerRefs.current[id] = marker; }, [markerRefs, id]);
   const eventHandlers = useMemo(() => ({
     click: () => {
-      const place = lead.current;
+      // On a phone a pin for several picks none of them yet: App lists them,
+      // and the row tapped is what is picked and recorded (C4d).
+      if (onSpotSelect && newest.current.length > 1) { onSpotSelect(newest.current); return; }
+      const place = newest.current[0];
       // Its own kind beside the `open` that selecting records, so the usage
       // log can tell a pin open from a list open.
       if (place.id != null) track('pin', { label: String(place.id) });
       onResourceSelect(place);
     },
     ...(compact ? { add: outOfTabOrder } : null)
-  }), [onResourceSelect, compact]);
+  }), [onResourceSelect, onSpotSelect, compact]);
   useEffect(() => {
     const icon = markerRefs.current[id]?.getElement();
     if (icon) icon.classList.toggle('marker-picked', picked);
@@ -429,6 +423,7 @@ const Pin = ({ cluster, markerRefs, compact, picked, onResourceSelect, children 
 
 const MapView = ({
   resources, userLocation, origin, keep, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
+  spot = null, onSpotSelect = null,
   showDistance = false, compact = false, shown = true, phone = false, cardRef = null
 }) => {
   const [map, setMap] = useState(null);
@@ -456,7 +451,9 @@ const MapView = ({
   }, [clusters]);
 
   const place = placeWords(origin);
-  const pickedPin = phone && selectedResource ? clusterFor(selectedResource) : null;
+  const held = phone ? selectedResource || (spot && spot[0]) || null : null;
+  const heldKey = held && (selectedResource ? String(held.id) : `spot ${spot.map((r) => r.id).join('|')}`);
+  const pickedPin = held ? clusterFor(held) : null;
 
   return (
     <>
@@ -481,7 +478,8 @@ const MapView = ({
       {phone && (
         <ClearOfCard
           cardRef={cardRef}
-          selectedResource={selectedResource}
+          held={held}
+          heldKey={heldKey}
           markerRefs={markerRefs}
           clusterFor={clusterFor}
           onResourceSelect={onResourceSelect}
@@ -508,6 +506,7 @@ const MapView = ({
           compact={compact}
           picked={cluster.id === pickedPin}
           onResourceSelect={onResourceSelect}
+          onSpotSelect={phone ? onSpotSelect : null}
         >
           {/* No popups on the minimap — a marker tap selects the resource,
               which scrolls its card into view in the list beside it. Nor on
@@ -532,7 +531,7 @@ const MapView = ({
       ))}
     </MapContainer>
     {/* Not beside the card: on a phone on its side they would overlap. */}
-    {phone && map && place && !selectedResource && (
+    {phone && map && place && !held && (
       <BackToOrigin map={map} latitude={userLocation.latitude} longitude={userLocation.longitude} words={place.back} />
     )}
     </>
