@@ -171,8 +171,9 @@ const ResourceList = ({
   const toggleGroup = (group) => setUnfolded((was) => ({ ...was, [group]: !was[group] }));
 
   // Tapping a pin on the map brings its card into view here — the mirror of
-  // a list click flying the map to the pin. A card past the drawn ones is
-  // drawn first, and scrolled to once it is there.
+  // a list click flying the map to the pin. A card past the drawn ones, or in
+  // a folded group (the small map draws the call-first places too), is drawn
+  // first, and scrolled to once it is there.
   const wanted = useRef(null);
   useEffect(() => { wanted.current = selectedResource?.id ?? null; }, [selectedResource]);
   useEffect(() => {
@@ -181,10 +182,11 @@ const ResourceList = ({
     const el = itemRefs.current[id];
     const index = el ? -1 : placed.findIndex((r) => r.id === id);
     if (index >= count) { reach(index); return; }
+    if (!el && folded && !isUnfolded('later') && later.some((r) => r.id === id)) { toggleGroup('later'); return; }
     wanted.current = null;
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `placed` is only looked through, at a tap or a step
-  }, [selectedResource, count]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are only looked through, at a tap or a step
+  }, [selectedResource, count, unfolded]);
 
   // The button's press draws cards where the button was, so a keyboard goes on
   // from the first of them.

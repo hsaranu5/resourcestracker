@@ -214,6 +214,31 @@ test('the box shows each letter at once', async () => {
   expect(c.querySelector('.found-count').textContent).not.toBe('267 found');
 });
 
+test('a tap on the pin of a call-first place opens its folded group and brings the card into view', async () => {
+  const c = await start();
+  chip('Open now');
+  const fold = [...c.querySelectorAll('.group-fold')].find((b) => /^Check first/.test(b.textContent));
+  fireEvent.click(fold);
+  const later = new Set([...c.querySelectorAll('#group-later .resource-item h3')].map((h) => h.textContent));
+  fireEvent.click(fold);
+  const pin = screen.getAllByTestId('marker').find((p) => later.has(p.title));
+  expect(pin).toBeTruthy();
+  const seen = [];
+  const real = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function scrollIntoView() { seen.push(nameOf(this)); };
+  try {
+    fireEvent.click(pin);
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    expect(seen).toEqual([pin.title]);
+    // Closing it again is the visitor's: nothing opens it or scrolls back.
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(seen).toHaveLength(1);
+  } finally {
+    Element.prototype.scrollIntoView = real;
+  }
+});
+
 test('a tap on a pin whose card is not drawn draws up to that card and brings it into view', async () => {
   const c = await start();
   const drawn = new Set(names(c));
