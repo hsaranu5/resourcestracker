@@ -12,6 +12,9 @@ code {
     monospace;
 }
 
+/* 100dvh keeps the bottom nav still while a phone's address bar hides and shows;
+   the 100vh line before it is for browsers that do not know dvh (B4). */
 #root {
   height: 100vh;
+  height: 100dvh;
 }

@@ -334,10 +334,25 @@ def fits_the_slot(box, where):
     assert box['slotRight'] <= box['view'] + 0.5, (where, box)
 
 
-@check('B3b offline after load: "Offline · list loaded" in the count slot with role=status, within two lines, and the first card where it was (± 1 px) at 360 and 1280, asking, skipped and with a ZIP', live=False)
+PHONE_SIZES = ((True, (390, 664)), (True, (360, 740)), (False, (1280, 800)))
+SLOT_ROW = """() => { const s = document.querySelector('.found-count').getBoundingClientRect();
+  const v = document.querySelector('.view-switch'); return {height: s.height, top: s.top, switchBottom: v ? v.getBoundingClientRect().bottom : null}; }"""
+
+
+def moved_by_the_row(phone, before, after, row, where):
+    """B4: on a phone the offline line takes a row of its own under the switch, and the first card
+    moves down by that row's height (± 1 px); on a computer it sits in the count's place, ± 1 px."""
+    if phone:
+        assert row['top'] >= row['switchBottom'] - 1, ('own row', where, row)
+        assert abs(after - before - row['height']) <= 1, (where, before, after, row['height'])
+    else:
+        assert abs(after - before) <= 1, (where, before, after)
+
+
+@check('B3b offline after load: "Offline · list loaded" in the count slot with role=status, within two lines; on a phone it takes its own row and the first card moves down by that row (± 1 px) at 390x664 and 360x740, on a computer it stays where it was (± 1 px) at 1280, asking, skipped and with a ZIP', live=False)
 def offline_line(h):
     got = {}
-    for phone, size in ((True, (360, 640)), (False, (1280, 800))):
+    for phone, size in PHONE_SIZES:
         for state in ('asking', 'skipped', 'zip'):
             with h.session(phone=phone, fixture=True, viewport=size, clock=CLOCK) as s:
                 page = s.open()
@@ -358,8 +373,8 @@ def offline_line(h):
                 assert page.locator('.found-count .found-line').get_by_role('button', name='Retry').count() == 1
                 after = top(page)
                 # B3d: on a phone the line is long for the room beside the switch and the
-                # takeaway button, so it takes a row of its own under them, one slot (28 px).
-                assert abs(after - before - (28 if phone else 0)) <= 1, (size, state, before, after)
+                # takeaway button, so it takes a row of its own under them (B4 made this exact).
+                moved_by_the_row(phone, before, after, page.evaluate(SLOT_ROW), (size, state))
                 assert abs(rect(page, '.radius-row')['height'] - row) <= 1, (size, state)
                 # The count is gone while the line stands, not left beside it.
                 assert 'found' not in page.locator('.found-count').inner_text()
@@ -367,9 +382,9 @@ def offline_line(h):
     print('B3b first card top before and after going offline, and the line height: ' + str(got))
 
 
-@check('B3b with a saved copy and /api/resources failing on load: "Offline · saved" in the same slot, the same first card top (± 1 px) at 360 and 1280', live=False)
+@check('B3b with a saved copy and /api/resources failing on load: "Offline · saved" in the same slot; a phone gives it its own row and the first card moves down by that row (± 1 px) at 390x664 and 360x740, 1280 keeps the first card top (± 1 px)', live=False)
 def offline_saved_copy(h):
-    for phone, size in ((True, (360, 640)), (False, (1280, 800))):
+    for phone, size in PHONE_SIZES:
         with h.session(phone=phone, fixture=True, viewport=size, clock=CLOCK) as s:
             page = s.open()
             page.get_by_role('button', name='Skip').click()
@@ -387,8 +402,8 @@ def offline_saved_copy(h):
             assert box['text'].startswith('Offline · saved '), box
             assert 'within 15 mi' not in page.locator('body').inner_text()
             fits_the_slot(box, size)
-            # B3d: on a phone the line takes its own row under the view row (28 px).
-            assert abs(top(page) - online - (28 if phone else 0)) <= 1, (size, online, top(page))
+            # B3d: on a phone the line takes its own row under the view row (B4 made this exact).
+            moved_by_the_row(phone, online, top(page), page.evaluate(SLOT_ROW), size)
 
 
 @check('B3b offline, the map shows one plain line over it, and it is gone once back online', live=False)

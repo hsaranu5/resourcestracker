@@ -40,6 +40,7 @@ body {
 
 .App {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -1263,7 +1264,7 @@ button.night-line {
 }
 
 .location-secondary {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -2149,13 +2150,15 @@ button.night-line {
     display: none;
   }
 
-  .header-action-label {
-    display: none;
+  /* "Start over" keeps its words on a phone: a bare refresh icon did not say
+     it wipes what the browser saved. The theme button stays an icon. */
+  .header-right {
+    gap: 8px;
   }
 
-  .header-action {
-    width: 44px;
-    padding: 0;
+  .header-action:not(.header-action-icon) {
+    padding: 0 11px;
+    gap: 6px;
   }
 
   .find-column {
@@ -2289,6 +2292,22 @@ button.night-line {
 @media (max-width: 374px) {
   .crisis-strip {
     padding: 7px 9px;
+  }
+}
+
+/* Under 390 px the chips give up 2 px a side, so ten of them stay in three
+   rows at 375 and 360 (B4). */
+@media (max-width: 389px) {
+  .chip {
+    padding: 8px 9px;
+  }
+}
+
+/* The title and "Start over" share 292 px at 320: a little less padding. */
+@media (max-width: 359px) {
+  .header-action:not(.header-action-icon) {
+    padding: 0 9px;
+    gap: 5px;
   }
 }
 
