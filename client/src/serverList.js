@@ -63,6 +63,9 @@ const listen = () => {
   }
 };
 
+/** How often the visitor has touched the page so far: two readings that differ mean they did in between. */
+export const visitorTouches = () => touches;
+
 const EMPTY = { rows: null, from: null, at: null, problem: null, loading: true, update: null };
 
 /**

@@ -9,6 +9,7 @@ import axios from 'axios';
 import App from './App';
 import { ListNotice, loadSavedList, useServerList } from './serverList';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -42,7 +43,7 @@ afterEach(() => { jest.useRealTimers(); });
 const save = (key, items) => localStorage.setItem(`saved:${key}`, JSON.stringify({ savedAt: SAVED_AT, items }));
 const wait = (ms) => act(async () => { jest.advanceTimersByTime(ms); await Promise.resolve(); await Promise.resolve(); });
 const answer = (request, data) => act(async () => { request.resolve(data); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-const cards = (container) => container.querySelectorAll('.resource-item').length;
+const cards = (container) => showAll(container).querySelectorAll('.resource-item').length;
 const notice = (container) => (container.querySelector('.list-notice') || { textContent: '' }).textContent;
 // The places' own line lives in the count's slot (B3b), not in a notice above the list.
 const line = (container) => (container.querySelector('.found-line') || { textContent: '' }).textContent;

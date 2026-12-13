@@ -20,6 +20,7 @@ import { kcClock } from './hours';
 import { orderByOpen, closestAreClosed } from './order';
 import { openNowGroup } from './openNow';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -207,7 +208,7 @@ describe('closestAreClosed', () => {
 
 describe('no location: the cards in order', () => {
   test('at Mon 10:00 no closed card comes before an open one, confirmed come before unconfirmed inside the open and the call-first group', async () => {
-    const c = await start(at('Mon 10:00'));
+    const c = showAll(await start(at('Mon 10:00')));
     const placed = placedCards(c);
     expect(placed.length).toBeGreaterThan(100);
     const OPEN = /^(Open|Closing soon|Hotline 24\/7)/;
@@ -231,7 +232,7 @@ describe('no location: the cards in order', () => {
   });
 
   test('at Sun 22:00 no closed card with an opening time comes after one that opens later, or after one with none', async () => {
-    const c = await start(at('Sun 22:00'));
+    const c = showAll(await start(at('Sun 22:00')));
     // Sunday is day 0: "opens 6 am" is today; "opens Mon 8 am" tomorrow.
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const waitOf = (text) => {

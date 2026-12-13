@@ -10,6 +10,7 @@ import App from './App';
 import { loadZipTable } from './zipTable';
 import kcZips from './components/admin/kcZips.json';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -209,7 +210,7 @@ describe('the settled row', () => {
     fireEvent.change(select, { target: { value: '3' } });
     expect(radiusSelect().value).toBe('3');
     // Nothing farther than three miles is listed any more.
-    const miles = [...container.querySelectorAll('.resource-item .distance')].map((d) => parseFloat(d.textContent)).filter((n) => !Number.isNaN(n));
+    const miles = [...showAll(container).querySelectorAll('.resource-item .distance')].map((d) => parseFloat(d.textContent)).filter((n) => !Number.isNaN(n));
     expect(miles.length).toBeGreaterThan(0);
     expect(Math.max(...miles)).toBeLessThanOrEqual(3);
   });

@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import axios from 'axios';
 import App from './App';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -46,7 +47,7 @@ const start = async () => {
   return view.container;
 };
 const cardOf = (container, name) =>
-  [...container.querySelectorAll('.resource-item')].find((c) => c.querySelector('h3').textContent === name);
+  [...showAll(container).querySelectorAll('.resource-item')].find((c) => c.querySelector('h3').textContent === name);
 const openSheet = (container, name) => {
   fireEvent.click([...cardOf(container, name).querySelectorAll('button')].find((b) => b.textContent.includes('Details')));
   return container.querySelector('.sheet');
@@ -81,7 +82,7 @@ const noMilesAnywhere = async (container) => {
   expect(popups.length).toBeGreaterThan(100);
   for (const p of popups) expect(p.textContent).not.toMatch(MILES);
   expect(container.querySelector('[data-testid="radius-circle"]')).toBeNull();
-  expect(container.querySelector('.resource-list').textContent).not.toMatch(/\d mi\b/);
+  expect(showAll(container).querySelector('.resource-list').textContent).not.toMatch(/\d mi\b/);
   const event = await events(container);
   expect(event.textContent).not.toMatch(MILES);
   expect(mapLinks(event)).toEqual(['https://www.google.com/maps/dir/?api=1&destination=38.882,-94.8191&travelmode=transit']);
@@ -105,7 +106,7 @@ test('after ZIP 64127, distances and the circle appear, and every Directions lin
   expandMap();
   expect(container.querySelector('[data-testid="radius-circle"]')).not.toBeNull();
   expect(container.querySelector('.popup-distance').textContent).toMatch(MILES);
-  const links = mapLinks(container);
+  const links = mapLinks(showAll(container));
   expect(links.length).toBeGreaterThan(50);
   // A ZIP is no place to walk from: the nearest card is 0.x miles off and still by bus.
   expect(container.querySelector('.resource-item .distance').textContent).toMatch(/^(< )?0\.\d mi$/);
@@ -150,7 +151,7 @@ test('a device position good only to 5,000 m sorts the list but offers no walk',
   const container = await start();
   useDevice({ ...OLATHE, accuracy: 5000 });
   expect(cardOf(container, NEAR).querySelector('.distance').textContent).toBe('< 0.1 mi');
-  const links = mapLinks(container);
+  const links = mapLinks(showAll(container));
   expect(links.length).toBeGreaterThan(5);
   for (const href of links) expect(href).toContain('travelmode=transit');
   expect(mapLinks(openSheet(container, NEAR))).toEqual([expect.stringContaining('travelmode=transit')]);
@@ -162,13 +163,13 @@ test('a device position good only to 5,000 m sorts the list but offers no walk',
 test('a position with no accuracy at all counts as rough', async () => {
   const container = await start();
   useDevice({ ...OLATHE });
-  for (const href of mapLinks(container)) expect(href).toContain('travelmode=transit');
+  for (const href of mapLinks(showAll(container))) expect(href).toContain('travelmode=transit');
 });
 
 test('after Skip every link is by bus', async () => {
   const container = await start();
   fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-  const links = mapLinks(container);
+  const links = mapLinks(showAll(container));
   expect(links.length).toBeGreaterThan(200);
   for (const href of links) expect(href).toContain('travelmode=transit');
 });

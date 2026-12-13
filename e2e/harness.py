@@ -195,6 +195,39 @@ def card(page, name):
         has=page.locator('h3', has_text=re.compile('^' + re.escape(name) + '$')))
 
 
+def search(page, text):
+    """Type into the search box and wait for the list, which follows the box (C5a)."""
+    page.locator('.search-input').fill(text)
+    page.wait_for_timeout(300)
+
+
+def find_card(page, name, words=None):
+    """The card named `name`, reached through the search box: the list draws 40
+    places at a time (C5a), so a place past them isn't in the page. Asserts it
+    is there, so a check for something missing from a card can't pass without it."""
+    search(page, words or name)
+    found = card(page, name)
+    assert found.count() == 1, f'{name}: {found.count()} cards'
+    return found
+
+
+def show_all(page):
+    """Draw every place (C5a): press "Show N more places" until it is gone. The
+    press is made in the page: a tap or a scroll would count as the visitor
+    using the list, which holds updates back (A4d, C5a)."""
+    for _ in range(40):
+        if not page.evaluate("(() => { const b = document.querySelector('.show-more'); if (b) b.click(); return Boolean(b); })()"):
+            return
+        page.wait_for_timeout(20)
+    raise AssertionError('"Show more places" never went away')
+
+
+def nall(page):
+    """How many cards the whole list has, drawn or not."""
+    show_all(page)
+    return ncards(page)
+
+
 def set_zip(page, zip_code='64127'):
     page.get_by_role('button', name='Enter a ZIP').click()
     page.locator('#zip-input').fill(zip_code)

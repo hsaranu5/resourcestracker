@@ -10,6 +10,7 @@ import App from './App';
 import { listLine, useListLine } from './serverList';
 import { relativeTime } from './lib';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -98,7 +99,7 @@ describe('Find, loaded and then offline', () => {
     expect(slot(container).getAttribute('role')).toBe('status');
     expect(within(slot(container)).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(slot(container).textContent).not.toContain('found');
-    expect(container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
     // Nothing above the list: the line is in the slot.
     expect(container.querySelector('.list-notice')).toBeNull();
   });
@@ -172,7 +173,7 @@ describe('Find, from the saved copy', () => {
     const { container } = render(<App />);
     await settle();
     expect(lineIn(container)).toBe('Offline · saved 2 hours ago Retry');
-    expect(container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
     expect(container.textContent).not.toMatch(/within 15 mi/);
   });
 

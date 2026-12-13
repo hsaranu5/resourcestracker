@@ -565,7 +565,8 @@ button.night-line {
   background: var(--card-hover);
 }
 
-.show-closed {
+.show-closed,
+.show-more {
   display: block;
   margin: 16px auto;
 }
@@ -2502,11 +2503,18 @@ button.night-line {
   text-align: left;
 }
 
-/* "N more" is short and keeps its place beside the switch. */
+/* "N more" and "Show nearest first" keep their place beside the switch. The
+   basis is the slot's least width, not its words: at 360 px the second wraps
+   inside the two lines instead of pushing the takeaway button, and the cards,
+   a row down. */
 .view-row .found-count-line {
-  flex: 1 1 auto;
+  flex: 1 1 72px;
   min-width: 72px;
   font-size: 13px;
+}
+
+.view-row .found-line .location-link {
+  text-align: left;
 }
 
 /* An offline or failed-request line runs long: it takes the row under the

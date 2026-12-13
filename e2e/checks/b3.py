@@ -4,7 +4,7 @@ in the search box, and the Events chips. The rules are unit-tested
 (client/src/empty.test.js); these check layout, focus and real taps."""
 import os
 import re
-from harness import check, rect, set_zip, card, fixture, FIXTURE, BASE_URL
+from harness import check, rect, set_zip, card, fixture, nall, ncards, search, show_all, FIXTURE, BASE_URL
 from checks.b1 import hold, RESOURCES
 
 CLOCK = '2026-12-14T16:00:00+00:00'
@@ -565,7 +565,7 @@ def assert_started(page, what):
     """The app is running from the saved list, with B3b's line and the crisis numbers."""
     line = page.locator('.found-line').inner_text().strip()
     assert line.startswith('Offline · saved '), (what, line)
-    assert page.locator('.resource-item').count() > 100, (what, page.locator('.resource-item').count())
+    assert nall(page) == 267, (what, ncards(page))
     assert page.evaluate(CRISIS) == ['tel:988', 'tel:211', 'tel:8164744599'], (what, page.evaluate(CRISIS))
 
 
@@ -728,7 +728,7 @@ def page_never_answers(h):
             listed = time.time() - start
             line = page.locator('.found-line').inner_text().strip()
             assert line.startswith('Still loading · saved '), line
-            assert page.locator('.resource-item').count() > 100, page.locator('.resource-item').count()
+            assert nall(page) == 267, ncards(page)
             assert listed <= 10, 'the saved list took %.1f s' % listed
             print('B3i page held, list held: saved page at %.1f s, crisis numbers at %.1f s, saved list at %.1f s' % (shown, crisis, listed))
         finally:
@@ -878,6 +878,7 @@ def open_now_with_food(h):
         chip(page, 'Food').click()
         switch(page).click()
         page.wait_for_timeout(300)
+        show_all(page)
         names = page.evaluate(NAMES)
         assert names and set(names) <= food, [n for n in names if n not in food]
         assert count(page).endswith('open now'), count(page)
@@ -913,19 +914,23 @@ def open_now_at_night(h):
             assert card(page, name).locator('a[href^="tel:"]').count() == 1, name
         # Typing it is the same list.
         switch(page).click()
-        page.locator('.search-input').fill('food')
+        search(page, 'food')
+        show_all(page)
         food_all = page.evaluate(NAMES)
         assert len(food_all) == 123
-        page.locator('.search-input').fill('food open now')
-        page.wait_for_timeout(300)
+        search(page, 'food open now')
         assert switch(page).get_attribute('aria-pressed') == 'true'
+        show_all(page)
         typed = page.evaluate(NAMES)
         switch(page).click()
         assert page.locator('.search-input').input_value() == 'food'
+        page.wait_for_timeout(300)
+        show_all(page)
         assert page.evaluate(NAMES) == food_all
-        page.locator('.search-input').fill('')
+        search(page, '')
         switch(page).click()
-        page.locator('.search-input').fill('food')
+        search(page, 'food')
+        show_all(page)
         assert page.evaluate(NAMES) == typed
 
 
@@ -974,6 +979,7 @@ def open_now_stays_put(h):
         skip(page)
         switch(page).click()
         page.wait_for_timeout(300)
+        show_all(page)
         scroller = "document.querySelector('.find-column')"
         page.evaluate(f"{scroller}.scrollTop = 700")
         page.wait_for_function(f"{scroller}.scrollTop === 700")
@@ -1011,6 +1017,7 @@ def order_with_no_location(h):
     with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
         page = s.open()
         skip(page)
+        show_all(page)
         status = page.evaluate(STATUS)
         placed = page.evaluate("""() => { const out = [];
           for (const el of document.querySelector('.resource-list').children) {
@@ -1025,6 +1032,7 @@ def order_with_no_location(h):
     with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:
         page = s.open()
         skip(page)
+        show_all(page)
         status = page.evaluate(STATUS)
         # The call-first places stand before the closed ones; the first closed
         # one opens on Monday morning, not on a Saturday.
@@ -1040,6 +1048,7 @@ def order_with_a_zip(h):
     with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
         page = s.open()
         set_zip(page, '64127')
+        show_all(page)
         miles = page.evaluate("""() => [...document.querySelectorAll('.resource-item .distance:not(.distance-unknown)')]
           .map(e => parseFloat(e.textContent.replace('< 0.1', '0')))""")
         assert len(miles) > 40 and miles == sorted(miles), miles[:12]
@@ -1101,6 +1110,7 @@ def order_stays_put_on_the_tick(h):
     with h.session(phone=True, fixture=True, running_clock='2026-12-14T17:29:00+00:00', viewport=(390, 664)) as s:
         page = s.open()
         skip(page)
+        show_all(page)
         before = page.evaluate(TOPS, 30)
         names = page.evaluate(NAMES)
         # Past 11:30 and noon: places that were open close, badges change, cards stay.
@@ -1113,7 +1123,9 @@ def order_stays_put_on_the_tick(h):
         chip(page, 'Food').click()
         chip(page, 'All').click()
         page.wait_for_timeout(300)
-        assert page.evaluate(NAMES) != names
+        show_all(page)
+        after = page.evaluate(NAMES)
+        assert sorted(after) == sorted(names) and after != names
 
 
 # ---------------------------------------------------------------------------
@@ -1169,6 +1181,7 @@ def night_line_opens(h):
         with h.session(phone=phone, fixture=True, clock=SUN_2200, viewport=size) as s:
             page = s.open()
             skip(page)
+            show_all(page)
             names_before = page.evaluate(NAMES)
             head = page.evaluate("""() => { const h = [...document.querySelectorAll('.list-group-head')]
               .find(e => /^Call or text/.test(e.textContent)); return h.textContent; }""")

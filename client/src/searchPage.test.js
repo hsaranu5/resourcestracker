@@ -8,6 +8,7 @@ import axios from 'axios';
 import App from './App';
 import { track } from './usage';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -27,7 +28,7 @@ const start = async () => {
   return view.container;
 };
 const type = (container, text) => fireEvent.change(container.querySelector('.search-input'), { target: { value: text } });
-const cards = (container) => [...container.querySelectorAll('.resource-item')];
+const cards = (container) => [...showAll(container).querySelectorAll('.resource-item')];
 const names = (container) => cards(container).map((card) => card.querySelector('h3').textContent);
 const notes = (container) => [...container.querySelectorAll('.search-note')].map((note) => note.textContent);
 const searches = () => track.mock.calls.filter(([kind]) => kind === 'search').map(([, detail]) => detail);

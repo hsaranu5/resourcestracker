@@ -21,6 +21,7 @@ import {
 } from './openNow';
 import { kcClock } from './hours';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -179,7 +180,7 @@ const start = async (when, rows = fixture) => {
   return view.container;
 };
 const switchButton = () => screen.getByRole('button', { name: 'Open now' });
-const cards = (c) => [...c.querySelectorAll('.resource-item')];
+const cards = (c) => [...showAll(c).querySelectorAll('.resource-item')];
 const nameOf = (card) => card.querySelector('h3').textContent;
 const names = (c) => cards(c).map(nameOf);
 const badgeOf = (card) => {
@@ -200,7 +201,7 @@ const kinds = (c) => [...c.querySelector('.resource-list').children].map((el) =>
 });
 const aboveCallFirst = (c) => {
   const out = [];
-  for (const el of c.querySelector('.resource-list').children) {
+  for (const el of showAll(c).querySelector('.resource-list').children) {
     if (el.classList.contains('list-group-head') && CALL_FIRST_HEAD.test(el.textContent)) break;
     if (el.classList.contains('resource-item')) out.push(el);
   }

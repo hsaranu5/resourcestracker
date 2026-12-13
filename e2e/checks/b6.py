@@ -8,7 +8,7 @@ The map's files are the stable-named chunk (map.<hash>.chunk.js, with its
 stylesheet) and the Leaflet code webpack shares between it and the admin page
 (<n>.<hash>.chunk.js). Blocking the first is enough to stop the map."""
 import re
-from harness import ROOT, check, rect
+from harness import ROOT, check, fixture, nall, ncards, rect
 from checks.b3 import network, visit, CACHED, wait_for
 from checks.b3d import half, FIRST_TOP
 
@@ -171,10 +171,10 @@ def desktop_blocked(h):
         assert inside(rect(page, '.map-holder-button'), box)
         assert page.locator('.map-offline').count() == 0
         # The list is all there: cards, and a filter that works.
-        before = page.locator('.resource-item').count()
-        assert before > 100, before
+        assert nall(page) == 267, ncards(page)
         page.get_by_role('button', name='Shelter', exact=True).first.click()
-        page.wait_for_function(f"document.querySelectorAll('.resource-item').length < {before}")
+        page.wait_for_timeout(500)
+        assert nall(page) == len([r for r in fixture() if r['type'] == 'shelter']), ncards(page)
         page.get_by_role('button', name='Shelter', exact=True).first.click()
         s.ctx.unroute(MAP_JS, block)
         retry.click()

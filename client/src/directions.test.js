@@ -13,6 +13,7 @@ import EventsList from './components/EventsList';
 import { PopupResource } from './components/MapView';
 import { isFindable, googleMapsUrl, addressesInHours, buildZipCentroids, learnServices } from './lib';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -65,7 +66,7 @@ describe('Directions', () => {
       if (isFindable(r)) expect(url).toContain('travelmode=transit');
       else expect([r.name, url]).toEqual([r.name, null]);
     }
-    const container = list(fixture);
+    const container = showAll(list(fixture));
     const links = mapLinks(container);
     expect(links.length).toBe(fixture.filter(isFindable).length - 1); // Divine Mercy has two addresses
     for (const a of links) expect(a.getAttribute('href')).toContain('travelmode=transit');
@@ -198,7 +199,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     }));
   });
 
-  const names = (container) => [...container.querySelectorAll('.resource-item h3')].map((h) => h.textContent);
+  const names = (container) => [...showAll(container).querySelectorAll('.resource-item h3')].map((h) => h.textContent);
   const found = (container) => Number(/(\d+) found/.exec(container.querySelector('.found-count').textContent)[1]);
 
   const withZip = async (zip) => {

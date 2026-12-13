@@ -2,7 +2,7 @@
 unit-tested (client/src/loading.test.js); this is the same in a browser, with
 the real localStorage and a request that really fails."""
 import re
-from harness import check, ncards, rect
+from harness import check, nall, ncards, rect
 
 RESOURCES = re.compile(r'/api/resources(\?|$)')
 
@@ -11,7 +11,7 @@ RESOURCES = re.compile(r'/api/resources(\?|$)')
 def blocked_list(h):
     with h.session(fixture=True, clock='2026-12-14T16:00:00+00:00') as s:
         page = s.open()
-        assert ncards(page) == 267
+        assert nall(page) == 267
         saved = page.evaluate("JSON.parse(localStorage.getItem('saved:resources'))")
         assert len(saved['items']) == 267, len(saved['items'])
 
@@ -19,7 +19,7 @@ def blocked_list(h):
         s.ctx.route(RESOURCES, block)
         page.reload()
         page.wait_for_selector('.resource-item', timeout=15000)
-        assert ncards(page) == 267
+        assert nall(page) == 267
         # The places say it in the count's slot (B3b), as "Offline · saved".
         notice = page.locator('.found-line').inner_text()
         assert notice.startswith('Offline · saved'), notice
@@ -36,7 +36,7 @@ def blocked_list(h):
         s.ctx.unroute(RESOURCES, block)
         page.locator('.list-error').get_by_role('button', name='Retry').click()
         page.wait_for_selector('.resource-item', timeout=15000)
-        assert ncards(page) == 267 and page.locator('.found-line').count() == 0
+        assert nall(page) == 267 and page.locator('.found-line').count() == 0
 
 
 ZIP_CHUNK = re.compile(r'/static/js/kc-zips\.[0-9a-f]+\.chunk\.js')
@@ -236,7 +236,7 @@ def hang(s, pattern=RESOURCES):
 def hang_with_saved_copy(h):
     with h.session(fixture=True, running_clock=HANG_CLOCK) as s:
         page = s.open()
-        assert ncards(page) == 267
+        assert nall(page) == 267
         first = saved_at(page)
         page.clock.fast_forward('02:00:00')
         held = hang(s)
@@ -251,7 +251,7 @@ def hang_with_saved_copy(h):
         assert seen == [(0, False)] * 3, seen
         page.clock.fast_forward(1100)   # 5 s
         page.wait_for_selector('.resource-item', timeout=5000)
-        assert ncards(page) == 267
+        assert nall(page) == 267
         notice = page.locator('.found-line').inner_text()
         assert notice.startswith('Still loading · saved 2 hours ago'), notice
         assert page.locator('.found-line').get_by_role('button', name='Retry').count() == 1
@@ -289,7 +289,7 @@ def hang_then_scroll(h):
         moved = [(n, a, b) for (n, a), (_, b) in zip(before, after) if abs(a - b) > 1]
         assert not moved, moved
         assert page.evaluate("document.querySelector('.find-column').scrollTop") == 600
-        assert ncards(page) == 267
+        assert nall(page) == 267
         # The line became a button in the same slot (B3b), so the slot didn't move.
         slot_after = rect(page, '.found-count')
         assert abs(slot_after['top'] - slot_before['top']) <= 1 and abs(slot_after['height'] - slot_before['height']) <= 1, (slot_before, slot_after)
@@ -323,7 +323,7 @@ def hang_with_nothing_saved(h):
         assert len(held) == 2, len(held)
         answer(held[1], FIXTURE.read_text())
         page.wait_for_selector('.resource-item', timeout=5000)
-        assert ncards(page) == 267 and page.locator('.list-notice').count() == 0
+        assert nall(page) == 267 and page.locator('.list-notice').count() == 0
 
 
 @check('A4d an answer at 1 s never shows the line', live=False)
@@ -357,7 +357,7 @@ def hang_for_a_minute(h):
         page.wait_for_selector('.resource-item', timeout=5000)
         page.clock.fast_forward(56000)
         page.wait_for_function("(document.querySelector('.found-line') || {textContent: ''}).textContent.startsWith('Offline · saved')", timeout=5000)
-        assert ncards(page) == 267
+        assert nall(page) == 267
 
         page.evaluate("localStorage.clear()")
         page.reload()

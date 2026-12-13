@@ -10,6 +10,7 @@ import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
 import { loadSavedList, saveList } from './serverList';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -63,7 +64,7 @@ describe('a load that fails with nothing saved', () => {
     serve({ resources: () => fixture });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('267 found')).toBeInTheDocument();
-    expect(container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
     expect(container.querySelector('.list-error')).toBeNull();
   });
 
@@ -123,7 +124,7 @@ describe('a saved copy says it is one', () => {
     expect(slot.getAttribute('role')).toBe('status');
     expect(slot.textContent).toBe('Offline · saved just now Retry');
     expect(within(slot).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
-    expect(container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
     expect(container.querySelector('.list-notice')).toBeNull();
     expect(container.textContent).not.toMatch(/within 15 mi/);
   });
@@ -201,7 +202,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     fireEvent.change(container.querySelector('#zip-input'), { target: { value: '66062' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '10' } });
-    return names(container);
+    return names(showAll(container));
   };
 
   test('one good load saves all 267 records; offline, ZIP 66062 at 10 miles lists the same places as online', async () => {
@@ -215,7 +216,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     serve({ resources: fail });
     const offline = render(<App />);
     await screen.findByText('Offline · saved just now');
-    expect(offline.container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(showAll(offline.container).querySelectorAll('.resource-item').length).toBe(267);
     expect(await zip66062at10(offline.container)).toEqual(listedOnline);
   });
 

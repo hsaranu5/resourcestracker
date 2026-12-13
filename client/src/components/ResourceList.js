@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../icons';
 import {
   categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours, telHref
@@ -9,6 +9,7 @@ import { isPhone } from '../device';
 import { track } from '../usage';
 import { OUTSIDE, offerLabel } from '../empty';
 import { NOTHING_OPEN, closedLabel } from '../openNow';
+import { useListWindow, moreLabel } from '../listWindow';
 import { BED_HEAD, ANSWERING_HEAD, SEE_WHO, OPENED_LEAD, OPENED_ACTION } from '../night';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
@@ -137,18 +138,52 @@ const ResourceList = ({
   onNightUpdate,
   onShowOpen,
   onShowClosed,
-  listRef
+  listRef,
+  // The cards are drawn 40 at a time (C5a, listWindow.js): the question they
+  // answer (another one starts at 40 again) and the box that scrolls them.
+  resetKey = '',
+  scrollerRef = null
 }) => {
   const itemRefs = useRef({});
   const [nightOpen, setNightOpen] = useState(false);
 
+  // Phone and text lines have no distance, so a distance-sorted list dumps
+  // them at the bottom looking like the least relevant results. They are not —
+  // they work from anywhere. Give them their own labelled block instead.
+  // A walk-in place whose coordinates we lack is not one of them: it stays in
+  // the main list, after the places with a distance (App.js sorts it there).
+  const placed = resources.filter((r) => !isPhoneOnly(r));
+  const { count, left, buttonRef, grow, reach } = useListWindow({ total: placed.length, resetKey, scrollerRef });
+
   // Tapping a pin on the map brings its card into view here — the mirror of
-  // a list click flying the map to the pin.
+  // a list click flying the map to the pin. A card past the drawn ones is
+  // drawn first, and scrolled to once it is there.
+  const wanted = useRef(null);
+  useEffect(() => { wanted.current = selectedResource?.id ?? null; }, [selectedResource]);
   useEffect(() => {
-    if (selectedResource?.id != null) {
-      itemRefs.current[selectedResource.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [selectedResource]);
+    const id = wanted.current;
+    if (id == null) return;
+    const el = itemRefs.current[id];
+    const index = el ? -1 : placed.findIndex((r) => r.id === id);
+    if (index >= count) { reach(index); return; }
+    wanted.current = null;
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `placed` is only looked through, at a tap or a step
+  }, [selectedResource, count]);
+
+  // The button's press draws cards where the button was, so a keyboard goes on
+  // from the first of them.
+  const firstNew = useRef(null);
+  const showMore = () => {
+    firstNew.current = placed[count] ? placed[count].id : null;
+    grow();
+  };
+  useLayoutEffect(() => {
+    const el = firstNew.current == null ? null : itemRefs.current[firstNew.current];
+    firstNew.current = null;
+    const control = el && el.querySelector('input, a, button');
+    if (control) control.focus({ preventScroll: true });
+  }, [count]);
 
   // The line leaves with its filters; when it comes back it starts closed.
   useEffect(() => { if (!night) setNightOpen(false); }, [night]);
@@ -157,12 +192,6 @@ const ResourceList = ({
   const later = callFirst || [];
   if (resources.length === 0 && later.length === 0 && closedCount === 0) return null;
 
-  // Phone and text lines have no distance, so a distance-sorted list dumps
-  // them at the bottom looking like the least relevant results. They are not —
-  // they work from anywhere. Give them their own labelled block instead.
-  // A walk-in place whose coordinates we lack is not one of them: it stays in
-  // the main list, after the places with a distance (App.js sorts it there).
-  const placed = resources.filter((r) => !isPhoneOnly(r));
   // The cards the night line has opened move up under it, they are not shown
   // twice: the phone-only block below leaves them out.
   const moved = night && nightOpen
@@ -349,7 +378,12 @@ const ResourceList = ({
         </div>
       )}
       {nothingOpen && <p className="list-lead-text open-none">{NOTHING_OPEN}</p>}
-      {placed.map(card)}
+      {placed.slice(0, count).map(card)}
+      {left > 0 && (
+        <button className="list-lead-button show-more" type="button" ref={buttonRef} onClick={showMore}>
+          {moreLabel(left)}
+        </button>
+      )}
 
       {phoneOnly.length > 0 && (
         <>

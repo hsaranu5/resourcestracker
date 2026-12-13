@@ -1,15 +1,15 @@
 """Q0: the study's baselines (S3, S7). Each is flipped to its target by the
 item that fixes it: cards above the fold by B4, tab scroll by C1, Back by D1a."""
 import json
-from harness import check, ncards, pause, BASELINE, BASE_URL
+from harness import check, nall, ncards, pause, BASELINE, BASE_URL
 
 
-@check('Q0 cold load shows the list (at least 200 cards)')
+@check('Q0 cold load shows the list (at least 200 places, the first 40 or more drawn)')
 def cold_load(h):
     with h.session() as s:
         page = s.open()
-        n = ncards(page)
-        assert n >= 200, f'{n} cards'
+        drawn, n = ncards(page), nall(page)
+        assert drawn >= 40 and n >= 200, f'{drawn} cards drawn, {n} in all'
 
 
 @check('Q0 baseline: with the minimap gone (B3d) the first card starts above the bottom nav at 390x664')

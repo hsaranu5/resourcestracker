@@ -1,7 +1,7 @@
 """Group B, first paint: grey rows while a list loads (B1a), and the crisis
 numbers that stand before anything has loaded (B1b to B1h)."""
 import re
-from harness import check, ncards, pause, rect, FIXTURE
+from harness import check, nall, ncards, pause, rect, FIXTURE
 
 RESOURCES = re.compile(r'/api/resources(\?|$)')
 COMMUNITY = re.compile(r'/api/community/(events|posts)(\?|$)')
@@ -294,7 +294,7 @@ def early_request_fails(h):
         assert len(seen) == 1 and 'No resources match' not in page.locator('body').inner_text()
         page.locator('.list-error').get_by_role('button', name='Retry').tap()
         page.wait_for_selector('.resource-item', timeout=15000)
-        assert ncards(page) == 267 and len(seen) == 2, (ncards(page), seen)
+        assert nall(page) == 267 and len(seen) == 2, (ncards(page), seen)
 
 
 @check('B1f with JavaScript off the page shows the three numbers and the 211 sentence', live=False)

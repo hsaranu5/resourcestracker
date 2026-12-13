@@ -18,6 +18,7 @@ import { kcClock } from './hours';
 import { RADII } from './empty';
 import { nightLine, nightSentence, whoToCall } from './night';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -51,7 +52,7 @@ const start = async (when, rows = fixture) => {
   await flush();
   return view.container;
 };
-const cards = (c) => [...c.querySelectorAll('.resource-item')];
+const cards = (c) => [...showAll(c).querySelectorAll('.resource-item')];
 const nameOf = (card) => card.querySelector('h3').textContent;
 const names = (c) => cards(c).map(nameOf);
 const statusOf = (card) => card.querySelector('.badge-row .badge').textContent;

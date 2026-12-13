@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
@@ -20,7 +20,7 @@ import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
-import { useServerList, useListLine, ListNotice } from './serverList';
+import { useServerList, useListLine, ListNotice, visitorTouches } from './serverList';
 import { useOnline } from './online';
 import { useNarrow } from './narrow';
 import { useHistorySheet } from './historySheet';
@@ -205,7 +205,10 @@ function PublicApp() {
   const [communityView, setCommunityView] = useState('events');
   const [category, setCategory] = useState('all');
   const [radius, setRadius] = useState(DEFAULT_RADIUS);
-  const [query, setQuery] = useState('');
+  // What the box holds, and what the list answers: the letters show at once
+  // and the list follows when there is time (C5a).
+  const [typed, setQuery] = useState('');
+  const query = useDeferredValue(typed);
   // The "Open now" switch, and how many times its list was worked out again by
   // a tap on "2 more" (B3c).
   const [openChip, setOpenChip] = useState(false);
@@ -280,10 +283,25 @@ function PublicApp() {
   // fix can take eight seconds, and the visitor may have chosen Skip or a ZIP
   // by then.
   const locationChoice = useRef(0);
+  // A device's fix that came after the visitor had started to use the list
+  // (C5a): { at, origin }, kept until they tap "Show nearest first". Only
+  // while the list is what they see; the map and the events take it at once.
+  const [lateFix, setLateFix] = useState(null);
+  const listOnScreen = useRef(false);
+  listOnScreen.current = resourcesLoaded.current && activeTab === 'map' && !onMap;
+  const takeFix = ({ at, origin: from }) => {
+    setLateFix(null);
+    setUserLocation(at);
+    setOrigin(from);
+  };
+  useEffect(() => {
+    if (lateFix && (activeTab !== 'map' || onMap)) takeFix(lateFix);
+  }, [lateFix, activeTab, onMap]);
   const newLocationChoice = () => {
     locationChoice.current += 1;
     setLocating(false);
     setZipCheck(null);
+    setLateFix(null);
     return locationChoice.current;
   };
 
@@ -294,15 +312,19 @@ function PublicApp() {
       return;
     }
     const asked = newLocationChoice();
+    const touchedAt = visitorTouches();
     setLocating(true);
     setLocationError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         // A fix that arrives after Skip or a ZIP changes nothing.
         if (asked !== locationChoice.current) return;
-        setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        // `rough`: good enough to sort by, not to call a place a short walk.
-        setOrigin(pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true });
+        const fix = {
+          at: { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
+          // `rough`: good enough to sort by, not to call a place a short walk.
+          origin: pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true }
+        };
+        if (listOnScreen.current && visitorTouches() !== touchedAt) setLateFix(fix); else takeFix(fix);
         setLocating(false);
         // Only the nearest ZIP leaves the browser, never the fix itself.
         track('location', { label: 'device', area: nearestZip(zipCentroids, pos.coords.latitude, pos.coords.longitude) });
@@ -609,7 +631,7 @@ function PublicApp() {
   const toggleOpenNow = () => {
     if (openNowOn) {
       setOpenChip(false);
-      if (found.openNow) setQuery(withoutOpenNow(query, search));
+      if (found.openNow) setQuery(withoutOpenNow(typed, search));
     } else {
       setOpenChip(true);
       track('category', { label: 'open_now' });
@@ -645,6 +667,13 @@ function PublicApp() {
   const updateNight = () => {
     setOpenAgain((n) => n + 1);
     if (listRef.current) listRef.current.focus({ preventScroll: true });
+  };
+
+  // "Show nearest first": the fix that came while the visitor was reading. The
+  // button leaves with the tap, so focus goes to the count.
+  const showNearest = () => {
+    takeFix(lateFix);
+    if (countRef.current) countRef.current.focus({ preventScroll: true });
   };
 
   const showOffer = () => {
@@ -703,6 +732,24 @@ function PublicApp() {
     showListSide();
     if (listHalfRef.current) listHalfRef.current.focus({ preventScroll: true });
   };
+  // Another question, another list: it is drawn from its first 40 cards
+  // (listWindow.js) and seen from its top. Otherwise the old offset would be
+  // clamped to the shorter list's end, past the first matches. On phones the
+  // column scrolls, head and all; in the split layout the list itself does.
+  const split = mapMode === 'split' && !narrow;
+  const scrollerRef = split ? listRef : columnRef;
+  const resetKey = [
+    category, radius, query, openNowOn,
+    showDistance ? `${origin.kind} ${userLocation.latitude} ${userLocation.longitude}` : ''
+  ].join('|');
+  const lastQuestion = useRef(resetKey);
+  useLayoutEffect(() => {
+    if (lastQuestion.current === resetKey) return;
+    lastQuestion.current = resetKey;
+    listScroll.current = 0;
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [resetKey, scrollerRef]);
+
   useLayoutEffect(() => {
     if (!onMap && columnRef.current) columnRef.current.scrollTop = listScroll.current;
   }, [onMap]);
@@ -729,7 +776,7 @@ function PublicApp() {
     <>
       <span
         className={
-          `found-count${!onMap && (slotLine || openCounts.more > 0) ? ' found-count-line' : ''}` +
+          `found-count${!onMap && (slotLine || lateFix || openCounts.more > 0) ? ' found-count-line' : ''}` +
           `${!onMap && slotLine ? ' found-count-long' : ''}`
         }
         role="status"
@@ -750,6 +797,12 @@ function PublicApp() {
             <button className="location-link" type="button" onClick={list.retry} disabled={list.loading && list.problem === 'failed'}>
               {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}
             </button>
+          </span>
+        ) : lateFix ? (
+          // The visitor was already using the list when their location came:
+          // no card moves until they tap this.
+          <span className="found-line">
+            <button className="location-link" type="button" onClick={showNearest}>Show nearest first</button>
           </span>
         ) : openCounts.more > 0 ? (
           // Places have opened since the list was worked out. The button
@@ -838,7 +891,7 @@ function PublicApp() {
           className="search-input"
           type="search"
           placeholder="Search name, service, or ZIP"
-          value={query}
+          value={typed}
           ref={searchRef}
           onChange={(e) => setQuery(e.target.value)}
           // On a phone Enter means "done typing": the keyboard closes and the
@@ -891,7 +944,8 @@ function PublicApp() {
           onRadius={setRadius}
           busy={locating}
           error={locationError}
-          onUseDevice={useDeviceLocation}
+          // With a fix already in hand, asking again is asking for it.
+          onUseDevice={lateFix ? showNearest : useDeviceLocation}
           onUseZip={useZip}
           askZip={askZip}
           // Back leaves the form, and the sentence about the ZIP with it.
@@ -1006,6 +1060,8 @@ function PublicApp() {
         onShowOpen={showOpenNow}
         onShowClosed={showClosed}
         listRef={listRef}
+        resetKey={resetKey}
+        scrollerRef={scrollerRef}
         onSelectResource={selectResource}
         selectedResource={selectedResource}
         onShowDetail={showDetail}
@@ -1109,7 +1165,7 @@ function PublicApp() {
         </main>
       )}
 
-      {activeTab === 'map' && mapMode === 'split' && !narrow && (
+      {activeTab === 'map' && split && (
         <div className="main-container">
           <div className="sidebar" style={{ width: sidebarWidth }}>
               {findControls}

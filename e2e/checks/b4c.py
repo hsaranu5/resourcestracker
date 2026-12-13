@@ -3,7 +3,7 @@ at the row's start; under 600 px tall the header and the crisis strip are 49 px
 and the card's badge stands above its name (by CSS alone). All layout, so it is
 measured in a browser at the time fixed at Monday 10:00 and with the frozen list.
 One page load serves several sizes: the state survives page.set_viewport_size."""
-from harness import check, set_zip
+from harness import check, nall, set_zip
 from checks.b3 import MON_1000, SUN_2200, chip, set_radius
 from checks.b1 import open_without_script
 
@@ -118,11 +118,11 @@ def radius_select(h):
         # It is the first control of the row, and the old pills are gone.
         assert page.locator('.location-bar-settled').evaluate('e => e.firstElementChild.tagName') == 'SELECT'
         assert page.locator('.radius-pill').count() == 0
-        before = page.locator('.resource-item').count()
+        before = nall(page)
         select.select_option('1')
         page.wait_for_timeout(300)
         assert select.input_value() == '1'
-        after = page.locator('.resource-item').count()
+        after = nall(page)
         assert after < before, (before, after)
         miles = page.evaluate("""[...document.querySelectorAll('.resource-item .distance')]
           .map((d) => parseFloat(d.textContent)).filter((n) => !Number.isNaN(n))""")
