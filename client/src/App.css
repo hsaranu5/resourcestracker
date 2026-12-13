@@ -368,6 +368,71 @@ body {
   white-space: nowrap;
 }
 
+/* B3g: the line at night. One button (or, with nobody to call, one sentence),
+   at least 48 px tall: the sentence over the action. The action is the bold
+   one in the accent colour, so a scanning eye lands on it first. */
+.night-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 4px 0 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: left;
+}
+
+button.night-line {
+  cursor: pointer;
+}
+
+.night-line-plain {
+  padding: 5px 2px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.night-action {
+  position: relative;
+  padding-right: 18px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.night-chevron {
+  position: absolute;
+  right: 2px;
+  top: 5px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.night-line[aria-expanded="true"] .night-chevron {
+  top: 8px;
+  transform: rotate(-135deg);
+}
+
+.list-group-head.night-head {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .show-closed {
   display: block;
   margin: 16px auto;

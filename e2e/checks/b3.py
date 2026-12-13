@@ -1085,3 +1085,224 @@ def order_stays_put_on_the_tick(h):
         chip(page, 'All').click()
         page.wait_for_timeout(300)
         assert page.evaluate(NAMES) != names
+
+
+# ---------------------------------------------------------------------------
+# B3g: the line at night. The rules are unit-tested (client/src/night.test.js);
+# these check the line's height and where it stands, the tap, the keyboard, its
+# colours, and the clock. Whether it ends above the nav at the study's phone
+# sizes is B4's and B4c's: the head above it is rebuilt there (Q0), so this
+# run prints where it ends and asserts only what it can hold.
+
+SUN_0300 = '2026-12-20T09:00:00+00:00'    # Sunday 03:00 (the 20th)
+NIGHT_SIZES = ((390, 664), (375, 667), (360, 640), (320, 568))
+NIGHT = '.resource-list > .night-line'
+NIGHT_BOX = """() => { const l = document.querySelector('.resource-list > .night-line');
+  const nav = document.querySelector('.bottom-nav');
+  const r = l.getBoundingClientRect();
+  return {tag: l.tagName, top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height,
+    nav: nav ? nav.getBoundingClientRect().top : null, docW: document.documentElement.scrollWidth,
+    first: document.querySelector('.resource-list').firstElementChild === l, inner: window.innerWidth,
+    clipped: l.scrollWidth > l.clientWidth + 1, text: l.textContent.replace(/\\s+/g, ' ').trim()}; }"""
+
+
+def night_text(page):
+    return ' '.join(page.locator(NIGHT).inner_text().split())
+
+
+@check('B3g at Sun 22:00 and Sun 03:00 the list\'s first element is the line "(19)", 48 px tall at 390, 375, 360 and 320 px with nothing sideways or cut', live=False)
+def night_line_first_and_fits(h):
+    got = {}
+    for clock in (SUN_2200, SUN_0300):
+        for size in NIGHT_SIZES:
+            if clock == SUN_0300 and size != (390, 664):
+                continue
+            with h.session(phone=True, fixture=True, clock=clock, viewport=size) as s:
+                page = s.open()
+                skip(page)
+                box = page.evaluate(NIGHT_BOX)
+                assert box['first'], (clock, size)
+                assert box['tag'] == 'BUTTON'
+                assert box['text'] == 'No walk-in place is listed as open now. See who to call now (19)', box['text']
+                assert 47 <= box['height'] <= 49, (size, box)
+                assert box['left'] >= 0 and box['right'] <= size[0] and box['docW'] <= size[0], (size, box)
+                assert not box['clipped'], (size, box)
+                assert page.locator(NIGHT).get_attribute('aria-expanded') == 'false'
+                first = rect(page, '.resource-item')
+                assert 0 <= first['top'] - box['bottom'] <= 12, (size, box, first)
+                got[(clock[11:16], size)] = (round(box['height']), round(box['bottom']), round(box['nav']) if box['nav'] else None)
+    print('B3g line height, bottom, nav top: ' + str(got))
+
+
+@check('B3g a tap opens 2 + 17 cards right under the line, the line does not move, the phone-only group drops 19, no card twice; a second tap closes it', live=False)
+def night_line_opens(h):
+    for phone, size in ((True, (390, 664)), (False, (1280, 800))):
+        with h.session(phone=phone, fixture=True, clock=SUN_2200, viewport=size) as s:
+            page = s.open()
+            skip(page)
+            names_before = page.evaluate(NAMES)
+            head = page.evaluate("""() => { const h = [...document.querySelectorAll('.list-group-head')]
+              .find(e => /^Call or text/.test(e.textContent)); return h.textContent; }""")
+            # The tap may scroll the page to the line; measure from the list's own top.
+            mine = "() => { const l = document.querySelector('.night-line').getBoundingClientRect(); return [l.top - document.querySelector('.resource-list').getBoundingClientRect().top, l.height]; }"
+            before = page.evaluate(mine)
+            page.locator(NIGHT).click()
+            page.wait_for_timeout(250)
+            after = page.evaluate(mine)
+            assert abs(after[0] - before[0]) <= 1 and abs(after[1] - before[1]) <= 1, (before, after)
+            assert page.locator(NIGHT).get_attribute('aria-expanded') == 'true'
+            opened = page.evaluate("""() => { const r = document.querySelector('#night-cards');
+              return {under: document.querySelector('.night-line').nextElementSibling === r,
+                heads: [...r.querySelectorAll('h2')].map(e => e.textContent),
+                names: [...r.querySelectorAll('h3')].map(e => e.textContent),
+                status: [...r.querySelectorAll('.resource-item')].map(e => e.querySelector('.badge-row .badge').textContent)}; }""")
+            assert opened['under']
+            assert opened['heads'] == ['For a bed tonight, call first', 'Answering now'], opened['heads']
+            assert len(opened['names']) == 19, len(opened['names'])
+            assert opened['names'][:2] == ['Hotline for the Homeless', 'Project 10/20 Cold Weather Shelter'], opened['names'][:3]
+            assert opened['names'][2].startswith('988') and opened['names'][3] == 'United Way 211', opened['names'][2:4]
+            assert 'Hope House' in opened['names']
+            assert all(re.match(r'^(Open 24/7|Hotline 24/7)$', t) for t in opened['status'][2:]), opened['status']
+            names = page.evaluate(NAMES)
+            assert len(names) == len(names_before) and len(set(names)) == len(names)
+            now_head = page.evaluate("""() => [...document.querySelectorAll('.list-group-head')]
+              .find(e => /^Call or text/.test(e.textContent)).textContent""")
+            was, now = (int(re.search(r'\((\d+)\)', t).group(1)) for t in (head, now_head))
+            assert now == was - 19, (head, now_head)
+            assert page.evaluate("document.documentElement.scrollWidth") <= size[0]
+            page.locator(NIGHT).click()
+            page.wait_for_timeout(250)
+            assert page.locator('#night-cards').count() == 0
+            assert page.evaluate(NAMES) == names_before
+
+
+@check('B3g with the keyboard: the line takes focus, Enter and Space open and close it, focus stays on it', live=False)
+def night_line_keyboard(h):
+    with h.session(phone=False, fixture=True, clock=SUN_2200, viewport=(1280, 800)) as s:
+        page = s.open()
+        skip(page)
+        page.locator(NIGHT).focus()
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(200)
+        assert page.locator(NIGHT).get_attribute('aria-expanded') == 'true'
+        assert page.evaluate("document.activeElement.className") == 'night-line'
+        page.keyboard.press('Space')
+        page.wait_for_timeout(200)
+        assert page.locator(NIGHT).get_attribute('aria-expanded') == 'false'
+        assert page.evaluate("document.activeElement.className") == 'night-line'
+        # Its name is the words on screen.
+        assert page.get_by_role('button', name='No walk-in place is listed as open now. See who to call now (19)').count() == 1
+
+
+@check('B3g "See who to call now" computes a heavier weight and a different colour than the sentence before it', live=False)
+def night_line_action_stands_out(h):
+    with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        got = page.evaluate("""() => { const a = document.querySelector('.night-action'), b = document.querySelector('.night-sentence');
+          const sa = getComputedStyle(a), sb = getComputedStyle(b);
+          return {a: [sa.fontWeight, sa.color, sa.fontSize], b: [sb.fontWeight, sb.color, sb.fontSize], text: a.textContent}; }""")
+        assert int(got['a'][0]) > int(got['b'][0]) and got['a'][1] != got['b'][1], got
+        assert got['text'] == 'See who to call now (19)'
+        print('B3g action vs sentence weight, colour, size: ' + str(got))
+
+
+@check('B3g with a radius the line names it: 48 px at 360 and wider, at most 64 at 320; Veterans and 25 mi is one sentence at most 50 px at 375x667 and 360x640', live=False)
+def night_line_with_a_radius(h):
+    got = {}
+    for size in ((375, 667), (360, 640), (320, 568)):
+        with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=size) as s:
+            page = s.open()
+            set_zip(page, '64127')
+            pill(page, 25).click()
+            page.wait_for_timeout(300)
+            box = page.evaluate(NIGHT_BOX)
+            assert box['first'] and box['tag'] == 'BUTTON', box
+            assert box['text'] == 'No walk-in place listed open within 25 mi. See who to call now (19)', box['text']
+            assert box['height'] <= (64.5 if size[0] <= 320 else 49), (size, box)
+            assert box['docW'] <= size[0] and not box['clipped'], (size, box)
+            got[('all', size)] = round(box['height'])
+            chip(page, 'Veterans').click()
+            page.wait_for_timeout(300)
+            box = page.evaluate(NIGHT_BOX)
+            assert box['text'] == 'No Veterans place listed open within 25 mi.', box['text']
+            assert box['tag'] == 'P'
+            assert box['height'] <= 50, (size, box)
+            assert box['docW'] <= size[0], (size, box)
+            got[('veterans', size)] = round(box['height'])
+    print('B3g line height with a radius: ' + str(got))
+
+
+@check('B3g the line stands aside under Crisis and Shelter, and with no filter at Mon 10:00; with Food at Sun 22:00 it has no button', live=False)
+def night_line_where_it_is_not(h):
+    with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        assert page.locator(NIGHT).count() == 1
+        for name in ('Crisis', 'Shelter'):
+            chip(page, name).click()
+            page.wait_for_timeout(250)
+            assert page.locator('.night-line').count() == 0, name
+        chip(page, 'Food').click()
+        page.wait_for_timeout(250)
+        assert night_text(page) == 'No Food place is listed as open now.'
+        assert page.locator('.night-line button, button.night-line').count() == 0
+    with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        assert page.locator('.night-line').count() == 0
+
+
+@check('B3g at Mon 10:00 with ZIP 64127 and Veterans, 5 mi shows "No Veterans place listed open within 5 mi." and 10 mi removes it; at Sun 22:00 the ZIP leaves the line first', live=False)
+def night_line_follows_the_radius(h):
+    with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        set_zip(page, '64127')
+        assert page.locator('.night-line').count() == 0
+        chip(page, 'Veterans').click()
+        pill(page, 5).click()
+        page.wait_for_timeout(300)
+        assert night_text(page) == 'No Veterans place listed open within 5 mi.', night_text(page)
+        pill(page, 10).click()
+        page.wait_for_timeout(300)
+        assert page.locator('.night-line').count() == 0
+    with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:
+        page = s.open()
+        set_zip(page, '64127')
+        assert page.evaluate("document.querySelector('.resource-list').firstElementChild.className") == 'night-line'
+        assert night_text(page) == 'No walk-in place listed open within 10 mi. See who to call now (19)'
+
+
+def night_places():
+    """Two walk-in places that open at 8:30 and one that never does, and a phone line, so the line shows at 08:29."""
+    swope = next(r for r in fixture() if r['id'] == 35)
+
+    def place(i, name, hours, **extra):
+        return {**swope, 'id': 900 + i, 'name': name, 'organization': name, 'type': 'food', 'hours': hours,
+                'slug': f'b3g-{i}', 'services': 'Meals', 'description': '', 'eligibility': '', **extra}
+    return [place(1, 'Early Door', 'Mon-Fri 8:30am-6pm'), place(2, 'Late Door', 'Mon-Fri 8:30am-6pm'),
+            place(3, 'Saturday Door', 'Sat 9am-1pm'),
+            place(4, 'Night Line', '24/7', address='Phone only', latitude=None, longitude=None, zip_code='')]
+
+
+@check('B3g at Mon 08:29 the line shows; at 08:31 it reads "Places have opened. Update the list" with every card where it was; a tap works the order out again', live=False)
+def night_line_places_opened(h):
+    for phone, size in ((True, (390, 664)), (False, (1280, 800))):
+        with h.session(phone=phone, resources=night_places(), viewport=size, running_clock=MON_0829) as s:
+            page = s.open()
+            skip(page)
+            assert night_text(page) == 'No walk-in place is listed as open now. See who to call now (1)', night_text(page)
+            before = page.evaluate(TOPS, 10)
+            box = rect(page, NIGHT)
+            page.clock.fast_forward('02:00')
+            page.wait_for_function("document.querySelector('.night-line .night-action').textContent === 'Update the list'", timeout=5000)
+            assert night_text(page) == 'Places have opened. Update the list', night_text(page)
+            assert page.evaluate(TOPS, 10) == before
+            after = rect(page, NIGHT)
+            assert abs(after['top'] - box['top']) <= 1 and abs(after['height'] - box['height']) <= 1, (box, after)
+            assert after['height'] >= 44
+            page.locator(NIGHT).click()
+            page.wait_for_timeout(300)
+            assert page.locator('.night-line').count() == 0
+            assert page.evaluate(NAMES)[:2] == ['Early Door', 'Late Door']
+            assert page.evaluate("document.activeElement.className").startswith('resource-list')

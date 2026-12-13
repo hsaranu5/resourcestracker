@@ -6,6 +6,7 @@ import BottomNav from './components/BottomNav';
 import MapView, { tilesNeedDarkFilter } from './components/MapView';
 import { createSearch } from './search';
 import { SearchContext, currentClock } from './clock';
+import { nightLine, useNightStale } from './night';
 import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
 import { orderByOpen, closestAreClosed } from './order';
 import ResourceList, { ListLead } from './components/ResourceList';
@@ -399,6 +400,23 @@ function PublicApp() {
     [showDistance, openNowOn, category, found, asked]
   );
 
+  // No place to walk into reads open (B3g): one line says so and opens who to
+  // call now. Worked out at the moments the order is (never on the clock's
+  // tick); useNightStale says only that a place has opened since. B3a's
+  // lines stand above it, and B3c's and B3f's sentences can't meet it: theirs
+  // need the switch on, or a place that is open.
+  const hasLead = Boolean(lead);
+  const night = useMemo(
+    () => (openNowOn || hasLead ? null : nightLine(
+      { rows: filtered, category, radius, showDistance, query },
+      currentClock(),
+      asked
+    )),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- "Update the list" re-asks on purpose
+    [openNowOn, hasLead, filtered, category, radius, showDistance, query, asked, openAgain]
+  );
+  const nightStale = useNightStale(night, asked);
+
   // Closest matches are not what was asked for: the usage record says 0
   // found, so the admin's list of missing words keeps filling.
   // (before the "Open now" switch: "food open now" at night did find food.)
@@ -526,6 +544,13 @@ function PublicApp() {
   const showOpened = () => {
     setOpenAgain((n) => n + 1);
     if (countRef.current) countRef.current.focus({ preventScroll: true });
+  };
+
+  // "Update the list": a place has opened since the line was worked out. The
+  // button leaves with the tap (the line goes), so focus goes to the list.
+  const updateNight = () => {
+    setOpenAgain((n) => n + 1);
+    if (listRef.current) listRef.current.focus({ preventScroll: true });
   };
 
   const showOffer = () => {
@@ -757,6 +782,9 @@ function PublicApp() {
         closedCount={openSplit ? openSplit.hidden.length : 0}
         nothingOpen={nothingOpen}
         closestClosed={closestClosed && !lead}
+        night={night}
+        nightStale={nightStale}
+        onNightUpdate={updateNight}
         onShowOpen={showOpenNow}
         onShowClosed={showClosed}
         listRef={listRef}

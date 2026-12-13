@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../icons';
 import {
   categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours, telHref
@@ -9,6 +9,7 @@ import { isPhone } from '../device';
 import { track } from '../usage';
 import { OUTSIDE, offerLabel } from '../empty';
 import { NOTHING_OPEN, closedLabel } from '../openNow';
+import { BED_HEAD, ANSWERING_HEAD, SEE_WHO, OPENED_LEAD, OPENED_ACTION } from '../night';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
 const OPENS = /(?:· |: )opens /;
@@ -102,11 +103,17 @@ const ResourceList = ({
   // With a location set and the three closest places closed (B3f): the row
   // above the cards, and what its button does.
   closestClosed = false,
+  // With no walk-in place open (B3g): the line, its cards, whether a place has
+  // opened since it was worked out, and what the tap on that does.
+  night = null,
+  nightStale = false,
+  onNightUpdate,
   onShowOpen,
   onShowClosed,
   listRef
 }) => {
   const itemRefs = useRef({});
+  const [nightOpen, setNightOpen] = useState(false);
 
   // Tapping a pin on the map brings its card into view here — the mirror of
   // a list click flying the map to the pin.
@@ -115,6 +122,9 @@ const ResourceList = ({
       itemRefs.current[selectedResource.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [selectedResource]);
+
+  // The line leaves with its filters; when it comes back it starts closed.
+  useEffect(() => { if (!night) setNightOpen(false); }, [night]);
 
   // Nothing at all: the lead above the list (ListLead) says why and what to do.
   const later = callFirst || [];
@@ -126,7 +136,12 @@ const ResourceList = ({
   // A walk-in place whose coordinates we lack is not one of them: it stays in
   // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
-  const phoneOnly = resources.filter(isPhoneOnly);
+  // The cards the night line has opened move up under it, they are not shown
+  // twice: the phone-only block below leaves them out.
+  const moved = night && nightOpen
+    ? new Set([...night.bed, ...night.answering].map((r) => r.id))
+    : null;
+  const phoneOnly = resources.filter((r) => isPhoneOnly(r) && !(moved && moved.has(r.id)));
   // The call-first group holds both kinds, places you can go to first.
   const laterPlaced = later.filter((r) => !isPhoneOnly(r));
   const laterPhone = later.filter(isPhoneOnly);
@@ -266,6 +281,40 @@ const ResourceList = ({
 
   return (
     <div className="resource-list" ref={listRef} tabIndex={listRef ? -1 : undefined}>
+      {night && (
+        <>
+          {nightStale ? (
+            <button type="button" className="night-line" onClick={onNightUpdate}>
+              <span className="night-sentence">{OPENED_LEAD}</span>{' '}
+              <strong className="night-action">{OPENED_ACTION}</strong>
+            </button>
+          ) : night.count > 0 ? (
+            <button
+              type="button"
+              className="night-line"
+              aria-expanded={nightOpen}
+              aria-controls="night-cards"
+              onClick={() => setNightOpen((open) => !open)}
+            >
+              <span className="night-sentence">{night.sentence}</span>{' '}
+              <strong className="night-action">
+                {SEE_WHO} ({night.count})
+                <span className="night-chevron" aria-hidden="true" />
+              </strong>
+            </button>
+          ) : (
+            <p className="night-line night-line-plain">{night.sentence}</p>
+          )}
+          {nightOpen && night.count > 0 && (
+            <div id="night-cards">
+              {night.bed.length > 0 && <h2 className="list-group-head night-head">{BED_HEAD}</h2>}
+              {night.bed.map(card)}
+              {night.answering.length > 0 && <h2 className="list-group-head night-head">{ANSWERING_HEAD}</h2>}
+              {night.answering.map(card)}
+            </div>
+          )}
+        </>
+      )}
       {closestClosed && (
         <div className="closest-closed">
           <p className="closest-closed-text">The 3 closest are closed.</p>
