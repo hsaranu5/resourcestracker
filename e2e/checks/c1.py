@@ -72,15 +72,31 @@ def keeps_place(h):
                 stood = page.evaluate("s => document.querySelector(s).scrollTop", scroller)
                 assert abs(stood - 3000) <= 5, stood
                 for _ in range(2):
+                    # On a phone the list's bar stands where the nav was that deep (C4c).
+                    if phone:
+                        page.locator('.list-bar button', has_text='Search & filters').tap()
+                        page.wait_for_selector('.list-bar', state='detached')
                     community(page)
                     pause(page, 0.4)
                     find(page)
                     pause(page, 0.4)
                     now = page.evaluate("s => document.querySelector(s).scrollTop", scroller)
                     assert abs(now - stood) <= 5, f'{size} {scroller}: {stood} -> {now}'
+                    assert page.locator('.list-bar').count() == (1 if phone else 0)
                 if not phone:
                     same_pins(before, page.evaluate(PINS), scroller)
             visits = 2 if phone else 4
+            if phone:
+                # Another question in between: the list is at its top.
+                page.locator('.list-bar button', has_text='Search & filters').tap()
+                page.locator('.chip', has_text='Food').tap()
+                pause(page, 0.5)
+                community(page)
+                pause(page, 0.4)
+                find(page)
+                pause(page, 0.4)
+                assert page.evaluate("s => document.querySelector(s).scrollTop", scroller) == 0
+                visits += 1
             assert len(asked) == visits and all(EVENTS.search(u) for u in asked), asked
 
 

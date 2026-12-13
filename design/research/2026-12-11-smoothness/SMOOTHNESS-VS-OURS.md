@@ -1504,7 +1504,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] (j) a drag on the map pans it
   - [ ] (l) at 667×375 the card and the selected marker are both fully visible above the bottom nav and don't overlap
   - [ ] (k) `document.activeElement` is the card's heading after a pin tap, the pin after ×, and the listed card's Details after "Show in list", never `body`
-- **C4c Phone bottom bar** (`App.js:335-342`, `App.css:1495-1535`).
+- **C4c Phone bottom bar** (`App.js:335-342`, `App.css:1495-1535`). As built: the bar and the bottom nav are one component, `components/ListBar.js`, which keeps its own state, so the swap never draws the list again in the middle of a scroll; an IntersectionObserver watches the head, and App has it measure once more right after it puts a scroll back, so the nav isn't painted first. A browser without the observer keeps the nav. Only a keyboard's focus holds the nav; a tap on Find leaves focus there too and must not. The focus goes on to the head's takeaway button when someone scrolls up with it in the bar, and closing the takeaway gives it back to the bar's "Take N" when the bar is up. On a phone on its side the bar is 45 px tall, as the nav is, also at 844×390 where there is no nav.
 
   **Build.**
   - At ≤ 900 px a bar fixed at the screen's bottom appears on the list when `.find-head` has scrolled fully out of view; where there is a bottom nav (≤ 768 px) the bar takes its place at the same height, instead of two stacked bars taking 120 px of a small screen.

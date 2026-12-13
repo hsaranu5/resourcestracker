@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
-import BottomNav from './components/BottomNav';
+import ListBar from './components/ListBar';
 import LazyMap from './components/LazyMap';
 import { createSearch } from './search';
 import { SearchContext, currentClock, refreshClock } from './clock';
@@ -768,6 +768,10 @@ function PublicApp() {
   // hidden list can't hold a scroll in every browser).
   const columnRef = useRef(null);
   const listScroll = useRef(0);
+  // Where the list stood when "Search & filters" took it to the top (C4c), until
+  // it is scrolled again or asked something else.
+  const jumpedFrom = useRef(null);
+  const barRef = useRef(null);
   const showMapSide = () => {
     if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
     // The map opens on its own view; a card opened on the list long ago must
@@ -776,9 +780,10 @@ function PublicApp() {
     askedFor.current = null;
     // Not while a close is still going back through history: the tap is lost,
     // as a double tap on Done is.
-    if (!sheets.open('map')) return;
+    if (!sheets.open('map')) return false;
     track('tab', { label: 'map_view' });
     setPhoneView('map');
+    return true;
   };
   // Every way off the Map side (List, "See the list", a tab tap, the screen
   // turning wide) goes back through the entry Map pushed; `then` runs once
@@ -791,6 +796,23 @@ function PublicApp() {
   const seeList = () => {
     showListSide();
     if (listHalfRef.current) listHalfRef.current.focus({ preventScroll: true });
+  };
+  // The bar's own buttons go with it, so each hands the focus on: to the search
+  // row, not the field, or a keyboard would come up over the chips.
+  const mapHalfRef = useRef(null);
+  const searchRowRef = useRef(null);
+  const mapFromBar = () => {
+    if (showMapSide() && mapHalfRef.current) mapHalfRef.current.focus({ preventScroll: true });
+  };
+  const showFilters = () => {
+    const column = columnRef.current;
+    if (!column) return;
+    jumpedFrom.current = column.scrollTop;
+    column.scrollTop = 0;
+    if (searchRowRef.current) searchRowRef.current.focus({ preventScroll: true });
+  };
+  const columnScrolled = () => {
+    if (columnRef.current && columnRef.current.scrollTop > 4) jumpedFrom.current = null;
   };
   // Another question, another list: it is drawn from its first 40 cards
   // (listWindow.js) and seen from its top. Otherwise the old offset would be
@@ -807,18 +829,20 @@ function PublicApp() {
     if (lastQuestion.current === resetKey) return;
     lastQuestion.current = resetKey;
     listScroll.current = 0;
+    jumpedFrom.current = null;
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }, [resetKey, scrollerRef]);
 
   const listShown = activeTab === 'map' && !onMap;
   useLayoutEffect(() => {
     if (listShown && scrollerRef.current) scrollerRef.current.scrollTop = listScroll.current;
+    if (listShown && barRef.current) barRef.current.look();
     // only when the list comes back on screen, never because the layout changed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listShown]);
 
   // The takeaway covers the page, which stays as it was beneath (C3). When it
-  // closes, focus goes back to its button. Printing hides the page, and a
+  // closes, focus goes back to its button, the bar's when that is up (C4c). Printing hides the page, and a
   // hidden list can't hold its scroll in every browser, so that is put back
   // too, unless a turned tablet has drawn another list since.
   const takeRef = useRef(null);
@@ -827,6 +851,7 @@ function PublicApp() {
     if (showTakeaway || !takenFrom.current) return;
     if (takenFrom.current === scrollerRef.current) scrollerRef.current.scrollTop = listScroll.current;
     takenFrom.current = null;
+    if (barRef.current && barRef.current.focusTake()) return;
     if (takeRef.current) takeRef.current.focus({ preventScroll: true });
   }, [showTakeaway, scrollerRef]);
 
@@ -988,6 +1013,7 @@ function PublicApp() {
           type="button"
           className={`view-half${onMap ? ' view-half-on' : ''}`}
           aria-pressed={onMap}
+          ref={mapHalfRef}
           onClick={showMapSide}
         >
           Map
@@ -1000,7 +1026,7 @@ function PublicApp() {
 
   const findControls = (
     <div className={`find-controls${onMap ? ' find-controls-away' : ''}`}>
-      <div className="search-row">
+      <div className="search-row" role="group" aria-label="Search and filters" tabIndex={-1} ref={searchRowRef}>
         <Icon name="search" size={14} className="search-glyph" />
         <input
           className="search-input"
@@ -1093,7 +1119,10 @@ function PublicApp() {
   const changeTab = (tab) => {
     if (tab === activeTab) return;
     // From the Map side the list's place was kept when Map was tapped.
-    if (listShown && scrollerRef.current) listScroll.current = scrollerRef.current.scrollTop;
+    if (listShown && scrollerRef.current) {
+      listScroll.current = jumpedFrom.current != null ? jumpedFrom.current : scrollerRef.current.scrollTop;
+      jumpedFrom.current = null;
+    }
     if (communityShown && communityRef.current) communityScroll.current = communityRef.current.scrollTop;
     const go = () => {
       track('tab', { label: tab });
@@ -1278,6 +1307,7 @@ function PublicApp() {
         <main
           className={`find-column${onMap ? ' find-column-map' : ''}${activeTab === 'map' ? '' : ' tab-away'}`}
           ref={columnRef}
+          onScroll={columnScrolled}
         >
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
@@ -1417,7 +1447,19 @@ function PublicApp() {
         </main>
       )}
 
-      <BottomNav activeTab={activeTab} onTabChange={changeTab} />
+      <ListBar
+        ref={barRef}
+        columnRef={columnRef}
+        shown={narrow && listShown}
+        still={showTakeaway}
+        ticked={ticked}
+        onFilters={showFilters}
+        onMap={mapFromBar}
+        onTake={openTakeaway}
+        onFocusLost={() => { if (takeRef.current) takeRef.current.focus({ preventScroll: true }); }}
+        activeTab={activeTab}
+        onTabChange={changeTab}
+      />
 
       {detailResource && (
         <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={closeDetail} />

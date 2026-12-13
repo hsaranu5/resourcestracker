@@ -31,6 +31,11 @@ def tab_switch_scroll(h):
         pause(page, 0.3)
         before = page.evaluate("document.querySelector('.find-column').scrollTop")
         assert before == 3000, before
+        # That deep the list's bar stands where the nav was (C4c); a site without it yet keeps the nav.
+        filters = page.locator('.list-bar button', has_text='Search & filters')
+        if filters.count():
+            filters.tap()
+            page.wait_for_selector('.list-bar', state='detached')
         page.locator('.bottom-nav button', has_text='Community').tap()
         page.wait_for_selector('.segmented')
         page.locator('.bottom-nav button', has_text='Find').tap()
