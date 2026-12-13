@@ -14,7 +14,6 @@ import { bedLinks } from './bed';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
-import AdminApp from './components/AdminApp';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
@@ -26,6 +25,7 @@ import { useOnline } from './online';
 import { useNarrow } from './narrow';
 import { useHistorySheet } from './historySheet';
 import { loadZipTable } from './zipTable';
+import { loadChunk } from './loadChunk';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
 import {
@@ -92,8 +92,58 @@ const CountStatus = ({ text }) => {
   return <span className="visually-hidden count-status" role="status">{said}</span>;
 };
 
+// The admin console is most of the script and is the owner's tool, so a
+// visitor's page never downloads it: it is fetched only on /admin, as its own
+// file (loadChunk.js tells "no connection" from "page out of date").
+const loadAdmin = (retry) =>
+  loadChunk(() => import(/* webpackChunkName: "admin" */ './components/AdminApp'), { retry })
+    .then((module) => module.default || module);
+
+// The words show before the console's own stylesheet exists, so they use the
+// classes that stay in App.css (.admin-app, .admin-main, .admin-intro).
+const AdminLoader = () => {
+  // { Admin } once loaded; { problem: 'failed' | 'stale' } when it could not be.
+  const [state, setState] = useState({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState({});
+    loadAdmin(attempt > 0).then(
+      (Admin) => { if (live) setState({ Admin }); },
+      (error) => { if (live) setState({ problem: error && error.stale ? 'stale' : 'failed' }); }
+    );
+    return () => { live = false; };
+  }, [attempt]);
+
+  if (state.Admin) return <state.Admin />;
+  const buttonStyle = { width: 'auto', minHeight: 44, padding: '0 20px' };
+  return (
+    <div className="admin-app">
+      <main className="admin-main">
+        {!state.problem && <p className="admin-intro" role="status">Loading the admin page…</p>}
+        {state.problem === 'stale' && (
+          <p className="admin-intro" role="alert">
+            This page is out of date.{' '}
+            <button className="form-button" style={buttonStyle} type="button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </p>
+        )}
+        {state.problem === 'failed' && (
+          <p className="admin-intro" role="alert">
+            Couldn't load the admin page.{' '}
+            <button className="form-button" style={buttonStyle} type="button" onClick={() => setAttempt((n) => n + 1)}>
+              Retry
+            </button>
+          </p>
+        )}
+      </main>
+    </div>
+  );
+};
+
 function App() {
-  if (IS_ADMIN) return <AdminApp />;
+  if (IS_ADMIN) return <AdminLoader />;
   return <PublicApp />;
 }
 

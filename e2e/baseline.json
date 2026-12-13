@@ -6,5 +6,9 @@
   "firstVisitRequests": 12,
   "measuredAt": "2026-12-12",
   "measuredOn": "https://checkpointkc.com",
-  "note": "Sizes of the build at commit 0518d94 (code as 435a12c). Not overwritten by later items."
+  "note": "Sizes of the build at commit 0518d94 (code as 435a12c). Not overwritten by later items.",
+  "mainJsBeforeLazy": 638567,
+  "mainJsLazyAdmin": 517895,
+  "adminCss": 16906,
+  "lazyAdminNote": "B5 (2026-12-12): plain npm run build before and after the admin console became its own file; raw bytes, before gzip. mainJs and mainCss above are Q0's and are not changed."
 }
