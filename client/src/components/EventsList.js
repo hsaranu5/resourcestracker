@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useImperativeHandle, forwardRef } from 'react';
+import React, { memo, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
 import {
@@ -24,13 +24,15 @@ const fetchEvents = (signal) => {
   return axios.get(`${API_URL}/community/events`, { params: { to }, signal }).then((res) => res.data.events || []);
 };
 
-const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = false }, ref) => {
+// `shown`: whether it is on screen. It stays mounted while it isn't (C1) and
+// asks again each time it is. `memo`, so typing on Find doesn't redraw it.
+const EventsList = memo(forwardRef(({ userLocation, showDistance = false, canWalk = false, shown = true }, ref) => {
   const [category, setCategory] = useState('all');
 
   // The server keeps a start-only event for 48 hours; its Kansas City day
   // decides here (lib.js eventOver), each time the list is worked out, so a
   // saved copy or rows a failed refresh left on screen drop what has ended.
-  const list = useServerList('events', fetchEvents);
+  const list = useServerList('events', fetchEvents, shown);
   const events = list.rows || NONE;
   useImperativeHandle(ref, () => ({ refresh: list.retry }));
 
@@ -178,6 +180,6 @@ const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = f
       ))}
     </div>
   );
-});
+}));
 
 export default EventsList;

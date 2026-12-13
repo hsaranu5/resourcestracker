@@ -1401,7 +1401,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with `sessionStorage` throwing, a report is still posted and thanked; with a mocked 503, a mocked 204 and a request that never answers, the row says it didn't go through and never thanks; `node --test`: a failing insert gives 503 for a report and 204 for a `visit`
 
 **Group C — nothing resets behind your back**
-- **C1 Keep tabs mounted** (`App.js:436-496,511-515`, `EventsList.js:34-35`, `CommunityPosts.js`).
+- **C1 Keep tabs mounted** (`App.js:436-496,511-515`, `EventsList.js:34-35`, `CommunityPosts.js`). As built: `useServerList` takes `shown`; it asks only while its list is on screen and again each time it comes back, and an answer that was held back goes in while the list is away. App keeps each tab's scroll itself, because not every browser keeps it under `display: none`, and re-reads the shared clock as Community shows, so a post that expired while the device slept is gone at once. `MapView` measures itself again when shown (`invalidateSize`).
 
   **Build.**
   - Mount Community on its first visit, then keep both tabs mounted and hide the inactive one with a class that sets `display: none !important` (the `hidden` attribute loses to `.main-container { display: flex }`, `App.css:123-124`).

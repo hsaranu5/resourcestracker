@@ -23,7 +23,7 @@ def none_above_fold(h):
         print(f'Q0 cards starting above the bottom nav at 390x664: {above}')
 
 
-@check('Q0 baseline: tab switch loses the list scroll (3000 -> 0)')
+@check('Q0 baseline: a tab switch keeps the list scroll at 3000 (was: lost it, 3000 -> 0; C1 flipped this)')
 def tab_switch_scroll(h):
     with h.session() as s:
         page = s.open()
@@ -37,7 +37,7 @@ def tab_switch_scroll(h):
         page.wait_for_selector('.resource-item')
         pause(page, 0.5)
         after = page.evaluate("document.querySelector('.find-column').scrollTop")
-        assert after == 0, f'scrollTop {after} (C1 flips this check)'
+        assert abs(after - 3000) <= 5, f'scrollTop {after}'
 
 
 @check('Q0 baseline: Back from a detail closes the sheet and stays on the site (was: leaves it; D1a flipped this)')

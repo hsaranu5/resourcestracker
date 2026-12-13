@@ -5,7 +5,7 @@ import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import LazyMap from './components/LazyMap';
 import { createSearch } from './search';
-import { SearchContext, currentClock } from './clock';
+import { SearchContext, currentClock, refreshClock } from './clock';
 import { nightLine, useNightStale } from './night';
 import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
 import { orderByOpen, closestAreClosed } from './order';
@@ -202,6 +202,10 @@ function PublicApp() {
   const [phoneView, setPhoneView] = useState('list');
   const onMap = narrow && phoneView === 'map';
   const [sidebarWidth, setSidebarWidth] = useState(420);
+  // Both tabs stay mounted once seen and the one left is hidden (C1), so each
+  // keeps its place. Community is first built when it is first opened: a
+  // visitor who stays on Find makes no request for it.
+  const [communityOpened, setCommunityOpened] = useState(false);
   const [communityView, setCommunityView] = useState('events');
   const [category, setCategory] = useState('all');
   const [radius, setRadius] = useState(DEFAULT_RADIUS);
@@ -235,8 +239,6 @@ function PublicApp() {
     else if (layer === 'takeaway') setShowTakeaway(false);
     else if (layer === 'map') setPhoneView('list');
   });
-  const postsRef = useRef(null);
-  const eventsRef = useRef(null);
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
   const shownCount = useRef(0); // what the visitor can see, for the search report
   const printCount = useRef(0);
@@ -706,8 +708,9 @@ function PublicApp() {
   const mapCountText = !list.rows ? '' : `${mapped.length} ${categoryWord}${openNowOn ? ' open now' : ''}`;
   const saidCount = onMap ? mapCountText : countText;
 
-  // Tapping Map keeps where the list was scrolled to, and List puts it back
-  // (the list is hidden, not unmounted, but a hidden list can't hold a scroll).
+  // Tapping Map or another tab keeps where the list was scrolled to, and
+  // coming back puts it there again (the list is hidden, not unmounted, but a
+  // hidden list can't hold a scroll in every browser).
   const columnRef = useRef(null);
   const listScroll = useRef(0);
   const showMapSide = () => {
@@ -750,15 +753,30 @@ function PublicApp() {
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }, [resetKey, scrollerRef]);
 
+  const listShown = activeTab === 'map' && !onMap;
   useLayoutEffect(() => {
-    if (!onMap && columnRef.current) columnRef.current.scrollTop = listScroll.current;
-  }, [onMap]);
+    if (listShown && scrollerRef.current) scrollerRef.current.scrollTop = listScroll.current;
+    // only when the list comes back on screen, never because the layout changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listShown]);
+
+  // Community keeps its place the same way. What has ended or expired is gone
+  // the moment it is shown, not at the shared clock's next minute.
+  const communityRef = useRef(null);
+  const communityScroll = useRef(0);
+  const communityShown = activeTab === 'community';
+  useLayoutEffect(() => {
+    if (communityShown && communityRef.current) communityRef.current.scrollTop = communityScroll.current;
+  }, [communityShown]);
+  useLayoutEffect(() => {
+    if (communityShown) refreshClock();
+  }, [communityShown, communityView]);
+
   // A tablet turned across the line comes back to the list, from either side.
   // With a place's details open the map stays under them, because someone is
   // reading them; it closes with them (closeDetail).
   useEffect(() => {
     if (narrow) return;
-    listScroll.current = 0;
     if (phoneView === 'map' && !detail && !showTakeaway) leaveMap();
     // leaveMap only reads the controller, which never changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -976,16 +994,19 @@ function PublicApp() {
   );
 
   const changeTab = (tab) => {
+    if (tab === activeTab) return;
+    // From the Map side the list's place was kept when Map was tapped.
+    if (listShown && scrollerRef.current) listScroll.current = scrollerRef.current.scrollTop;
+    if (communityShown && communityRef.current) communityScroll.current = communityRef.current.scrollTop;
     const go = () => {
-      if (tab !== activeTab) track('tab', { label: tab });
-      // A column that is built anew starts at the top.
-      listScroll.current = 0;
+      track('tab', { label: tab });
+      if (tab === 'community') setCommunityOpened(true);
       setActiveTab(tab);
     };
     // Leaving the Map side by another tab closes it first, so no hidden layer
     // keeps an entry; the tab switches once history has settled. Back itself
     // never switches tabs.
-    if (tab !== activeTab && phoneView === 'map') leaveMap(go); else go();
+    if (phoneView === 'map') leaveMap(go); else go();
   };
 
   const pickCategory = (key) => {
@@ -1090,6 +1111,7 @@ function PublicApp() {
         onShowDetail={showDetail}
         theme={theme}
         compact={compact}
+        shown={activeTab === 'map'}
       />
       {!online && <p className="map-offline">Map needs a connection. The list still works.</p>}
     </>
@@ -1129,8 +1151,11 @@ function PublicApp() {
           in, these numbers are on screen. */}
       <CrisisStrip resources={resources} />
 
-      {activeTab === 'map' && (mapMode === 'mini' || narrow) && (
-        <main className={`find-column${onMap ? ' find-column-map' : ''}`} ref={columnRef}>
+      {(mapMode === 'mini' || narrow) && (
+        <main
+          className={`find-column${onMap ? ' find-column-map' : ''}${activeTab === 'map' ? '' : ' tab-away'}`}
+          ref={columnRef}
+        >
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -1165,8 +1190,8 @@ function PublicApp() {
         </main>
       )}
 
-      {activeTab === 'map' && split && (
-        <div className="main-container">
+      {split && (
+        <div className={`main-container${activeTab === 'map' ? '' : ' tab-away'}`}>
           <div className="sidebar" style={{ width: sidebarWidth }}>
               {findControls}
             {resourceList}
@@ -1202,8 +1227,8 @@ function PublicApp() {
         </div>
       )}
 
-      {activeTab === 'community' && (
-        <main className="find-column">
+      {communityOpened && (
+        <main className={`find-column${communityShown ? '' : ' tab-away'}`} ref={communityRef}>
           {!online && (
             <div className="list-notice" role="status">
               <span>Offline · events and posts may be out of date</span>
@@ -1236,11 +1261,19 @@ function PublicApp() {
             <span>{TRANSIT_NOTICE}</span>
           </div>
 
-          {communityView === 'events' ? (
-            <EventsList ref={eventsRef} userLocation={userLocation} showDistance={showDistance} canWalk={canWalk} />
-          ) : (
-            <CommunityPosts ref={postsRef} />
-          )}
+          {/* Both kept, so Events keeps its category; only the one on screen
+              asks the server. */}
+          <div className={communityView === 'events' ? undefined : 'tab-away'}>
+            <EventsList
+              userLocation={userLocation}
+              showDistance={showDistance}
+              canWalk={canWalk}
+              shown={communityShown && communityView === 'events'}
+            />
+          </div>
+          <div className={communityView === 'posts' ? undefined : 'tab-away'}>
+            <CommunityPosts shown={communityShown && communityView === 'posts'} />
+          </div>
 
           {/* Publishing lives at /admin, never as a tab — see AdminApp. This
               line is how a verified org finds it; it is text, not a control,

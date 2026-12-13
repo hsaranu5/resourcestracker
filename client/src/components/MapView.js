@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -83,6 +83,17 @@ const RecentreOnOrigin = ({ userLocation }) => {
   useEffect(() => {
     map.setView([latitude, longitude], map.getZoom(), { animate: true });
   }, [map, latitude, longitude]);
+  return null;
+};
+
+// The tab it is on can be hidden (C1), where a map measures nothing: the window
+// may have been resized meanwhile, or the map may have been built there. It is
+// measured again as it comes back, before it is painted, round the same centre.
+const MeasureWhenShown = ({ shown }) => {
+  const map = useMap();
+  useLayoutEffect(() => {
+    if (shown) map.invalidateSize({ animate: false });
+  }, [map, shown]);
   return null;
 };
 
@@ -182,7 +193,7 @@ export const PopupResource = ({ resource, onShowDetail, showDistance = false }) 
 
 const MapView = ({
   resources, userLocation, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
-  showDistance = false, compact = false
+  showDistance = false, compact = false, shown = true
 }) => {
   const center = [userLocation.latitude, userLocation.longitude];
   const markerRefs = useRef({});
@@ -202,6 +213,8 @@ const MapView = ({
   return (
     <MapContainer center={center} zoom={12} style={{ height: '100%', width: '100%' }}>
       <TileLayer key={theme} attribution={TILES.attribution} url={TILES[theme] || TILES.light} />
+
+      <MeasureWhenShown shown={shown} />
 
       <RecentreOnOrigin userLocation={userLocation} />
 

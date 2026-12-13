@@ -224,7 +224,7 @@ describe('events and posts', () => {
     const container = await loaded();
     await community('events');
     await wait(9000);
-    expect(container.querySelector('.events-wrap, .find-column').textContent).toContain('Loading events');
+    expect(container.querySelector('.events-wrap').textContent).toContain('Loading events');
     expect(notice(container)).toBe('This is taking long.Retry');
     fireEvent.click(screen.getByRole('button', { name: 'Posts' }));
     await wait(9000);
@@ -247,7 +247,7 @@ describe('events and posts', () => {
     expect(container.querySelector('.posts-container .list-notice').textContent).toBe('Still loading · saved 2 hours agoRetry');
   });
 
-  test('a list that comes back on screen shows its saved copy while the new request hangs', async () => {
+  test('a list that comes back on screen keeps the rows it had while the new request hangs', async () => {
     const container = await loaded();
     await community('events');
     await answer(pending('events')[0], { events: [event('e', 'Loaded meal')] });
@@ -260,7 +260,7 @@ describe('events and posts', () => {
     expect(pending('events').length).toBe(2);
     expect(pending('events')[0].signal.aborted).toBe(false);   // it had answered
     expect(screen.getByText('Loaded meal')).toBeInTheDocument();
-    expect(container.querySelector('.events-wrap .list-notice').textContent).toMatch(/^Still loading · saved/);
+    expect(container.querySelector('.events-wrap .list-notice').textContent).toMatch(/^Still loading · loaded/);
   });
 });
 

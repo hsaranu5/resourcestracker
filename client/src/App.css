@@ -126,6 +126,13 @@ body {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
 }
 
+/* The tab, or the half of Community, that isn't on screen: kept, not shown
+   (C1). Not the `hidden` attribute, which loses to any `display` set on the
+   element, as .main-container's is. */
+.tab-away {
+  display: none !important;
+}
+
 /* ---------- Find: expanded (the old side-by-side) ---------- */
 .main-container {
   display: flex;
