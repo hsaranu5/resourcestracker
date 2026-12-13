@@ -3166,6 +3166,40 @@ button.sheet-action {
   font-size: 13px;
 }
 
+/* The QR code that takes the list to a phone, under the buttons. */
+.carry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 16px;
+}
+
+.carry p {
+  margin: 0 0 8px;
+}
+
+/* As tall as the code that takes its place, so the list moves once. */
+.carry-coming {
+  min-height: 321px;
+}
+
+.carry-code {
+  flex: none;
+  width: 280px;
+  height: 280px;
+  border-radius: 8px;
+}
+
+.carry-words {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
 /* What "Copy as text" says, on a row of its own under the buttons. Empty, it
    stays in the page for screen readers and gives its row gap back. */
 .takeaway-copied {
@@ -3401,6 +3435,7 @@ button,
   /* Ink and coin-operated printers: black on white, no chrome, nothing that
      only reads in colour. */
   .takeaway-bar,
+  .carry,
   .takeaway-copy,
   .bed-row,
   .crisis-strip,

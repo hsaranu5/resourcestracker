@@ -19,6 +19,7 @@ import PinPlaces from './components/PinPlaces';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
+import { carriedIds, dropCarried } from './carry';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { useSteady } from './steady';
@@ -255,7 +256,11 @@ function PublicApp() {
   const [locationError, setLocationError] = useState('');
   // Counts up when a failed fix should open the ZIP form (LocationBar's askZip).
   const [askZip, setAskZip] = useState(0);
-  const [selectedForPrint, setSelectedForPrint] = useState(() => new Set(keptTicks()));
+  // The places a QR code on a shared computer brought to this phone (carry.js):
+  // read once, then gone from the address bar.
+  const [carried] = useState(() => carriedIds(window.location.hash));
+  useEffect(() => { dropCarried(); }, []);
+  const [selectedForPrint, setSelectedForPrint] = useState(() => new Set([...keptTicks(), ...carried]));
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
   // The places of the pin for several just tapped on a phone's map, by id, until
@@ -995,6 +1000,18 @@ function PublicApp() {
     if (takenFrom.current) listScroll.current = takenFrom.current.scrollTop;
     setShowTakeaway(true);
   };
+  // A carried list opens as soon as there are places to show. With none of them
+  // listed any more the page is simply the page.
+  const carriedOpened = useRef(false);
+  useEffect(() => {
+    if (carried.length === 0 || !list.rows || carriedOpened.current) return;
+    carriedOpened.current = true;
+    const found = list.rows.filter((r) => carried.includes(r.id)).length;
+    if (found === 0) return;
+    track('carry', { n: found });
+    openTakeaway();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the list first arrives
+  }, [carried, list.rows]);
   const takeButton = narrow ? (
     <button
       ref={takeRef}
@@ -1383,6 +1400,7 @@ function PublicApp() {
         ticked={selectedForPrint.size > 0}
         crisisLines={crisisLines(resources)}
         origin={origin}
+        carried={carried.length > 0 && isPhone()}
         onBack={() => sheets.close(['takeaway'])}
       />
     );

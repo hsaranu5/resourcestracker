@@ -20,7 +20,7 @@ const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`
 const KIND_LABELS = {
   visit: 'Visits', tab: 'Tab changes', category: 'Category filters', search: 'Searches', open: 'Resources selected',
   detail: 'Details opened', pin: 'Map pins tapped', call: 'Calls', directions: 'Directions', website: 'Website visits', crisis: 'Crisis line calls',
-  event_call: 'Event calls', event_directions: 'Event directions', print: 'Printouts', copy: 'Lists copied', location: 'Location answers',
+  event_call: 'Event calls', event_directions: 'Event directions', print: 'Printouts', copy: 'Lists copied', carry: 'Lists moved to a phone by QR code', location: 'Location answers',
   report: 'Reports of something wrong'
 };
 
