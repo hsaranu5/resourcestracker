@@ -146,7 +146,10 @@ const ResourceList = ({
   // What this list has drawn and opened, kept for the list that takes its
   // place when the map is expanded or put back (C2). App sets `moving` as it
   // switches; the new list then starts with the same cards.
-  keptRef = null
+  keptRef = null,
+  // The id a phone's "Show in list" asked for (C4a): its card is shown at once
+  // and its Details button takes the focus, as the pressed one has gone.
+  askedRef = null
 }) => {
   const itemRefs = useRef({});
   const [taken] = useState(() => {
@@ -200,6 +203,15 @@ const ResourceList = ({
     if (index >= count) { reach(index); return; }
     if (!el && folded && !isUnfolded('later') && later.some((r) => r.id === id)) { toggleGroup('later'); return; }
     wanted.current = null;
+    if (askedRef && askedRef.current === id) {
+      askedRef.current = null;
+      if (!el) return;
+      // In the middle, clear of the bar at the bottom of the screen.
+      el.scrollIntoView({ block: 'center' });
+      const details = el.querySelector('.card-actions > :last-child');
+      if (details) details.focus({ preventScroll: true });
+      return;
+    }
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are only looked through, at a tap or a step
   }, [selectedResource, count, unfolded]);

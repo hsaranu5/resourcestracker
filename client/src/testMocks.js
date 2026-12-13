@@ -14,7 +14,11 @@ const React = require('react');
 
 // `rest()` is the map coming to rest at a place, as a drag or a flight ends.
 const onMove = new Set();
+const onTap = new Set();
 const map = {
+  // A tap on the map itself, past every pin.
+  tap() { onTap.forEach((fn) => fn({})); },
+  panInside() { return map; },
   rest(lat, lng, zoom) {
     map.getCenter = () => ({ lat, lng });
     map.getZoom = () => zoom;
@@ -32,8 +36,12 @@ const map = {
   },
   getContainer() { return document.querySelector('[data-testid="map"]'); },
   invalidateSize() { return map; },
-  on(type, fn) { if (/^moveend/.test(type)) onMove.add(fn); return map; },
-  off(type, fn) { onMove.delete(fn); return map; }
+  on(type, fn) {
+    if (/^moveend/.test(type)) onMove.add(fn);
+    if (type === 'click') onTap.add(fn);
+    return map;
+  },
+  off(type, fn) { onMove.delete(fn); onTap.delete(fn); return map; }
 };
 exports.map = map;
 
@@ -58,11 +66,23 @@ exports.reactLeaflet = {
   CircleMarker: () => null,
   // `title` and `keyboard` are what Leaflet would put on the pin's icon.
   // The dot where the visitor is (C2b) is a marker too, and not a pin.
-  Marker: ({ children, title, keyboard, icon }) => React.createElement('div', {
-    'data-testid': icon.options.className === 'origin-dot' ? 'origin-dot' : 'marker',
-    title,
-    'data-keyboard': String(keyboard !== false)
-  }, children),
+  // A click on the pin, not on what it holds, is Leaflet's tap.
+  Marker: ({ children, title, keyboard, icon, eventHandlers, ref }) => {
+    const element = React.useRef(null);
+    React.useImperativeHandle(ref, () => ({
+      getElement: () => element.current,
+      openPopup() { return this; },
+      getPopup: () => null
+    }));
+    return React.createElement('div', {
+      ref: element,
+      'data-testid': icon.options.className === 'origin-dot' ? 'origin-dot' : 'marker',
+      title,
+      'data-keyboard': String(keyboard !== false),
+      tabIndex: keyboard !== false ? 0 : undefined,
+      onClick: (e) => { if (e.target === e.currentTarget) eventHandlers?.click?.({}); }
+    }, children);
+  },
   Popup: pass('popup'),
   useMap: () => map,
   useMapEvents: () => map

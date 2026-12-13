@@ -14,6 +14,7 @@ import { bedLinks } from './bed';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
+import PinCard from './components/PinCard';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
@@ -267,10 +268,17 @@ function PublicApp() {
   // Back for sheets (D1a, historySheet.js): each layer that opens pushes one
   // history entry, and every way of closing one goes back through it. This
   // only says what a closed layer means here.
+  // The place "Show in list" on the phone's map card is bringing up (C4a).
+  const askedFor = useRef(null);
   const sheets = useHistorySheet((layer) => {
     if (layer === 'detail') setDetail(null);
     else if (layer === 'takeaway') setShowTakeaway(false);
-    else if (layer === 'map') setPhoneView('list');
+    else if (layer === 'map') {
+      setPhoneView('list');
+      // The list is found as it was left, unless "Show in list" asked for the
+      // place: a picked one would scroll to its card.
+      if (askedFor.current == null) setSelectedResource(null);
+    }
   });
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
   const shownCount = useRef(0); // what the visitor can see, for the search report
@@ -763,8 +771,9 @@ function PublicApp() {
   const showMapSide = () => {
     if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
     // The map opens on its own view; a card opened on the list long ago must
-    // not fly it somewhere and open a popup.
+    // not bring up its preview here.
     setSelectedResource(null);
+    askedFor.current = null;
     // Not while a close is still going back through history: the tap is lost,
     // as a double tap on Done is.
     if (!sheets.open('map')) return;
@@ -773,7 +782,8 @@ function PublicApp() {
   };
   // Every way off the Map side (List, "See the list", a tab tap, the screen
   // turning wide) goes back through the entry Map pushed; `then` runs once
-  // history has settled. The card is the pin preview (C4a, not built yet).
+  // history has settled. The card is the pin preview: it goes with the map
+  // (C4a), and has no entry of its own yet (D1c).
   const leaveMap = (then) => sheets.close(['card', 'map'], then);
   const showListSide = () => leaveMap();
   // "See the list" leaves with the tap; focus goes to the half it opens.
@@ -1113,6 +1123,17 @@ function PublicApp() {
     setDetail({ id: resource.id, copy: resource });
   };
 
+  // The card of the pin tapped on a phone's map (C4a), read from the list as it
+  // is now, like the details below.
+  const pinCardRef = useRef(null);
+  const pinned = onMap && selectedResource
+    ? withDistance.find((r) => r.id === selectedResource.id) || selectedResource
+    : null;
+  const showInList = (resource) => {
+    askedFor.current = resource.id;
+    if (!leaveMap()) askedFor.current = null;
+  };
+
   // For the map, which compares them (MapView is a memo).
   const pickOnMap = useSteady(selectResource);
   const detailOnMap = useSteady(showDetail);
@@ -1176,7 +1197,8 @@ function PublicApp() {
         scrollerRef={scrollerRef}
         keptRef={listKept}
         onSelectResource={selectResource}
-        selectedResource={selectedResource}
+        askedRef={askedFor}
+        selectedResource={onMap ? null : selectedResource}
         onShowDetail={showDetail}
         showDistance={showDistance}
         selectedForPrint={selectedForPrint}
@@ -1195,6 +1217,7 @@ function PublicApp() {
       <LazyMap
         words={narrow}
         phone={narrow}
+        cardRef={pinCardRef}
         resources={rows}
         userLocation={userLocation}
         origin={origin}
@@ -1280,7 +1303,17 @@ function PublicApp() {
               {onMap && (
                 <div className="phone-map">
                   {renderMap(false, mapRows)}
-                  {list.rows && (
+                  {pinned && (
+                    <PinCard
+                      ref={pinCardRef}
+                      resource={pinned}
+                      escapes={!detail}
+                      onClose={() => setSelectedResource(null)}
+                      onShowDetail={showDetail}
+                      onShowInList={showInList}
+                    />
+                  )}
+                  {list.rows && !pinned && (
                     <MapGap unmapped={unmapped} drawn={mapped.length} onList={seeList} />
                   )}
                 </div>

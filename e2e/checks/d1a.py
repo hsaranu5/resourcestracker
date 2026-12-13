@@ -172,8 +172,8 @@ def map_back(h):
         pin = page.evaluate(FREE_PIN)
         assert pin, 'no free pin'
         page.touchscreen.tap(pin['x'], pin['y'])
-        page.wait_for_selector('.leaflet-popup .popup-action')
-        assert state(page) == '{"sheet":"map"}'         # the popup has no entry of its own yet
+        page.wait_for_selector('.pin-card')
+        assert state(page) == '{"sheet":"map"}'         # the card has no entry of its own yet (D1c)
         page.go_back()
         assert gone(page, '.phone-map') == 'null'
         same_page(page, url)

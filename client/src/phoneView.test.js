@@ -2,7 +2,7 @@
  * B3d: the List | Map switch on narrow screens. jsdom has no layout, so these
  * read what is drawn and what a tap sends: which half is chosen, what the
  * count says on each side, that the map is not mounted until Map is tapped,
- * and what the popup's buttons are. Widths, scrolling and tiles are the
+ * and what the buttons of a computer's popup are. Widths, scrolling and tiles are the
  * browser checks' (e2e/checks/b3d.py).
  */
 import React from 'react';
@@ -93,13 +93,14 @@ describe('on a narrow screen', () => {
     expect(button.getAttribute('aria-label')).toBe('Take 2 with me');
   });
 
-  test('Map: records tab map_view, mounts the map with popups, hides search, chips, location rows and the takeaway button', async () => {
+  test('Map: records tab map_view, mounts the map with no popups, hides search, chips, location rows and the takeaway button', async () => {
     const c = await start();
     fireEvent.click(half('Map'));
     expect(track).toHaveBeenCalledWith('tab', { label: 'map_view' });
     // The map is its own file (B6): it is drawn when that arrives.
     expect(await screen.findByTestId('map')).toBeTruthy();
-    expect(screen.getAllByTestId('popup').length).toBeGreaterThan(0);
+    // A pin's place shows in a card over the map instead (C4a).
+    expect(screen.queryByTestId('popup')).toBeNull();
     expect(half('Map').getAttribute('aria-pressed')).toBe('true');
     expect(half('List').getAttribute('aria-pressed')).toBe('false');
     // Hidden, not removed: the list and the controls are still in the page.

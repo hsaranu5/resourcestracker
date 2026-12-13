@@ -133,7 +133,7 @@ const originKeyOf = (origin, { latitude, longitude }) => `${origin.kind} ${latit
 //
 //   view   { center, zoom, origin }, written each time the map comes to rest
 //   flown  the id of the place it last went to
-const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, markerRefs, clusterFor, compact }) => {
+const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, markerRefs, clusterFor, compact, phone }) => {
   const map = useMap();
   // Read when something moves, never a reason to move: a filter or a new
   // location builds new pins, and must not fly the map back to an old card.
@@ -180,6 +180,7 @@ const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, marke
     keep.current.flown = selectedId;
     const { selectedResource: resource } = now.current;
     if (resource?.latitude == null || resource?.longitude == null) return undefined;
+    if (phone) return undefined;   // ClearOfCard
     const target = [resource.latitude, resource.longitude];
     if (compact) {
       // Pan, don't zoom. Zooming to 14 on a 340px map leaves one pin and no
@@ -200,7 +201,59 @@ const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, marke
       popup.update();
     }, 650);
     return () => clearTimeout(popupTimer.current);
-  }, [selectedId, map, keep, markerRefs, compact]);
+  }, [selectedId, map, keep, markerRefs, compact, phone]);
+  return null;
+};
+
+// How far a pin's middle stays from the card and the map's edges.
+const PIN_ROOM = 28;
+
+// A phone's map (C4a): the card App draws over it holds the picked place, so
+// nothing flies and no popup opens. The map only moves as far as it takes to
+// have the pin clear of the card, and again when a turned phone gives both
+// another shape. A tap on the empty map closes the card. When the card has gone
+// with the focus in it, the focus goes to the pin, or to the one that holds the
+// place.
+const ClearOfCard = ({ cardRef, selectedResource, markerRefs, clusterFor, onResourceSelect }) => {
+  const map = useMap();
+  const now = useRef(null);
+  now.current = { selectedResource, clusterFor };
+  const selectedId = selectedResource?.id ?? null;
+
+  useEffect(() => {
+    const onTap = () => { if (now.current.selectedResource) onResourceSelect(null); };
+    map.on('click', onTap);
+    return () => { map.off('click', onTap); };
+  }, [map, onResourceSelect]);
+
+  useEffect(() => {
+    const { selectedResource: resource } = now.current;
+    const pins = markerRefs.current;
+    if (resource?.latitude == null || resource?.longitude == null) return undefined;
+    const clear = () => {
+      if (!cardRef.current) return;
+      const card = cardRef.current.getBoundingClientRect();
+      const box = map.getContainer().getBoundingClientRect();
+      // At the map's right side, or along its bottom.
+      const beside = card.left - box.left > box.width / 3;
+      map.panInside([resource.latitude, resource.longitude], {
+        paddingTopLeft: [PIN_ROOM, PIN_ROOM],
+        paddingBottomRight: [
+          PIN_ROOM + (beside ? box.right - card.left : 0),
+          PIN_ROOM + (beside ? 0 : box.bottom - card.top)
+        ]
+      });
+    };
+    clear();
+    map.on('resize', clear);
+    return () => {
+      map.off('resize', clear);
+      const at = document.activeElement;
+      if (now.current.selectedResource || (at && at !== document.body)) return;
+      const pin = pins[now.current.clusterFor(resource)]?.getElement();
+      if (pin) pin.focus({ preventScroll: true });
+    };
+  }, [selectedId, map, cardRef, markerRefs]);
   return null;
 };
 
@@ -335,7 +388,7 @@ const BackToOrigin = ({ map, latitude, longitude, words }) => {
 // and pan the map back to its open popup, and new handlers are taken off and
 // put on again for every pin. A pin's key is its members, so what is made here
 // lasts as long as they do; the newest copy of the lead place is read at a tap.
-const Pin = ({ cluster, markerRefs, compact, onResourceSelect, children }) => {
+const Pin = ({ cluster, markerRefs, compact, picked, onResourceSelect, children }) => {
   const { id, lat, lng, members } = cluster;
   const position = useMemo(() => [lat, lng], [lat, lng]);
   const lead = useRef(null);
@@ -351,6 +404,10 @@ const Pin = ({ cluster, markerRefs, compact, onResourceSelect, children }) => {
     },
     ...(compact ? { add: outOfTabOrder } : null)
   }), [onResourceSelect, compact]);
+  useEffect(() => {
+    const icon = markerRefs.current[id]?.getElement();
+    if (icon) icon.classList.toggle('marker-picked', picked);
+  }, [markerRefs, id, picked]);
   return (
     <Marker
       ref={keepRef}
@@ -363,6 +420,7 @@ const Pin = ({ cluster, markerRefs, compact, onResourceSelect, children }) => {
       // places, and 195 pins stood before the first card.
       keyboard={!compact}
       eventHandlers={eventHandlers}
+      zIndexOffset={picked ? 5000 : 0}
     >
       {children}
     </Marker>
@@ -371,7 +429,7 @@ const Pin = ({ cluster, markerRefs, compact, onResourceSelect, children }) => {
 
 const MapView = ({
   resources, userLocation, origin, keep, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
-  showDistance = false, compact = false, shown = true, phone = false
+  showDistance = false, compact = false, shown = true, phone = false, cardRef = null
 }) => {
   const [map, setMap] = useState(null);
   const center = [userLocation.latitude, userLocation.longitude];
@@ -398,6 +456,7 @@ const MapView = ({
   }, [clusters]);
 
   const place = placeWords(origin);
+  const pickedPin = phone && selectedResource ? clusterFor(selectedResource) : null;
 
   return (
     <>
@@ -417,7 +476,17 @@ const MapView = ({
         markerRefs={markerRefs}
         clusterFor={clusterFor}
         compact={compact}
+        phone={phone}
       />
+      {phone && (
+        <ClearOfCard
+          cardRef={cardRef}
+          selectedResource={selectedResource}
+          markerRefs={markerRefs}
+          clusterFor={clusterFor}
+          onResourceSelect={onResourceSelect}
+        />
+      )}
 
       {/* The radius is drawn around a real origin only: before the visitor
           answers, a circle around downtown would claim one. */}
@@ -437,13 +506,15 @@ const MapView = ({
           cluster={cluster}
           markerRefs={markerRefs}
           compact={compact}
+          picked={cluster.id === pickedPin}
           onResourceSelect={onResourceSelect}
         >
           {/* No popups on the minimap — a marker tap selects the resource,
-              which scrolls its card into view in the list beside it. A
+              which scrolls its card into view in the list beside it. Nor on
+              a phone, where App draws the place's card over the map (C4a). A
               popup is panned into view clear of the zoom buttons at the
               top left. */}
-          {!compact && (
+          {!compact && !phone && (
             <Popup autoPanPaddingTopLeft={[52, 12]} minWidth={256}>
               {cluster.members.length > 1 && (
                 <div className="popup-cluster-head">
@@ -460,7 +531,8 @@ const MapView = ({
         </Pin>
       ))}
     </MapContainer>
-    {phone && map && place && (
+    {/* Not beside the card: on a phone on its side they would overlap. */}
+    {phone && map && place && !selectedResource && (
       <BackToOrigin map={map} latitude={userLocation.latitude} longitude={userLocation.longitude} words={place.back} />
     )}
     </>

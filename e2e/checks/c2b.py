@@ -79,8 +79,9 @@ def dot(h):
         one_dot(page, 'You are here')
         at = page.evaluate("() => { const r = document.querySelector('.origin-dot').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
         page.mouse.click(*at)
-        page.wait_for_selector('.leaflet-popup')
-        assert 'Swope Health West' in page.locator('.leaflet-popup').inner_text()
+        page.wait_for_selector('.pin-card')
+        # Two clinics share this pin, and the card shows one of them until C4d lists both.
+        assert page.locator('.pin-card h2').inner_text() in ('Swope Health West', 'Vibrant Health - Central Clinic')
 
 
 @check('C2b at 1280x800 a 200 px drag of the divider leaves no blank tile', live=False)

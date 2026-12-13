@@ -1006,7 +1006,8 @@ button.night-line {
 
 /* Who it's for or what to bring: one line under the badges, cut short with
    an ellipsis; the detail sheet and the printout show it whole. */
-.resource-item .eligibility {
+.resource-item .eligibility,
+.pin-card .eligibility {
   position: relative;
   display: flex;
   align-items: center;
@@ -1015,7 +1016,8 @@ button.night-line {
   font-size: 13px;
 }
 
-.resource-item .eligibility svg {
+.resource-item .eligibility svg,
+.pin-card .eligibility svg {
   flex-shrink: 0;
   color: var(--muted);
 }
@@ -2700,6 +2702,107 @@ button.night-line {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
 }
 
+/* The tapped pin's place (C4a, PinCard.js): along the map's bottom edge, above
+   the attribution. It leaves the pin 90 px at the least, and scrolls inside. */
+.pin-card {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 22px;
+  z-index: 1001;
+  max-height: calc(100% - 112px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 4px 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+.pin-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pin-card h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 10px 0 6px;
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* Focus starts here so a screen reader says the name; it is no control. */
+.pin-card h2:focus {
+  outline: none;
+}
+
+.pin-card-close {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pin-card .badge-row,
+.pin-card .eligibility,
+.pin-card-actions {
+  margin-right: 10px;
+}
+
+.pin-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pin-card-action {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The pin the card is about. */
+.marker-picked .marker-dot {
+  box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+/* A phone on its side: the map is about 220 px tall, so the card stands at its
+   right side and the pin is kept in the part left of it. */
+@media (min-width: 480px) and (max-width: 900px) and (max-height: 480px) and (orientation: landscape) {
+  .pin-card {
+    left: auto;
+    top: 6px;
+    bottom: auto;
+    width: 300px;
+    max-height: calc(100% - 28px);
+  }
+}
+
 /* Nothing to draw: the one thing on the map, in the middle of it. */
 .map-gap-alone {
   top: 50%;
@@ -2764,29 +2867,6 @@ button.night-line {
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
-}
-
-/* On a phone the map is as short as the screen leaves it, so a long popup
-   scrolls its words (never its buttons) inside what the map has room for. */
-@media (max-width: 900px) {
-  .leaflet-popup .popup-actions .popup-action {
-    min-height: 44px;
-  }
-
-  .popup-info {
-    max-height: max(120px, calc(100vh - 360px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .popup-cluster-list {
-    max-height: max(140px, calc(100vh - 360px));
-  }
-
-  .popup-cluster-list .popup-info {
-    max-height: none;
-    overflow: visible;
-  }
 }
 
 /* Over the whole page, which stays mounted beneath it and keeps its place. */
@@ -3014,6 +3094,7 @@ button.night-line {
   .crisis-strip,
   .header,
   .bottom-nav,
+  .pin-card,
   .App-beneath {
     display: none !important;
   }
