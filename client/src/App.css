@@ -1243,10 +1243,19 @@ button.night-line {
 
 .location-bar-settled .radius-select {
   margin-right: 5px;
+  flex-shrink: 0;
 }
 
+/* The words give way before anything else does: at normal sizes they are
+   one line, with larger text "Near 64127" may take two, so "Change" never
+   leaves the row or the screen (B4b). */
 .location-bar-settled > span {
-  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.location-bar-settled .location-link {
+  flex-shrink: 0;
 }
 
 /* "Within 25 mi", "Near 64127" and "Change" need 292 px at 320 wide, and
@@ -2928,4 +2937,110 @@ button.night-line {
     order: -1;
     margin: 0 0 10px;
   }
+}
+
+/* ---------- A phone on its side (B4b) ----------
+   667x375 and 740x360 have room for neither the List/Map switch nor a card
+   with a header over a crisis strip over a 61 px nav. So the header and the
+   strip share one 49 px row (two columns of a grid on .App: the header as
+   wide as its words, the strip the rest), and each nav button puts its icon
+   beside its word (45 px, not 61). The 480 px floor keeps this off an upright
+   phone whose page shrank to about 360x320 for the keyboard: there the row
+   would run past the screen's edge. 844x390 has no bottom nav (it stops at
+   768 px) and needs no rule. The first two rules are also in public/index.html
+   for the numbers painted before the app starts. */
+@media (min-width: 480px) and (max-width: 768px) and (max-height: 480px) and (orientation: landscape) {
+  .App {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .App > * {
+    grid-column: 1 / -1;
+  }
+
+  .App > .header {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .App > .crisis-strip {
+    grid-column: 2;
+    grid-row: 1;
+    padding-left: 6px;
+    padding-right: 8px;
+  }
+
+  /* The title and "Start over" stand side by side with no room to share
+     out, so 6 px keeps them apart. */
+  .header {
+    padding-left: 10px;
+    padding-right: 6px;
+    column-gap: 6px;
+  }
+
+  /* The row holds at 640 px wide (a common Android phone on its side);
+     under about 633 px the four numbers wrap to a second line, as they do
+     stacked, and nothing is cut. */
+  .crisis-more {
+    padding: 0 6px;
+  }
+
+  /* "N more" opened: the list is a panel over the page from the row's foot
+     to the nav, as wide as the screen and scrolling in itself, so it does not
+     push the head and the cards 190 px down (a short screen has none to
+     spare). The "Hide" button stays in the row above it. */
+  .App {
+    position: relative;
+  }
+
+  .crisis-all {
+    position: absolute;
+    left: 0;
+    right: 0;
+    margin: 3px 0 0;
+    padding: 0 14px 8px;
+    max-height: calc(100vh - 106px);
+    max-height: calc(100dvh - 106px);
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
+    z-index: 1100;
+  }
+
+  .find-column {
+    padding-bottom: 60px;
+  }
+
+  .find-column.find-column-map {
+    padding-bottom: calc(45px + env(safe-area-inset-bottom));
+  }
+
+  .bottom-nav button {
+    flex-direction: row;
+    min-height: 44px;
+    gap: 8px;
+  }
+}
+
+/* ---------- Larger text (B4b) ----------
+   The type is in px, so only a phone's own text-size setting (or zoom) makes
+   it bigger. Checked by multiplying every font size by 1.3 (e2e/checks/b4b.py).
+   At 320 px wide the title and the "Start over" button no longer fit side by
+   side, and the button's two lines touched the title: the button goes to a
+   row of its own. Unchanged at every size where they fit. The search box's
+   hint is cut at the box's end with an ellipsis, not mid-letter. */
+.header {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.header-right {
+  margin-left: auto;
+}
+
+.search-input {
+  min-width: 0;
+  text-overflow: ellipsis;
 }
