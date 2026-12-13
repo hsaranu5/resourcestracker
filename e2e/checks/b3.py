@@ -357,7 +357,9 @@ def offline_line(h):
                 fits_the_slot(box, (size, state))
                 assert page.locator('.found-count .found-line').get_by_role('button', name='Retry').count() == 1
                 after = top(page)
-                assert abs(after - before) <= 1, (size, state, before, after)
+                # B3d: on a phone the line is long for the room beside the switch and the
+                # takeaway button, so it takes a row of its own under them, one slot (28 px).
+                assert abs(after - before - (28 if phone else 0)) <= 1, (size, state, before, after)
                 assert abs(rect(page, '.radius-row')['height'] - row) <= 1, (size, state)
                 # The count is gone while the line stands, not left beside it.
                 assert 'found' not in page.locator('.found-count').inner_text()
@@ -385,7 +387,8 @@ def offline_saved_copy(h):
             assert box['text'].startswith('Offline · saved '), box
             assert 'within 15 mi' not in page.locator('body').inner_text()
             fits_the_slot(box, size)
-            assert abs(top(page) - online) <= 1, (size, online, top(page))
+            # B3d: on a phone the line takes its own row under the view row (28 px).
+            assert abs(top(page) - online - (28 if phone else 0)) <= 1, (size, online, top(page))
 
 
 @check('B3b offline, the map shows one plain line over it, and it is gone once back online', live=False)
@@ -395,17 +398,24 @@ def offline_map(h):
             page = s.open()
             assert page.locator('.map-offline').count() == 0
             s.ctx.set_offline(True)
+            if phone:
+                # B3d: there is no map on the list side, so no line; the Map side has it.
+                page.wait_for_selector('.found-line', timeout=3000)
+                assert page.locator('.map-offline').count() == 0
+                page.get_by_role('button', name='Map', exact=True).tap()
             page.wait_for_selector('.map-offline', timeout=3000)
             assert page.locator('.map-offline').count() == 1
             assert page.locator('.map-offline').inner_text().strip() == BASE_MAP_LINE
             # Over the map, not beside it.
-            line, mini = rect(page, '.map-offline'), rect(page, '.minimap')
+            line, mini = rect(page, '.map-offline'), rect(page, '.phone-map' if phone else '.minimap')
             assert mini['left'] - 1 <= line['left'] and line['right'] <= mini['right'] + 1, (line, mini)
             assert mini['top'] - 1 <= line['top'] and line['bottom'] <= mini['bottom'] + 1, (line, mini)
             # The pins under it stay tappable: the line takes no taps.
             assert page.evaluate("getComputedStyle(document.querySelector('.map-offline')).pointerEvents") == 'none'
             s.ctx.set_offline(False)
             page.wait_for_function("!document.querySelector('.map-offline')", timeout=3000)
+            if phone:
+                page.get_by_role('button', name='List', exact=True).tap()
             assert 'found' in page.locator('.found-count').inner_text()
 
 
@@ -1315,8 +1325,10 @@ def night_line_places_opened(h):
 # order with B3a's and B3c's sentences under it.
 
 SUN_2027_2200 = '2027-01-11T04:00:00+00:00'   # Sunday 2027-01-10 22:00 in Kansas City
-UNDER_HEAD = """() => [...document.querySelector('.find-column').children]
-  .filter(e => !e.classList.contains('find-head')).map(e => e.className.split(' ')[0] || e.tagName)"""
+# On a phone (B3d) the list stands in its own box, `.phone-list`; the head is above it.
+UNDER_HEAD = """() => { const col = document.querySelector('.find-column');
+  const list = col.querySelector(':scope > .phone-list') || col;
+  return [...list.children].filter(e => !e.classList.contains('find-head')).map(e => e.className.split(' ')[0] || e.tagName); }"""
 BED_BOX = """() => { const row = document.querySelector('.bed-row');
   const nav = document.querySelector('.bottom-nav');
   const r = row.getBoundingClientRect();

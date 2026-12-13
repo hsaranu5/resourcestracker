@@ -12,13 +12,15 @@ def cold_load(h):
         assert n >= 200, f'{n} cards'
 
 
-@check('Q0 baseline: no card above the fold at 390x664')
+@check('Q0 baseline: with the minimap gone (B3d) the first card starts above the bottom nav at 390x664')
 def none_above_fold(h):
     with h.session() as s:
         page = s.open()
         above = page.evaluate("""()=>{const nav=document.querySelector('.bottom-nav').getBoundingClientRect().top;
             return [...document.querySelectorAll('.resource-item')].filter(e=>e.getBoundingClientRect().top<nav).length}""")
-        assert above == 0, f'{above} cards start above the bottom nav (B4 flips this check)'
+        # Before B3d the minimap and the head left none (0); B4 and B4c tighten the head further.
+        assert above >= 1, f'{above} cards start above the bottom nav'
+        print(f'Q0 cards starting above the bottom nav at 390x664: {above}')
 
 
 @check('Q0 baseline: tab switch loses the list scroll (3000 -> 0)')

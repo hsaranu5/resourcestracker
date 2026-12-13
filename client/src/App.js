@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
@@ -23,6 +23,7 @@ import Icon from './icons';
 import { track, startUsage } from './usage';
 import { useServerList, useListLine, ListNotice } from './serverList';
 import { useOnline } from './online';
+import { useNarrow } from './narrow';
 import { loadZipTable } from './zipTable';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
@@ -112,6 +113,26 @@ const nearestZip = (centroids, latitude, longitude) => {
   return best || undefined;
 };
 
+// The places listed that the map can't draw (53 of the 267 have no
+// coordinates, all the crisis records among them), as one 44 px button over the
+// map's bottom edge, above the attribution. With nothing to draw it is the one
+// thing on the map, so an empty map is never left unexplained.
+const MapGap = ({ unmapped, drawn, onList }) => {
+  if (unmapped === 0 && drawn > 0) return null;
+  const words = unmapped > 0
+    ? `${unmapped} ${unmapped === 1 ? "isn't" : "aren't"} on the map`
+    : 'No places to show';
+  return (
+    <button
+      type="button"
+      className={`map-gap${drawn === 0 ? ' map-gap-alone' : ''}`}
+      onClick={onList}
+    >
+      {words} <span aria-hidden="true">·</span> See the list
+    </button>
+  );
+};
+
 function PublicApp() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -124,6 +145,11 @@ function PublicApp() {
   // 'mini'  — results lead, the map rides above them for orientation
   // 'split' — the old side-by-side, now an explicit choice rather than the default
   const [mapMode, setMapMode] = useState('mini');
+  // Narrow screens (App.css's 900 px line) have no minimap: a List | Map
+  // switch takes its place (B3d). Phones start on the list.
+  const narrow = useNarrow();
+  const [phoneView, setPhoneView] = useState('list');
+  const onMap = narrow && phoneView === 'map';
   const [sidebarWidth, setSidebarWidth] = useState(420);
   const [communityView, setCommunityView] = useState('events');
   const [category, setCategory] = useState('all');
@@ -574,8 +600,165 @@ function PublicApp() {
   // read open this minute, never the call-first ones.
   const countText = !list.rows ? '' : openSplit ? `${openCounts.open} open now` : `${filtered.length} found`;
 
+  // The Map side counts the places it draws, with the category named so a
+  // short map isn't read as the whole city: "14 Food", "12 Food open now".
+  // The places with no coordinates are left to the button over the map.
+  // With "Open now" on the map draws what is open, which is what its count
+  // says; the call-first places stay on the list (the computers' map keeps
+  // drawing every kept place, as before).
+  const mapRows = openSplit ? openSplit.shown : visible;
+  const mapped = useMemo(
+    () => mapRows.filter((r) => r.latitude != null && r.longitude != null),
+    [mapRows]
+  );
+  const unmapped = mapRows.length - mapped.length;
+  const categoryWord = category === 'all'
+    ? 'places'
+    : (CATEGORIES.find((c) => c.key === category) || { label: 'places' }).label;
+  const mapCountText = !list.rows ? '' : `${mapped.length} ${categoryWord}${openNowOn ? ' open now' : ''}`;
+  const saidCount = onMap ? mapCountText : countText;
+
+  // Tapping Map keeps where the list was scrolled to, and List puts it back
+  // (the list is hidden, not unmounted, but a hidden list can't hold a scroll).
+  const columnRef = useRef(null);
+  const listScroll = useRef(0);
+  const showMapSide = () => {
+    if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
+    // The map opens on its own view; a card opened on the list long ago must
+    // not fly it somewhere and open a popup.
+    setSelectedResource(null);
+    track('tab', { label: 'map_view' });
+    setPhoneView('map');
+  };
+  const showListSide = () => setPhoneView('list');
+  // "See the list" leaves with the tap; focus goes to the half it opens.
+  const listHalfRef = useRef(null);
+  const seeList = () => {
+    showListSide();
+    if (listHalfRef.current) listHalfRef.current.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    if (!onMap && columnRef.current) columnRef.current.scrollTop = listScroll.current;
+  }, [onMap]);
+  // A tablet turned across the line comes back to the list, from either side.
+  useEffect(() => {
+    if (!narrow) { setPhoneView('list'); listScroll.current = 0; }
+  }, [narrow]);
+
+  // Whether the slot holds a line of its own words (offline, a failed or slow
+  // request, a held-back answer). On a narrow screen these run long and take a
+  // row under the view row; "N more" is short and stays beside the switch.
+  const slotLine = Boolean(list.update || line);
+
+  // No number while the list is on its way (that is not 0), and the slot keeps
+  // its size either way. A screen reader hears it from the status line beside
+  // it, once typing has stopped. On the Map side it holds the map's count.
+  const countSlot = (
+    <>
+      <span
+        className={
+          `found-count${!onMap && (slotLine || openCounts.more > 0) ? ' found-count-line' : ''}` +
+          `${!onMap && slotLine ? ' found-count-long' : ''}`
+        }
+        role="status"
+        ref={countRef}
+        tabIndex={-1}
+      >
+        {onMap ? (
+          <span aria-hidden="true">{mapCountText}</span>
+        ) : list.update ? (
+          // The server has answered but the page is held still under a
+          // finger: the line becomes this button (A4d).
+          <span className="found-line">
+            <button className="location-link" type="button" onClick={list.showUpdate}>Show the updated list</button>
+          </span>
+        ) : line ? (
+          <span className="found-line">
+            <span>{line}</span>{' '}
+            <button className="location-link" type="button" onClick={list.retry} disabled={list.loading && list.problem === 'failed'}>
+              {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}
+            </button>
+          </span>
+        ) : openCounts.more > 0 ? (
+          // Places have opened since the list was worked out. The button
+          // takes the count's own slot, so nothing moves until it is tapped.
+          <span className="found-line">
+            <button
+              className="location-link"
+              type="button"
+              aria-label={`${openCounts.more} more open`}
+              onClick={showOpened}
+            >
+              {openCounts.more} more
+            </button>
+          </span>
+        ) : openSplit && list.rows ? (
+          // "now" goes first when a narrow phone is short of room (App.css).
+          <span aria-hidden="true">{openCounts.open} open<span className="count-now"> now</span></span>
+        ) : <span aria-hidden="true">{countText}</span>}
+      </span>
+      <CountStatus text={saidCount} />
+    </>
+  );
+
+  // Ticked items if any were ticked. Unticked, a short list prints as it
+  // stands and a long one hits a warning first: printing 114 entries is real
+  // money at a coin-operated library printer. On a phone the words are short
+  // ("Take list", "Take 2") with a list icon, because most phones have no
+  // printer and the page offers text; the name still starts with the words
+  // on screen.
+  const ticked = selectedForPrint.size;
+  const takeButton = narrow ? (
+    <button
+      className="takeaway-button takeaway-short"
+      aria-label={ticked > 0 ? `Take ${ticked} with me` : 'Take list with me'}
+      onClick={() => setShowTakeaway(true)}
+    >
+      <Icon name="list" size={14} />
+      <span>{ticked > 0 ? `Take ${ticked}` : 'Take list'}</span>
+    </button>
+  ) : (
+    <button className="takeaway-button" onClick={() => setShowTakeaway(true)}>
+      <Icon name="print" size={13} />
+      {ticked > 0
+        ? ` Take ${ticked} with me`
+        : visible.length <= PRINT_WITHOUT_TICKS_MAX
+          ? ` Take these ${visible.length} with me`
+          : ' Take a list with me'}
+    </button>
+  );
+
+  // The head's last row on a narrow screen, where the minimap was: the
+  // switch, the count, and (on the list side, where things can be ticked) the
+  // takeaway button.
+  const viewRow = (
+    <div className={`view-row${onMap ? ' view-row-map' : ''}`}>
+      <div className="view-switch" role="group" aria-label="View">
+        <button
+          type="button"
+          className={`view-half${onMap ? '' : ' view-half-on'}`}
+          aria-pressed={!onMap}
+          ref={listHalfRef}
+          onClick={showListSide}
+        >
+          List
+        </button>
+        <button
+          type="button"
+          className={`view-half${onMap ? ' view-half-on' : ''}`}
+          aria-pressed={onMap}
+          onClick={showMapSide}
+        >
+          Map
+        </button>
+      </div>
+      {countSlot}
+      {!onMap && takeButton}
+    </div>
+  );
+
   const findControls = (
-    <div className="find-controls">
+    <div className={`find-controls${onMap ? ' find-controls-away' : ''}`}>
       <div className="search-row">
         <Icon name="search" size={14} className="search-glyph" />
         <input
@@ -673,62 +856,16 @@ function PublicApp() {
           onReset={() => { newLocationChoice(); setOrigin({ kind: 'unknown' }); setLocationError(''); }}
         />
 
-        {/* No number while the list is on its way (that is not 0), and the
-            slot keeps its size either way. A screen reader hears it from the
-            status line beside it, once typing has stopped. */}
-        <span
-          className={`found-count${line || list.update || openCounts.more > 0 ? ' found-count-line' : ''}`}
-          role="status"
-          ref={countRef}
-          tabIndex={-1}
-        >
-          {list.update ? (
-            // The server has answered but the page is held still under a
-            // finger: the line becomes this button (A4d).
-            <span className="found-line">
-              <button className="location-link" type="button" onClick={list.showUpdate}>Show the updated list</button>
-            </span>
-          ) : line ? (
-            <span className="found-line">
-              <span>{line}</span>{' '}
-              <button className="location-link" type="button" onClick={list.retry} disabled={list.loading && list.problem === 'failed'}>
-                {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}
-              </button>
-            </span>
-          ) : openCounts.more > 0 ? (
-            // Places have opened since the list was worked out. The button
-            // takes the count's own slot, so nothing moves until it is tapped.
-            <span className="found-line">
-              <button
-                className="location-link"
-                type="button"
-                aria-label={`${openCounts.more} more open`}
-                onClick={showOpened}
-              >
-                {openCounts.more} more
-              </button>
-            </span>
-          ) : <span aria-hidden="true">{countText}</span>}
-        </span>
-        <CountStatus text={countText} />
-
-        {/* Ticked items if any were ticked. Unticked, a short list prints as
-            it stands and a long one hits a warning first — printing 114
-            entries is real money at a coin-operated library printer. */}
-        <button className="takeaway-button" onClick={() => setShowTakeaway(true)}>
-          <Icon name="print" size={13} />
-          {selectedForPrint.size > 0
-            ? ` Take ${selectedForPrint.size} with me`
-            : visible.length <= PRINT_WITHOUT_TICKS_MAX
-              ? ` Take these ${visible.length} with me`
-              : ' Take a list with me'}
-        </button>
+        {!narrow && countSlot}
+        {!narrow && takeButton}
       </div>
     </div>
   );
 
   const changeTab = (tab) => {
     if (tab !== activeTab) track('tab', { label: tab });
+    // A column that is built anew starts at the top.
+    listScroll.current = 0;
     setActiveTab(tab);
   };
 
@@ -812,10 +949,10 @@ function PublicApp() {
   // Map tiles come from another site and the service worker doesn't keep
   // them, so offline the map is grey. One plain line says why; the list is
   // all there is to use.
-  const renderMap = (compact) => (
+  const renderMap = (compact, rows = visible) => (
     <>
       <MapView
-        resources={visible}
+        resources={rows}
         userLocation={userLocation}
         showDistance={showDistance}
         radiusMiles={radius}
@@ -863,8 +1000,8 @@ function PublicApp() {
           in, these numbers are on screen. */}
       <CrisisStrip resources={resources} />
 
-      {activeTab === 'map' && mapMode === 'mini' && (
-        <main className="find-column">
+      {activeTab === 'map' && (mapMode === 'mini' || narrow) && (
+        <main className={`find-column${onMap ? ' find-column-map' : ''}`} ref={columnRef}>
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -872,18 +1009,34 @@ function PublicApp() {
               orientation map is for. Below 900px this stacks and scrolls. */}
           <div className="find-head">
             {findControls}
-            <div className="minimap">
-              {renderMap(true)}
-              <button className="map-mode-toggle" onClick={() => setMapMode('split')}>
-                <Icon name="expand" size={14} /> Expand map
-              </button>
-            </div>
+            {narrow ? viewRow : (
+              <div className="minimap">
+                {renderMap(true)}
+                <button className="map-mode-toggle" onClick={() => setMapMode('split')}>
+                  <Icon name="expand" size={14} /> Expand map
+                </button>
+              </div>
+            )}
           </div>
-          {resourceList}
+          {narrow ? (
+            <>
+              {/* Hidden, not unmounted: its cards, ticks and place in the
+                  list stay as they were. */}
+              <div className="phone-list" hidden={onMap}>{resourceList}</div>
+              {onMap && (
+                <div className="phone-map">
+                  {renderMap(false, mapRows)}
+                  {list.rows && (
+                    <MapGap unmapped={unmapped} drawn={mapped.length} onList={seeList} />
+                  )}
+                </div>
+              )}
+            </>
+          ) : resourceList}
         </main>
       )}
 
-      {activeTab === 'map' && mapMode === 'split' && (
+      {activeTab === 'map' && mapMode === 'split' && !narrow && (
         <div className="main-container">
           <div className="sidebar" style={{ width: sidebarWidth }}>
               {findControls}

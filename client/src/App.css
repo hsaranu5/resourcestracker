@@ -1488,8 +1488,10 @@ button.night-line {
   font-weight: 700;
 }
 
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
+/* One class more than Leaflet's own stylesheet, which is read after this one
+   and would keep the popup white (and its grey words unreadable) in the dark. */
+.leaflet-popup .leaflet-popup-content-wrapper,
+.leaflet-popup .leaflet-popup-tip {
   background: var(--card);
   color: var(--text);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
@@ -2329,6 +2331,234 @@ button.night-line {
 .takeaway-button:hover {
   background: var(--accent);
   color: #fff;
+}
+
+/* ---------- List | Map on narrow screens (B3d) ----------
+   Below 900 px the minimap is gone. The head's last row holds a two-way
+   switch, the count and the takeaway button; the Map side hides everything
+   above that row and gives the map the rest of the screen. */
+.view-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  padding: 2px 14px 0;
+}
+
+/* A calm choice between two halves, not a second filled button: the chosen
+   half is a pale tint with its words in the text colour and a 3 px accent
+   line under them. It never shrinks. */
+.view-switch {
+  display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.view-half {
+  flex-shrink: 0;
+  min-width: 60px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 -3px 0 transparent;
+}
+
+.view-half + .view-half {
+  border-left: 1px solid var(--border);
+}
+
+.view-half-on {
+  background: var(--card-hover);
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.view-row .found-count {
+  flex: 1 1 auto;
+  min-width: 72px;
+  margin-left: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* "N more" is short and keeps its place beside the switch. */
+.view-row .found-count-line {
+  flex: 1 1 auto;
+  min-width: 72px;
+  font-size: 13px;
+}
+
+/* An offline or failed-request line runs long: it takes the row under the
+   switch and the takeaway button, as wide as the page, in its two lines. */
+.view-row .found-count-long {
+  flex: 1 1 100%;
+  order: 3;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.view-row .takeaway-button {
+  flex-shrink: 0;
+  margin-left: auto;
+  min-height: 44px;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.view-row-map {
+  padding-bottom: 6px;
+}
+
+.find-controls-away {
+  display: none;
+}
+
+/* The Map side: nothing scrolls, the map takes what the head leaves, down to
+   the bottom nav (or the screen's bottom where there is none). */
+.find-column.find-column-map {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.find-column-map .find-head {
+  flex-shrink: 0;
+  padding-bottom: 0;
+}
+
+.phone-map {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.phone-map > .leaflet-container {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Over the map's bottom edge, above the attribution (which stays readable). */
+.map-gap {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  z-index: 1001;
+  min-height: 44px;
+  max-width: calc(100% - 20px);
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+/* Nothing to draw: the one thing on the map, in the middle of it. */
+.map-gap-alone {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+@media (max-width: 768px) {
+  /* The nav is fixed and 61 px tall (60 and its top border) plus the home bar. */
+  .find-column.find-column-map {
+    padding-bottom: calc(61px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Narrow phones save width in the gaps and the halves' padding; the switch
+   itself never shrinks. */
+@media (max-width: 389px) {
+  .view-row {
+    column-gap: 8px;
+  }
+
+  .view-half {
+    padding: 0 9px;
+  }
+}
+
+@media (max-width: 359px) {
+  .view-row {
+    column-gap: 6px;
+  }
+
+  /* "Take list" drops its icon and "138 open now" reads "138 open", under a
+     switch that already says "Open now". */
+  .takeaway-short svg,
+  .count-now {
+    display: none;
+  }
+}
+
+/* Call, Directions and Details in a map popup, side by side. */
+.popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.leaflet-popup .popup-actions .popup-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* On a phone the map is as short as the screen leaves it, so a long popup
+   scrolls its words (never its buttons) inside what the map has room for. */
+@media (max-width: 900px) {
+  .leaflet-popup .popup-actions .popup-action {
+    min-height: 44px;
+  }
+
+  .popup-info {
+    max-height: max(120px, calc(100vh - 360px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .popup-cluster-list {
+    max-height: max(140px, calc(100vh - 360px));
+  }
+
+  .popup-cluster-list .popup-info {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 .takeaway {
