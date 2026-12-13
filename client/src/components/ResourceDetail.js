@@ -24,8 +24,9 @@ import { track } from '../usage';
  * A dialog over the page: focus starts on the name and stays inside, and App
  * gives it back to the button that opened it. `listed` is null for a place
  * that has left the list while its details were open: it can't be ticked.
+ * `onShowOnMap` comes on a phone only, where the map is another screen (D3).
  */
-const ResourceDetail = ({ resource, onClose, showDistance = false, listed = null, onToggleListed }) => {
+const ResourceDetail = ({ resource, onClose, showDistance = false, listed = null, onToggleListed, onShowOnMap = null }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
   const addresses = addressesInHours(resource);
@@ -85,7 +86,7 @@ const ResourceDetail = ({ resource, onClose, showDistance = false, listed = null
           </a>
         )}
 
-        {((tel && phone) || maps || addresses) && (
+        {((tel && phone) || maps || addresses || onShowOnMap) && (
           <div className="sheet-actions">
             {tel && phone && (
               <a className="sheet-action sheet-action-main" href={tel} onClick={() => track('call', { label })}>
@@ -115,6 +116,11 @@ const ResourceDetail = ({ resource, onClose, showDistance = false, listed = null
               >
                 <Icon name="directions" size={16} /> Directions
               </a>
+            )}
+            {onShowOnMap && (
+              <button type="button" className="sheet-action" onClick={() => onShowOnMap(resource)}>
+                <Icon name="pin" size={16} /> Show on map
+              </button>
             )}
           </div>
         )}

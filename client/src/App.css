@@ -2200,6 +2200,13 @@ button.night-line {
   text-decoration: none;
 }
 
+/* "Show on map" is a button among links. */
+button.sheet-action {
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .sheet-action svg {
   flex-shrink: 0;
 }

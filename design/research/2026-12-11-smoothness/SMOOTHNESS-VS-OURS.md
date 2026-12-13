@@ -1659,7 +1659,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
 
   **Check:** a tap on a tick label ticks the place, changes "Add" to "Added" and opens no detail sheet; at 390×664, every detail action, each card action, `.takeaway-button`, each tick label, each `.crisis-line`, every link in the opened `.crisis-all` and `.crisis-more` has a bounding box ≥ 44 × 44 px, and a sweep of every other visible public button, link and input finds none under 24 × 24 px without that spacing; B1d's check on the opened crisis list and B4's check still pass.
 
-- **D3 Card tap opens the place on phones** (`ResourceList.js:76,80-87,121-123`, `App.js:357-364`).
+- **D3 Card tap opens the place on phones** (`ResourceList.js:76,80-87,121-123`, `App.js:357-364`). As built: a tap on the card anywhere but its buttons opens the details on a phone or tablet (≤ 900 px) and the focus goes back to the card's Details button. "Show on map" hands the details' history entry to the map (`swap` in `historySheet.js`) and opens the place's card above it; the map is built at the place, zoom 14 or the kept zoom if that is closer, and steps clear of the card without a slide, so the pin stands in the clear part of the map rather than at its exact centre. The button is also left out for a place the list no longer holds. With "Open now" on, the map leaves out the places to call first; one that "Show on map" brought there is drawn while its card is up, and the count stays the same.
 
   **Build.**
   - At ≤ 900 px a tap on the card body opens the detail sheet, recording `open` and `detail` as select and Details do today.

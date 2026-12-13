@@ -311,7 +311,9 @@ const ResourceList = ({
         data-id={resource.id}
         ref={(el) => { itemRefs.current[resource.id] = el; }}
         className={`resource-item ${selectedResource?.id === resource.id ? 'selected' : ''}`}
-        onClick={() => onSelectResource(resource)}
+        // With its Details button, the last one: if the tap opens the place,
+        // that is where the focus goes when it closes.
+        onClick={(e) => onSelectResource(resource, e.currentTarget.querySelector('.card-actions > :last-child'))}
       >
         <div className="resource-top">
           {/* The box with its word under it. A tap anywhere on the 44 px label

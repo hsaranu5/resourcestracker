@@ -240,6 +240,8 @@ const ClearOfCard = ({ cardRef, held, heldKey, focusNext, onResourceSelect }) =>
   const map = useMap();
   const now = useRef(null);
   now.current = { held };
+  // A map built with its card up opens clear of it, without a slide.
+  const moved = useRef(false);
 
   useEffect(() => {
     const onTap = () => { if (now.current.held) onResourceSelect(null); };
@@ -249,7 +251,7 @@ const ClearOfCard = ({ cardRef, held, heldKey, focusNext, onResourceSelect }) =>
 
   useEffect(() => {
     const { held: resource } = now.current;
-    if (resource?.latitude == null || resource?.longitude == null) return undefined;
+    if (resource?.latitude == null || resource?.longitude == null) { moved.current = true; return undefined; }
     const clear = () => {
       if (!cardRef.current) return;
       const card = cardRef.current.getBoundingClientRect();
@@ -261,10 +263,12 @@ const ClearOfCard = ({ cardRef, held, heldKey, focusNext, onResourceSelect }) =>
         paddingBottomRight: [
           PIN_ROOM + (beside ? box.right - card.left : 0),
           PIN_ROOM + (beside ? 0 : box.bottom - card.top)
-        ]
+        ],
+        ...(moved.current ? null : { animate: false })
       });
     };
     clear();
+    moved.current = true;
     map.on('resize', clear);
     return () => {
       map.off('resize', clear);
@@ -471,9 +475,14 @@ const MapView = ({
   // Where this map opens: the kept view, unless the location has changed since
   // it was kept (a phone that typed a ZIP on the list must not open downtown).
   const originKey = originKeyOf(origin, userLocation);
+  // A phone's map that "Show on map" built has its place picked already and has
+  // not been to it: it opens there (D3).
   const [start] = useState(() => {
     const kept = keep.current.view;
-    return kept && kept.origin === originKey ? kept : { center, zoom: START_ZOOM, origin: originKey };
+    const view = kept && kept.origin === originKey ? kept : { center, zoom: START_ZOOM, origin: originKey };
+    const { id, latitude, longitude } = selectedResource || {};
+    if (!phone || latitude == null || longitude == null || keep.current.flown === id) return view;
+    return { center: [latitude, longitude], zoom: Math.max(view.zoom, 14), origin: originKey };
   });
 
   // Read again as a zoom ends, never during one or on a pan.

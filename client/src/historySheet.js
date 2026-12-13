@@ -21,6 +21,10 @@
  *  - On load, a sheet entry (a reload with a sheet open) is marked plain, so
  *    the page's first entry is always plain and the loop never leaves the site.
  *
+ *  - One layer can hand its entry to another (D3, "Show on map" in a place's
+ *    details): the entry's state is replaced, so Back never meets the first
+ *    one again.
+ *
  * The layers have an order. `card` is the pin preview card on a phone's map
  * (C4a, D1c): Back closes it before the map.
  */
@@ -138,6 +142,22 @@ export const createSheetHistory = ({ win = window, closeLayer }) => {
     return true;
   };
 
+  // `from` goes and `to` stands on its entry, with no step through history.
+  // False when nothing changed (a close is in flight, `from` is not open or
+  // `to` is).
+  const swap = (from, to) => {
+    if (!LAYERS[to] || removing || !open.has(from) || open.has(to)) return false;
+    const owned = entry.has(from);
+    dropLayer(from);
+    open.add(to);
+    if (!owned) return true;
+    try {
+      history.replaceState({ sheet: to }, '');
+      entry.add(to);
+    } catch (e) { /* as in openLayer */ }
+    return true;
+  };
+
   // Closes the named layers (rules 3, 4, 10, 11) and then runs `then`.
   // Returns false when the call was ignored because a close is in flight.
   const closeLayers = (layers, then) => {
@@ -163,6 +183,7 @@ export const createSheetHistory = ({ win = window, closeLayer }) => {
     start,
     stop,
     open: openLayer,
+    swap,
     close: closeLayers,
     isOpen: (layer) => open.has(layer),
     busy: () => Boolean(removing)

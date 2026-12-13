@@ -1185,6 +1185,30 @@ function PublicApp() {
     detailFrom.current = from || null;
     setDetail({ id: resource.id, copy: resource });
   };
+  // A tap on a card in the list. On a phone there is no map beside it to show
+  // what was picked, so the tap opens the place (D3); on a wide screen it picks
+  // the card.
+  const tapCard = (resource, button) => {
+    if (!narrow) { selectResource(resource); return; }
+    if (sheets.busy()) return;
+    if (resource.id != null) track('open', { label: String(resource.id) });
+    showDetail(resource, button);
+  };
+  // "Show on map" in a phone's details: the map takes over the details' entry
+  // and the place's card goes above it, so Back goes card, map, list. The map
+  // opens on the place (MapView's `start`), and the card takes the focus.
+  const showOnMap = (resource) => {
+    if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
+    if (!sheets.swap('detail', 'map')) return;
+    detailFrom.current = null;
+    askedFor.current = null;
+    mapKeep.current.flown = null;
+    track('tab', { label: 'map_view' });
+    setPhoneView('map');
+    setSpotIds(null);
+    sheets.open('card');
+    setSelectedResource(resource);
+  };
   // Closed, however it was: the focus goes back to that button. Only when
   // nothing else has taken it, and not to one that has gone from the screen.
   const detailOpen = detail != null;
@@ -1202,6 +1226,12 @@ function PublicApp() {
   const pinned = onMap && selectedResource
     ? withDistance.find((r) => r.id === selectedResource.id) || selectedResource
     : null;
+  // With "Open now" on, the map leaves out the places to call first. One that
+  // "Show on map" brought here is drawn all the same, while its card is up.
+  const drawn = useMemo(
+    () => (pinned && !mapRows.some((r) => r.id === pinned.id) ? [...mapRows, pinned] : mapRows),
+    [mapRows, pinned]
+  );
   // Or the rows of a pin for several, as the map draws them now. A filter that
   // leaves fewer than two has made it another pin, so they go with it.
   const spot = useMemo(() => {
@@ -1246,6 +1276,11 @@ function PublicApp() {
   // since left the catalogue.
   const detailListed = detail ? withDistance.find((r) => r.id === detail.id) : null;
   const detailResource = detail ? detailListed || detail.copy : null;
+  // Not from the map's own card, where the map is already underneath, and not
+  // for a place the list no longer holds: its card would go at once.
+  const canShowOnMap = narrow && !onMap && detailListed
+    && detailListed.latitude != null && detailListed.longitude != null
+    && visible.some((r) => r.id === detailListed.id);
 
   const togglePrint = (id) => {
     setSelectedForPrint((prev) => {
@@ -1293,7 +1328,7 @@ function PublicApp() {
         resetKey={resetKey}
         scrollerRef={scrollerRef}
         keptRef={listKept}
-        onSelectResource={selectResource}
+        onSelectResource={tapCard}
         askedRef={askedFor}
         selectedResource={onMap ? null : selectedResource}
         onShowDetail={showDetail}
@@ -1402,7 +1437,7 @@ function PublicApp() {
               <div className="phone-list" hidden={onMap}>{resourceList}</div>
               {onMap && (
                 <div className="phone-map">
-                  {renderMap(false, mapRows)}
+                  {renderMap(false, drawn)}
                   {pinned && (
                     <PinCard
                       ref={pinCardRef}
@@ -1547,6 +1582,7 @@ function PublicApp() {
         onClose={closeDetail}
         listed={detailListed ? selectedForPrint.has(detailListed.id) : null}
         onToggleListed={togglePrint}
+        onShowOnMap={canShowOnMap ? showOnMap : null}
       />
     )}
     </SearchContext.Provider>
