@@ -8,7 +8,7 @@
 
 const KINDS = new Set([
   'visit', 'tab', 'category', 'search', 'open', 'detail', 'pin', 'call', 'directions',
-  'website', 'crisis', 'event_call', 'event_directions', 'print', 'copy', 'location', 'report'
+  'website', 'crisis', 'event_call', 'event_directions', 'print', 'copy', 'carry', 'location', 'report'
 ]);
 
 // "Something wrong here?" in a place's details: the only things a `report` can

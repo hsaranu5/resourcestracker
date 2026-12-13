@@ -5,6 +5,9 @@ import { printedLines, callOrText } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 import { HOURS_CHANGE } from '../takeawayText';
 import CopyList from './CopyList';
+import CarryCode from './CarryCode';
+import { CARRY_MAX } from '../carry';
+import { isPhone } from '../device';
 
 // How many Letter pages these places print on, with the half-inch margins
 // App.css sets. An entry is never split over two pages, so this lays them out
@@ -101,7 +104,8 @@ const Overlay = ({ view, onBack, children }) => {
   );
 };
 
-const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
+const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked, carried = false }) => {
+  const [coding, setCoding] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   // Kansas City's date, from the same clock as the statuses under it: on a
   // computer set to UTC a Monday-evening printout must not be dated Tuesday.
@@ -147,6 +151,8 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
   }
 
   const featured = printedLines(crisisLines);
+  // Where the list can leave a shared screen: not on the phone it would go to.
+  const canCarry = !isPhone() && resources.length > 0 && resources.length <= CARRY_MAX;
 
   return (
     <Overlay view="list" onBack={onBack}>
@@ -163,8 +169,16 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
           Print this page
         </button>
         <CopyList resources={resources} crisisLines={crisisLines} />
-        <span className="takeaway-hint">Or take a photo of the screen.</span>
+        {canCarry && (
+          <button className="location-secondary" aria-expanded={coding} onClick={() => setCoding(!coding)}>
+            {coding ? 'Hide the code' : 'Put it on my phone'}
+          </button>
+        )}
+        <span className="takeaway-hint">
+          {carried ? 'This list stays while this tab is open. To keep it, copy it as text.' : 'Or take a photo of the screen.'}
+        </span>
       </div>
+      {canCarry && coding && <CarryCode ids={resources.map((r) => r.id)} />}
 
       <div className="takeaway-page">
         <header className="takeaway-head">
