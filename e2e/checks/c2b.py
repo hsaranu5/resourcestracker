@@ -20,12 +20,12 @@ def zip_centre(code):
     return sum(r['latitude'] for r in spots) / len(spots), sum(r['longitude'] for r in spots) / len(spots)
 
 
-def one_dot(page, name):
+def one_dot(page, name, off=2):
     dots = page.evaluate(DOT)
     assert len(dots) == 1, dots
     d = dots[0]
     assert d['name'] == name and d['role'] == 'img' and d['tab'] == -1, d
-    assert abs(d['dx']) <= 2 and abs(d['dy']) <= 2, d
+    assert abs(d['dx']) <= off and abs(d['dy']) <= off, d
 
 
 @check('C2b at 390x664 with ZIP 64127 "Back to 64127" shows only once the dot is off the screen, is 44 px or more, and a tap goes back to the ZIP; after Skip no drag shows it', live=False)
@@ -76,7 +76,12 @@ def dot(h):
         page.get_by_role('button', name='Use my location').click()
         page.wait_for_selector('.location-bar-settled')
         side(page, 'Map')
-        one_dot(page, 'You are here')
+        # As close as it goes, where each address has its own pin (C4e).
+        for _ in range(6):
+            page.locator('.leaflet-control-zoom-in').click()
+            pause(page, 0.6)
+        # Each step doubles the part of a pixel the map's middle was off by.
+        one_dot(page, 'You are here', off=12)
         at = page.evaluate("() => { const r = document.querySelector('.origin-dot').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
         page.mouse.click(*at)
         page.wait_for_selector('.pin-card')

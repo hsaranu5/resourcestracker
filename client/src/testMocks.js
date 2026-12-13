@@ -13,17 +13,31 @@
 const React = require('react');
 
 // `rest()` is the map coming to rest at a place, as a drag or a flight ends.
+// `closer()` is that at the closest zoom, where each address has its own pin
+// (C4e). Every map built starts where it says it opens.
 const onMove = new Set();
 const onTap = new Set();
+const onZoom = new Set();
 const map = {
   // A tap on the map itself, past every pin.
   tap() { onTap.forEach((fn) => fn({})); },
   panInside() { return map; },
-  rest(lat, lng, zoom) {
+  at(lat, lng, zoom) {
     map.getCenter = () => ({ lat, lng });
     map.getZoom = () => zoom;
-    onMove.forEach((fn) => fn());
   },
+  rest(lat, lng, zoom) {
+    map.at(lat, lng, zoom);
+    onMove.forEach((fn) => fn());
+    onZoom.forEach((fn) => fn());
+  },
+  closer() {
+    const { lat, lng } = map.getCenter();
+    map.rest(lat, lng, 18);
+  },
+  // Two levels closer is where any group fits.
+  getBoundsZoom() { return map.getZoom() + 2; },
+  fitBounds([[lat, lng]]) { map.rest(lat, lng, map.getZoom() + 2); return map; },
   setView() { return map; },
   panTo() { return map; },
   flyTo() { return map; },
@@ -39,9 +53,10 @@ const map = {
   on(type, fn) {
     if (/^moveend/.test(type)) onMove.add(fn);
     if (type === 'click') onTap.add(fn);
+    if (type === 'zoomend') onZoom.add(fn);
     return map;
   },
-  off(type, fn) { onMove.delete(fn); onTap.delete(fn); return map; }
+  off(type, fn) { onMove.delete(fn); onTap.delete(fn); onZoom.delete(fn); return map; }
 };
 exports.map = map;
 
@@ -49,13 +64,17 @@ const pass = (testId) => ({ children }) => React.createElement('div', { 'data-te
 
 exports.leaflet = {
   __esModule: true,
-  default: { divIcon: (options) => ({ options }) },
-  divIcon: (options) => ({ options })
+  default: {
+    divIcon: (options) => ({ options }),
+    latLngBounds: (points) => points,
+    point: (x, y) => ({ x, y, add: (p) => exports.leaflet.default.point(x + p.x, y + p.y) })
+  }
 };
 
 exports.reactLeaflet = {
   __esModule: true,
   MapContainer: ({ children, center, zoom, ref }) => {
+    React.useState(() => map.at(center[0], center[1], zoom));
     React.useImperativeHandle(ref, () => map);
     return React.createElement(
       'div', { 'data-testid': 'map', 'data-view': `${center.join(' ')} z${zoom}`, tabIndex: 0 }, children
@@ -79,8 +98,10 @@ exports.reactLeaflet = {
       'data-testid': icon.options.className === 'origin-dot' ? 'origin-dot' : 'marker',
       title,
       'data-keyboard': String(keyboard !== false),
+      'data-icon': icon.options.html,
       tabIndex: keyboard !== false ? 0 : undefined,
-      onClick: (e) => { if (e.target === e.currentTarget) eventHandlers?.click?.({}); }
+      onClick: (e) => { if (e.target === e.currentTarget) eventHandlers?.click?.({}); },
+      onKeyDown: (e) => { if (e.target === e.currentTarget) eventHandlers?.keypress?.({ originalEvent: e }); }
     }, children);
   },
   Popup: pass('popup'),

@@ -12,12 +12,16 @@ import { track } from './usage';
 import { at } from './testClock';
 import { map } from './testMocks';
 import { addressesInHours, eligibilityNote, isUnconfirmed, learnServices } from './lib';
-import fixture from './__fixtures__/resources.live.json';
+import everyPlace from './__fixtures__/resources.live.json';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
 jest.mock('axios');
 jest.mock('./usage', () => ({ track: jest.fn(), startUsage: () => {} }));
+
+// Without the one across the street from 717 E 31st Street: its pin joins theirs
+// at any zoom (pinGroups.test.js), and these tests want one address.
+const fixture = everyPlace.filter((r) => r.address !== '712 E 31st Street');
 
 beforeAll(() => learnServices(fixture));
 beforeEach(() => {
@@ -119,6 +123,7 @@ describe('on a phone\'s map', () => {
     }
     fireEvent.click(half('Map'));
     await screen.findByTestId('map');
+    act(() => map.closer());
     return container;
   };
 

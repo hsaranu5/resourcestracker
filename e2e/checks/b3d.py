@@ -15,7 +15,7 @@ SIDEWAYS = """() => ({page: document.documentElement.scrollWidth - innerWidth,
 # A pin in the middle of the map that nothing lies over, and that stands alone.
 FREE_PIN = """() => { const m = document.querySelector('.phone-map').getBoundingClientRect();
   for (const e of document.querySelectorAll('.leaflet-marker-icon')) {
-    if (e.querySelector('.marker-count')) continue;
+    if (/^\\d+ places/.test(e.title)) continue;
     const b = e.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2;
     if (x > 80 && x < innerWidth - 80 && y > m.top + 150 && y < m.bottom - 150) {
       const t = document.elementFromPoint(x, y);

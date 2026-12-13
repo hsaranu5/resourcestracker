@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import axios from 'axios';
 import App from './App';
 import fixture from './__fixtures__/resources.live.json';
+import { map } from './testMocks';
 import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
@@ -66,7 +67,11 @@ const useDevice = (coords) => {
   fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
   fix(coords);
 };
-const expandMap = () => fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
+// Closest, where each address has its own pin and popup.
+const expandMap = () => {
+  fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
+  act(() => map.closer());
+};
 const mapLinks = (node) => [...node.querySelectorAll('a[href*="google.com/maps"]')].map((a) => a.getAttribute('href'));
 const events = async (container) => {
   fireEvent.click(screen.getAllByRole('button', { name: 'Community' })[0]);

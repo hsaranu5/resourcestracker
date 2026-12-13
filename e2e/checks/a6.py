@@ -57,7 +57,7 @@ def every_pin_is_named(h):
     with desktop(h) as s:
         page = s.open()
         everything = named(page)
-        assert any(re.match(r'^\d+ places at \S', t) for t in everything), 'no pin stands for several places'
+        assert any(re.match(r'^\d+ places', t) for t in everything), 'no pin stands for several places'
         # Out of the Tab order, and still buttons with their names: for a
         # screen reader, and for a phone, which moves a tap to the nearest
         # thing it knows can be tapped (C6's tap on a pin beside the zoom

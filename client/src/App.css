@@ -1599,6 +1599,14 @@ button.night-line {
   font-size: 14px;
 }
 
+/* A pin for places of several kinds (C4e): their number, in no kind's colour. */
+.marker-mixed {
+  background: #1a1a1a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
 /* Where the visitor is. Smaller than a pin, and with no picture in it. */
 .origin-dot {
   box-sizing: border-box;

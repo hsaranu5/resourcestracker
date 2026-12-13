@@ -8,6 +8,7 @@ import axios from 'axios';
 import App from './App';
 import { track } from './usage';
 import fixture from './__fixtures__/resources.live.json';
+import { map } from './testMocks';
 import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
@@ -162,6 +163,7 @@ describe('a searched service shows its own hours', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
     fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
+    act(() => map.closer());
     const popup = [...container.querySelectorAll('.popup-body')].find((p) => p.querySelector('h3').textContent === 'The Beehive');
     expect(popup.querySelector('.popup-status').textContent).toBe('Dental: opens Wed 11 am');
 

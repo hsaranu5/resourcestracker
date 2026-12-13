@@ -23,22 +23,32 @@ FOCUS = """() => { const e = document.activeElement; return {tag: e.tagName, id:
 # one a card along the bottom would cover.
 LOW_PIN = """(not) => { const m = document.querySelector('.phone-map').getBoundingClientRect(); let best = null;
   for (const e of document.querySelectorAll('.leaflet-marker-icon')) {
-    if (e.querySelector('.marker-count') || !e.title || e.title === not) continue;
+    if (/^\\d+ places/.test(e.title) || !e.title || e.title === not) continue;
     const b = e.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2;
     if (x < 20 || x > innerWidth - 20 || y < m.top + 20 || y > m.bottom - 20) continue;
     if (!e.contains(document.elementFromPoint(x, y))) continue;
     if (!best || y > best.y) best = {x, y, title: e.title};
   }
   return best; }"""
-# A point on the map with no pin, button or card over it.
+# A point on the map with no pin, button or card over it, or near enough for a
+# finger's tap there to go to it instead.
 EMPTY = """() => { const m = document.querySelector('.phone-map').getBoundingClientRect();
   for (let y = m.top + 30; y < m.bottom - 30; y += 12) for (let x = 70; x < innerWidth - 20; x += 12) {
-    const t = document.elementFromPoint(x, y);
-    if (t && t.closest('.leaflet-container') && !t.closest('.leaflet-marker-icon, .leaflet-control, button, .pin-card')) return [x, y];
+    const clear = [[0, 0], [-24, 0], [24, 0], [0, -24], [0, 24], [-18, -18], [18, -18], [-18, 18], [18, 18]].every(([dx, dy]) => {
+      const t = document.elementFromPoint(x + dx, y + dy);
+      return t && t.closest('.leaflet-container') && !t.closest('.leaflet-marker-icon, .leaflet-control, button, .pin-card'); });
+    if (clear) return [x, y];
   }
   return null; }"""
 PANE = "() => { const r = document.querySelector('.leaflet-map-pane').getBoundingClientRect(); return [r.x, r.y]; }"
 ZOOM = "() => [...document.querySelectorAll('.leaflet-tile')].map(t => +t.src.split('/').slice(-3)[0]).sort().pop()"
+
+
+def closer(page, times):
+    """Zoom in, to where more pins stand for one place each (C4e)."""
+    for _ in range(times):
+        page.locator('.leaflet-control-zoom-in').tap()
+        page.wait_for_timeout(700)
 
 
 def tap_pin(page, find=LOW_PIN, other=None):
@@ -73,6 +83,7 @@ def card_and_pin(h):
             page = s.open()
             skip(page)
             to_map(page, 1200)
+            closer(page, 2)
             zoom = page.evaluate(ZOOM)
             first = tap_pin(page)
             seen = both_clear(page, size)
@@ -115,6 +126,7 @@ def searched_service(h):
         assert 'Dental: opens Wed 11 am' in row.inner_text(), row.inner_text()
         name = row.locator('h3').inner_text()
         to_map(page, 1200)
+        closer(page, 6)
         # The pin itself, wherever it lies: this is about the words.
         page.evaluate("(n) => document.querySelector(`.leaflet-marker-icon[title=\"${CSS.escape(n)}\"]`).click()", name)
         page.wait_for_selector('.pin-card')
@@ -142,8 +154,8 @@ def closing(h):
             page.wait_for_selector('.pin-card', state='detached')
             page.wait_for_timeout(400)
             assert page.locator('.phone-map .leaflet-container').count() == 1, way
-            assert page.evaluate(PANE) == before, way
-            assert page.locator('.marker-picked').count() == 0, way
+            assert page.evaluate(PANE) == before, (way, before, page.evaluate(PANE), pin)
+            assert page.locator('.marker-picked').count() == 0, (way, 'picked', pin)
             at = page.evaluate(FOCUS)
             assert at['tag'] != 'BODY', (way, at)
             if way != 'empty':
@@ -156,6 +168,7 @@ def drag_pans(h):
         page = s.open()
         skip(page)
         to_map(page, 1200)
+        closer(page, 2)
         for step in ('before', 'card'):
             if step == 'card':
                 tap_pin(page, FREE_PIN)
@@ -219,7 +232,7 @@ def show_in_list(h):
         listed = page.evaluate("[...document.querySelectorAll('.resource-item h3')].slice(0, 40).map(e => e.textContent)")
         to_map(page, 1200)
         # One of the first 40 cards with a pin of its own.
-        name = page.evaluate("""(names) => { const pins = [...document.querySelectorAll('.leaflet-marker-icon')].filter(e => !e.querySelector('.marker-count'));
+        name = page.evaluate("""(names) => { const pins = [...document.querySelectorAll('.leaflet-marker-icon')].filter(e => !/^\\d+ places/.test(e.title));
           return names.slice(8).find(n => pins.filter(p => p.title === n).length === 1); }""", listed)
         assert name, 'none of the first 40 has a pin of its own'
         pick = "(n) => [...document.querySelectorAll('.leaflet-marker-icon')].find(p => p.title === n).click()"

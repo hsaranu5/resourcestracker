@@ -3,26 +3,32 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
-import { categoryOf, googleMapsUrl, organizationLine, addressesInHours, pinTitle, telHref, TILES } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine, addressesInHours, groupPins, mercator, pinTitle, telHref, TILES } from '../lib';
+import { useSteady } from '../steady';
 import { track } from '../usage';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 
 // How close a map with no kept view opens.
 const START_ZOOM = 12;
+// And how close any map goes: past it there is nothing left to zoom into.
+const CLOSEST_ZOOM = 18;
 
-// Category markers in the iOS style: colored circle, white ring, SVG glyph.
-// A cluster (more than one resource at the same spot) gets a count badge.
+// Category markers in the iOS style: colored circle, white ring, SVG glyph. A
+// pin for several of one category keeps its colour and gets a count badge; a pin
+// for several kinds has its number in place of the picture (C4e).
 const iconCache = {};
-const getIcon = (type, count = 1) => {
-  const cat = categoryOf(type);
-  const key = count > 1 ? `${cat.key}:${count}` : cat.key;
+const getIcon = (members) => {
+  const count = members.length;
+  const cat = categoryOf(members[0].type);
+  const mixed = members.some((m) => categoryOf(m.type).key !== cat.key);
+  const key = `${mixed ? 'mixed' : cat.key}:${count}`;
   if (!iconCache[key]) {
-    const badge = count > 1
-      ? `<span class="marker-count">${count}</span>`
-      : '';
+    const badge = count > 1 ? `<span class="marker-count">${count}</span>` : '';
     iconCache[key] = L.divIcon({
       className: 'custom-marker',
-      html: `<div class="marker-dot" style="background:${cat.color}">${iconSvgString(cat.key)}${badge}</div>`,
+      html: mixed
+        ? `<div class="marker-dot marker-mixed">${count}</div>`
+        : `<div class="marker-dot" style="background:${cat.color}">${iconSvgString(cat.key)}${badge}</div>`,
       iconSize: [32, 32],
       iconAnchor: [16, 16],
       popupAnchor: [0, -16]
@@ -39,7 +45,7 @@ const clusterKey = (r) => `${r.latitude.toFixed(4)},${r.longitude.toFixed(4)}`;
 // dataset shares an address (True Light runs four programs from 717 E 31st),
 // and rendered individually they stack exactly on top of each other with only
 // the top one clickable — so the rest are invisible. Matches the iOS fix.
-const buildClusters = (resources) => {
+const buildSpots = (resources) => {
   const buckets = new Map();
   for (const r of resources) {
     if (r.latitude == null || r.longitude == null) continue;
@@ -47,12 +53,36 @@ const buildClusters = (resources) => {
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(r);
   }
-  return [...buckets.values()].map((members) => ({
-    id: members.map((m) => m.id).join('|'),
-    lat: members[0].latitude,
-    lng: members[0].longitude,
-    members
-  }));
+  return [...buckets.values()].map((members) => {
+    // Named and placed by its lowest id, so a pin is the same one however the
+    // list is sorted. Its places keep the list's order.
+    const first = members.reduce((a, b) => (b.id < a.id ? b : a));
+    return { id: first.id, lat: first.latitude, lng: first.longitude, members };
+  });
+};
+
+// The pins to draw at a zoom: the spots, with those that would overlap drawn as
+// one (C4e). The picked place keeps a pin of its own, so its ring and its popup
+// have one to be on. A pin that `zooms` goes closer at a tap; any other is
+// tapped for its places.
+const buildPins = (spots, zoom, pickedId) => {
+  const own = pickedId != null && spots.find((s) => s.members.some((m) => m.id === pickedId));
+  const groups = groupPins(own ? spots.filter((s) => s !== own) : spots, mercator(zoom));
+  if (own) groups.push([own]);
+  return groups.map((group) => {
+    const members = group.flatMap((s) => s.members);
+    const zooms = group.length > 1 && zoom < CLOSEST_ZOOM;
+    return {
+      // Its name is in the key: Leaflet reads a marker's only once.
+      id: (zooms ? 'zoom ' : '') + members.map((m) => m.id).sort((a, b) => a - b).join('|'),
+      lat: group[0].lat,
+      lng: group[0].lng,
+      members,
+      spots: group,
+      zooms,
+      own: group[0] === own
+    };
+  });
 };
 
 // A minimap pin is out of the Tab order, and still a button. With
@@ -206,10 +236,10 @@ const PIN_ROOM = 28;
 // another shape. A tap on the empty map closes the card. When the card has gone
 // with the focus in it, the focus goes to the pin, or to the one that holds the
 // place.
-const ClearOfCard = ({ cardRef, held, heldKey, markerRefs, clusterFor, onResourceSelect }) => {
+const ClearOfCard = ({ cardRef, held, heldKey, focusNext, onResourceSelect }) => {
   const map = useMap();
   const now = useRef(null);
-  now.current = { held, clusterFor };
+  now.current = { held };
 
   useEffect(() => {
     const onTap = () => { if (now.current.held) onResourceSelect(null); };
@@ -219,7 +249,6 @@ const ClearOfCard = ({ cardRef, held, heldKey, markerRefs, clusterFor, onResourc
 
   useEffect(() => {
     const { held: resource } = now.current;
-    const pins = markerRefs.current;
     if (resource?.latitude == null || resource?.longitude == null) return undefined;
     const clear = () => {
       if (!cardRef.current) return;
@@ -239,12 +268,9 @@ const ClearOfCard = ({ cardRef, held, heldKey, markerRefs, clusterFor, onResourc
     map.on('resize', clear);
     return () => {
       map.off('resize', clear);
-      const at = document.activeElement;
-      if (now.current.held || (at && at !== document.body)) return;
-      const pin = pins[now.current.clusterFor(resource)]?.getElement();
-      if (pin) pin.focus({ preventScroll: true });
+      if (!now.current.held && !focusNext.current) focusNext.current = { id: resource.id };
     };
-  }, [heldKey, map, cardRef, markerRefs]);
+  }, [heldKey, map, cardRef, focusNext]);
   return null;
 };
 
@@ -378,26 +404,23 @@ const BackToOrigin = ({ map, latitude, longitude, words }) => {
 // next: a new position, even of the same numbers, makes it place the pin again
 // and pan the map back to its open popup, and new handlers are taken off and
 // put on again for every pin. A pin's key is its members, so what is made here
-// lasts as long as they do; the newest copy of its places is read at a tap.
-const Pin = ({ cluster, markerRefs, compact, picked, onResourceSelect, onSpotSelect, children }) => {
-  const { id, lat, lng, members } = cluster;
+// lasts as long as they do; the newest copy of them is read at a tap.
+const Pin = ({ cluster, markerRefs, compact, picked, onTap, children }) => {
+  const { id, lat, lng, members, zooms, own } = cluster;
   const position = useMemo(() => [lat, lng], [lat, lng]);
   const newest = useRef(null);
-  newest.current = members;
+  newest.current = cluster;
   const keepRef = useCallback((marker) => { markerRefs.current[id] = marker; }, [markerRefs, id]);
+  const hasPopup = Boolean(children);
   const eventHandlers = useMemo(() => ({
-    click: () => {
-      // On a phone a pin for several picks none of them yet: App lists them,
-      // and the row tapped is what is picked and recorded (C4d).
-      if (onSpotSelect && newest.current.length > 1) { onSpotSelect(newest.current); return; }
-      const place = newest.current[0];
-      // Its own kind beside the `open` that selecting records, so the usage
-      // log can tell a pin open from a list open.
-      if (place.id != null) track('pin', { label: String(place.id) });
-      onResourceSelect(place);
-    },
+    click: () => onTap(newest.current),
+    // Enter opens a popup, and Leaflet does that itself. A pin without one
+    // has only the tap.
+    ...(hasPopup ? null : {
+      keypress: (e) => { if (e.originalEvent.key === 'Enter') onTap(newest.current); }
+    }),
     ...(compact ? { add: outOfTabOrder } : null)
-  }), [onResourceSelect, onSpotSelect, compact]);
+  }), [onTap, hasPopup, compact]);
   useEffect(() => {
     const icon = markerRefs.current[id]?.getElement();
     if (icon) icon.classList.toggle('marker-picked', picked);
@@ -406,19 +429,34 @@ const Pin = ({ cluster, markerRefs, compact, picked, onResourceSelect, onSpotSel
     <Marker
       ref={keepRef}
       position={position}
-      icon={getIcon(members[0].type, members.length)}
+      icon={getIcon(members)}
       // Leaflet reads both when the marker is made. A pin whose places change
       // is made anew.
-      title={pinTitle(members)}
+      title={zooms ? `${members.length} places, zoom in` : pinTitle(members)}
       // Tab skips the minimap's pins: the list beside it holds the same
       // places, and 195 pins stood before the first card.
       keyboard={!compact}
       eventHandlers={eventHandlers}
-      zIndexOffset={picked ? 5000 : 0}
+      zIndexOffset={picked || own ? 5000 : 0}
     >
       {children}
     </Marker>
   );
+};
+
+// Goes to where a group's places fill the map, clear of its edges, of the zoom
+// buttons at its top left and of what stands along the bottom of a phone's: the
+// list button and the attribution. Always closer than now: on a map too low for
+// them the middle of the group is what is kept.
+const zoomInto = (map, spots, phone) => {
+  const bounds = L.latLngBounds(spots.map((s) => [s.lat, s.lng]));
+  const paddingTopLeft = L.point(60, 28);
+  const paddingBottomRight = L.point(28, phone ? 90 : 28);
+  if (map.getBoundsZoom(bounds, false, paddingTopLeft.add(paddingBottomRight)) > map.getZoom()) {
+    map.fitBounds(bounds, { paddingTopLeft, paddingBottomRight });
+  } else {
+    map.setView(bounds.getCenter(), map.getZoom() + 1);
+  }
 };
 
 const MapView = ({
@@ -438,26 +476,75 @@ const MapView = ({
     return kept && kept.origin === originKey ? kept : { center, zoom: START_ZOOM, origin: originKey };
   });
 
-  const clusters = useMemo(() => buildClusters(resources), [resources]);
+  // Read again as a zoom ends, never during one or on a pan.
+  const [zoom, setZoom] = useState(start.zoom);
+  useEffect(() => {
+    if (!map) return undefined;
+    const read = () => setZoom(map.getZoom());
+    read();
+    map.on('zoomend', read);
+    return () => { map.off('zoomend', read); };
+  }, [map]);
 
-  // Map a resource back to the cluster that holds it, so a list selection can
+  const spots = useMemo(() => buildSpots(resources), [resources]);
+  const pickedId = selectedResource?.id ?? null;
+  const pins = useMemo(() => buildPins(spots, zoom, pickedId), [spots, zoom, pickedId]);
+
+  // Map a resource back to the pin that holds it, so a list selection can
   // open the right marker.
   const clusterFor = useMemo(() => {
     const index = {};
-    for (const cluster of clusters) {
-      for (const member of cluster.members) index[member.id] = cluster.id;
+    for (const pin of pins) {
+      for (const member of pin.members) index[member.id] = pin.id;
     }
     return (resource) => index[resource?.id];
-  }, [clusters]);
+  }, [pins]);
 
   const place = placeWords(origin);
   const held = phone ? selectedResource || (spot && spot[0]) || null : null;
   const heldKey = held && (selectedResource ? String(held.id) : `spot ${spot.map((r) => r.id).join('|')}`);
   const pickedPin = held ? clusterFor(held) : null;
 
+  // A pin can go as its group comes apart or closes up, and the focus with it.
+  // `focusNext` names the place whose pin has it next: after a group's zoom
+  // (`from` is the zoom it left) or once the card has closed. Read when the new
+  // pins are on the map, and only while the focus is nowhere.
+  const focusNext = useRef(null);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (!next || next.from === zoom) return;
+    focusNext.current = null;
+    const at = document.activeElement;
+    if (at && at !== document.body) return;
+    const icon = markerRefs.current[clusterFor(next)]?.getElement();
+    if (icon) icon.focus({ preventScroll: true });
+  });
+
+  const tapPin = useSteady((pin) => {
+    const { members } = pin;
+    // A group only goes closer: no place has been chosen, so none is picked or
+    // recorded, and a card that was up has gone.
+    if (pin.zooms) {
+      focusNext.current = { id: members[0].id, from: zoom };
+      if (held) onResourceSelect(null);
+      zoomInto(map, pin.spots, phone);
+      return;
+    }
+    // On a phone a pin for several picks none of them yet: App lists them, and
+    // the row tapped is what is picked and recorded (C4d). Nor does one that
+    // holds several addresses pick one of them on a computer: its popup has all.
+    if (phone && members.length > 1) { onSpotSelect(members); return; }
+    if (!compact && pin.spots.length > 1) return;
+    const lead = members[0];
+    // Its own kind beside the `open` that selecting records, so the usage
+    // log can tell a pin open from a list open.
+    if (lead.id != null) track('pin', { label: String(lead.id) });
+    onResourceSelect(lead);
+  });
+
   return (
     <>
-    <MapContainer ref={setMap} center={start.center} zoom={start.zoom} style={{ height: '100%', width: '100%' }}>
+    <MapContainer ref={setMap} center={start.center} zoom={start.zoom} maxZoom={CLOSEST_ZOOM} style={{ height: '100%', width: '100%' }}>
       <TileLayer key={theme} attribution={TILES.attribution} url={TILES[theme] || TILES.light} />
 
       <MeasureWhenShown shown={shown} />
@@ -480,8 +567,7 @@ const MapView = ({
           cardRef={cardRef}
           held={held}
           heldKey={heldKey}
-          markerRefs={markerRefs}
-          clusterFor={clusterFor}
+          focusNext={focusNext}
           onResourceSelect={onResourceSelect}
         />
       )}
@@ -498,26 +584,25 @@ const MapView = ({
 
       {place && <OriginDot latitude={userLocation.latitude} longitude={userLocation.longitude} name={place.dot} />}
 
-      {clusters.map((cluster) => (
+      {pins.map((cluster) => (
         <Pin
           key={cluster.id}
           cluster={cluster}
           markerRefs={markerRefs}
           compact={compact}
           picked={cluster.id === pickedPin}
-          onResourceSelect={onResourceSelect}
-          onSpotSelect={phone ? onSpotSelect : null}
+          onTap={tapPin}
         >
           {/* No popups on the minimap — a marker tap selects the resource,
               which scrolls its card into view in the list beside it. Nor on
               a phone, where App draws the place's card over the map (C4a). A
               popup is panned into view clear of the zoom buttons at the
               top left. */}
-          {!compact && !phone && (
+          {!compact && !phone && !cluster.zooms && (
             <Popup autoPanPaddingTopLeft={[52, 12]} minWidth={256}>
               {cluster.members.length > 1 && (
                 <div className="popup-cluster-head">
-                  {cluster.members.length} services at this location
+                  {cluster.members.length} services {cluster.spots.length > 1 ? 'close together' : 'at this location'}
                 </div>
               )}
               <div className={cluster.members.length > 1 ? 'popup-cluster-list' : ''}>

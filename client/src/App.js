@@ -21,6 +21,7 @@ import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
+import { useSteady } from './steady';
 import { track, startUsage } from './usage';
 import { useServerList, useListLine, ListNotice, visitorTouches } from './serverList';
 import { useOnline } from './online';
@@ -207,14 +208,6 @@ const firstInView = (box) => {
 const putFirst = (box, n) => {
   const card = box && box.querySelectorAll('.resource-item')[n];
   if (card) box.scrollTop += card.getBoundingClientRect().top - viewTop(box);
-};
-
-// The same function for as long as the page stands, that does what the newest
-// one does: for the map, which is not drawn again while its props are the same.
-const useSteady = (fn) => {
-  const newest = useRef(fn);
-  useLayoutEffect(() => { newest.current = fn; });
-  return useCallback((...args) => newest.current(...args), []);
 };
 
 function PublicApp() {

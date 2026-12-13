@@ -1541,7 +1541,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] the pin tap itself sends no `pin`, and tapping the second row shows its name and sends `pin` with its id in the `/api/usage` payload
   - [ ] with more rows than fit, the card's height is ≤ 40 % of the viewport and its list scrolls
   - [ ] C4a's checks still pass
-- **C4e Group pins that would overlap** (`MapView.js:38-77,167-225`, `client/src/lib.js`, `client/src/lib.test.js`).
+- **C4e Group pins that would overlap** (`MapView.js:38-77,167-225`, `client/src/lib.js`, `client/src/lib.test.js`). As built: the tests are in `pinGroups.test.js`; the pins' key and place go by the lowest id, and their places keep the list's order. The map's closest zoom is 18, where two addresses on E 31st Street still share a pin, which lists its rows as "5 places close together". A group tap records nothing on a computer either, and its popup lists every place.
 
   **Build.**
   - A pure `groupPins(spots, project, gap = 40)` takes the spots in id order and adds each to the first group whose first pin is less than 40 px away both across and down at the current zoom (the larger of the two distances, because markers are 32 px squares: two pins 30 px apart each way are 42 px apart in a straight line and still overlap), or starts a group there.

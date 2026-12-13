@@ -328,7 +328,7 @@ def far_pin(h):
         pin = page.evaluate("""(drawn) => { for (const e of document.querySelectorAll('.minimap .leaflet-marker-icon')) {
             const name = e.getAttribute('title') || '', r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
             const top = document.elementFromPoint(x, y);
-            if (/^\\d+ places at/.test(name) || drawn.includes(name) || !top || top.closest('.leaflet-marker-icon') !== e) continue;
+            if (/^\\d+ places/.test(name) || drawn.includes(name) || !top || top.closest('.leaflet-marker-icon') !== e) continue;
             return {name, x, y}; } return null; }""", drawn)
         assert pin, 'no pin of an undrawn place can be tapped'
         assert pin['name'] not in drawn

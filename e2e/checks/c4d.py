@@ -59,6 +59,9 @@ def capped(h):
         with h.session(phone=True, fixture=True, viewport=size, running_clock=CLOCK) as s:
             page = s.open()
             skip(page)
+            # Only these four, so no neighbour's pin joins theirs (C4e).
+            page.locator('.search-input').fill('717 E 31st')
+            page.wait_for_timeout(500)
             to_map(page, 1200)
             # The pin itself, wherever it lies: this is about the box.
             page.evaluate("[...document.querySelectorAll('.leaflet-marker-icon')].find(e => /places at 717 E 31st/.test(e.title)).click()")

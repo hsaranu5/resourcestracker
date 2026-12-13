@@ -82,7 +82,7 @@ describe('on a computer', () => {
     await start((app) => <Profiler id="page" onRender={() => { commits += 1; }}>{app}</Profiler>);
     await view();
     commits = 0;
-    act(() => { for (let n = 0; n < 20; n += 1) map.rest(39.1 + n / 1000, -94.5, 13); });
+    act(() => { for (let n = 0; n < 20; n += 1) map.rest(39.1 + n / 1000, -94.5, 12); });
     expect(commits).toBe(0);
   });
 
