@@ -2,6 +2,14 @@
   box-sizing: border-box;
 }
 
+/* Motion, one set for the whole page (E1). `transform`, `scale` and `opacity`
+   only: they move nothing else on the page. */
+:root {
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 :root,
 [data-theme='light'] {
   color-scheme: light;
@@ -756,7 +764,7 @@ button.night-line {
   padding: 14px;
   margin-bottom: 10px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .resource-item:hover {
@@ -765,6 +773,7 @@ button.night-line {
 
 .resource-item.selected {
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .resource-top {
@@ -2963,8 +2972,10 @@ button.sheet-action {
   outline-offset: -2px;
 }
 
-/* The pin the card is about. */
+/* The pin of the picked place. The dot grows, not the icon around it: Leaflet
+   places that one with a `transform` of its own. */
 .marker-picked .marker-dot {
+  transform: scale(1.25);
   box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
@@ -3314,6 +3325,54 @@ button.sheet-action {
 @keyframes skeleton-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
+}
+
+/* ---------- Motion (E1) ----------
+   A press answers under the finger. `scale`, so a button that stands in its
+   place by a `transform` keeps it; a browser without it has no press. */
+button,
+.action,
+.action-primary,
+.pin-card-action,
+.popup-action,
+.sheet-action {
+  transition: scale var(--dur-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled),
+  .action:active,
+  .action-primary:active,
+  .pin-card-action:active,
+  .popup-action:active,
+  .sheet-action:active {
+    scale: 0.97;
+  }
+}
+
+.marker-dot {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+/* The details come up from below as the page dims. */
+.sheet-overlay {
+  animation: fade-in var(--dur) var(--ease-out);
+}
+.sheet {
+  animation: sheet-up var(--dur) var(--ease-out);
+}
+
+/* The crisis list is there at once, at its full height: nothing to wait for.
+   Only its words fade in. */
+.crisis-top,
+.crisis-groups {
+  animation: fade-in var(--dur) var(--ease-out);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(32px); }
 }
 
 /* The one off switch for motion: every transition and animation on the page,

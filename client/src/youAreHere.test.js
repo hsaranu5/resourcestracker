@@ -27,7 +27,7 @@ const realGeolocation = navigator.geolocation;
 
 const width = (narrow) => {
   window.matchMedia = jest.fn().mockImplementation((query) => ({
-    matches: narrow, media: query, addEventListener: () => {}, removeEventListener: () => {}
+    matches: narrow && !query.includes('reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {}
   }));
 };
 
@@ -86,7 +86,7 @@ test('on a phone the way back shows once the dot is off the screen, and goes the
   expect(screen.queryByRole('button', { name: 'Back to 64127' })).toBeNull();
   act(() => map.rest(at[0] + 1, at[1], 14));
   press('Back to 64127');
-  expect(moved).toHaveBeenCalledWith(at, 12);
+  expect(moved).toHaveBeenCalledWith(at, 12, {});
   expect(document.activeElement).toBe(screen.getByTestId('map'));
   act(() => map.rest(at[0], at[1], 12));
   expect(screen.queryByRole('button', { name: 'Back to 64127' })).toBeNull();

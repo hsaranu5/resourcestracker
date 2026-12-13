@@ -21,7 +21,7 @@ const OLATHE = { latitude: 38.8814, longitude: -94.8191 };
 
 const width = (narrow) => {
   window.matchMedia = jest.fn().mockImplementation((query) => ({
-    matches: narrow, media: query, addEventListener: () => {}, removeEventListener: () => {}
+    matches: narrow && !query.includes('reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {}
   }));
 };
 

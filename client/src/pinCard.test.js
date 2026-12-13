@@ -111,7 +111,7 @@ describe('on a phone\'s map', () => {
 
   const start = async (when = at('Mon 10:00'), typed = '') => {
     window.matchMedia = jest.fn().mockImplementation((query) => ({
-      matches: true, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn()
+      matches: !query.includes('reduced-motion'), media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn()
     }));
     axios.get.mockImplementation((url) => Promise.resolve({ data: /\/resources$/.test(url) ? fixture : { events: [], posts: [] } }));
     jest.useFakeTimers();

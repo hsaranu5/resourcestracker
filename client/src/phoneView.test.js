@@ -27,7 +27,7 @@ beforeAll(() => learnServices(fixture));
 // The width the page is "at": the 900 px query matches or not.
 const width = (narrow) => {
   window.matchMedia = jest.fn().mockImplementation((query) => ({
-    matches: narrow,
+    matches: narrow && !query.includes('reduced-motion'),
     media: query,
     addEventListener: jest.fn(),
     removeEventListener: jest.fn(),

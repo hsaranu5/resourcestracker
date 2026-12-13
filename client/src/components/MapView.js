@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
 import { categoryOf, googleMapsUrl, organizationLine, addressesInHours, groupPins, mercator, pinTitle, telHref, TILES } from '../lib';
 import { useSteady } from '../steady';
+import { calm } from '../motion';
 import { track } from '../usage';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 
@@ -12,6 +13,28 @@ import { OpenBadge, VerifiedWarning } from './ResourceList';
 const START_ZOOM = 12;
 // And how close any map goes: past it there is nothing left to zoom into.
 const CLOSEST_ZOOM = 18;
+
+// Every move the page makes goes through here, with its options last: for a
+// visitor who wants less motion the map is there at once (E1).
+const moveMap = (map, method, ...args) => {
+  const options = args.pop();
+  return map[method](...args, calm() ? { ...options, animate: false } : options);
+};
+
+// Leaflet's own moves then don't glide either: an open popup's and the arrow
+// keys' (`panBy`) and a focused pin's (`panInside`). None has an option for it.
+const StandStill = () => {
+  const map = useMap();
+  useLayoutEffect(() => {
+    if (!calm()) return undefined;
+    const own = ['panBy', 'panInside'];
+    own.forEach((way) => {
+      map[way] = (to, options) => L.Map.prototype[way].call(map, to, { ...options, animate: false });
+    });
+    return () => own.forEach((way) => { delete map[way]; });
+  }, [map]);
+  return null;
+};
 
 // Category markers in the iOS style: colored circle, white ring, SVG glyph. A
 // pin for several of one category keeps its colour and gets a count badge; a pin
@@ -188,7 +211,7 @@ const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, marke
     clearTimeout(popupTimer.current);
     // Written before the move, in case the map is put away during it.
     keep.current.view = { center: [latitude, longitude], zoom: map.getZoom(), origin: originKey };
-    map.setView([latitude, longitude], map.getZoom(), { animate: true });
+    moveMap(map, 'setView', [latitude, longitude], map.getZoom(), { animate: true });
   }, [map, keep, latitude, longitude, originKey]);
 
   // Picking a resource in the list flies the map to its pin AND opens the
@@ -208,10 +231,10 @@ const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, marke
       // surroundings — which is the whole reason the minimap is there. And
       // no popup: it would cover the map entirely. The card the visitor just
       // clicked already holds the detail.
-      map.panTo(target, { duration: 0.6 });
+      moveMap(map, 'panTo', target, { duration: 0.6 });
       return undefined;
     }
-    map.flyTo(target, Math.max(map.getZoom(), 14), { duration: 0.6 });
+    moveMap(map, 'flyTo', target, Math.max(map.getZoom(), 14), { duration: 0.6 });
     // Open once the flight lands (timeout fallback covers the "already
     // there" case where moveend never fires). A tapped pin's popup is open
     // already, and the flight has put it half off the map: it fits itself in.
@@ -220,7 +243,7 @@ const MoveMap = ({ keep, start, originKey, userLocation, selectedResource, marke
       if (!popup) return;
       popup.options.autoPan = true;
       popup.update();
-    }, 650);
+    }, calm() ? 50 : 650);
     return () => clearTimeout(popupTimer.current);
   }, [selectedId, map, keep, markerRefs, compact, phone]);
   return null;
@@ -258,7 +281,7 @@ const ClearOfCard = ({ cardRef, held, heldKey, focusNext, onResourceSelect }) =>
       const box = map.getContainer().getBoundingClientRect();
       // At the map's right side, or along its bottom.
       const beside = card.left - box.left > box.width / 3;
-      map.panInside([resource.latitude, resource.longitude], {
+      moveMap(map, 'panInside', [resource.latitude, resource.longitude], {
         paddingTopLeft: [PIN_ROOM, PIN_ROOM],
         paddingBottomRight: [
           PIN_ROOM + (beside ? box.right - card.left : 0),
@@ -396,7 +419,7 @@ const BackToOrigin = ({ map, latitude, longitude, words }) => {
       className="map-mode-toggle map-back"
       onClick={() => {
         map.getContainer().focus({ preventScroll: true });
-        map.setView([latitude, longitude], START_ZOOM);
+        moveMap(map, 'setView', [latitude, longitude], START_ZOOM, {});
       }}
     >
       {words}
@@ -457,9 +480,9 @@ const zoomInto = (map, spots, phone) => {
   const paddingTopLeft = L.point(60, 28);
   const paddingBottomRight = L.point(28, phone ? 90 : 28);
   if (map.getBoundsZoom(bounds, false, paddingTopLeft.add(paddingBottomRight)) > map.getZoom()) {
-    map.fitBounds(bounds, { paddingTopLeft, paddingBottomRight });
+    moveMap(map, 'fitBounds', bounds, { paddingTopLeft, paddingBottomRight });
   } else {
-    map.setView(bounds.getCenter(), map.getZoom() + 1);
+    moveMap(map, 'setView', bounds.getCenter(), map.getZoom() + 1, {});
   }
 };
 
@@ -469,6 +492,7 @@ const MapView = ({
   showDistance = false, compact = false, shown = true, phone = false, cardRef = null
 }) => {
   const [map, setMap] = useState(null);
+  const [glides] = useState(() => !calm());
   const center = [userLocation.latitude, userLocation.longitude];
   const markerRefs = useRef({});
 
@@ -512,7 +536,7 @@ const MapView = ({
   const place = placeWords(origin);
   const held = phone ? selectedResource || (spot && spot[0]) || null : null;
   const heldKey = held && (selectedResource ? String(held.id) : `spot ${spot.map((r) => r.id).join('|')}`);
-  const pickedPin = held ? clusterFor(held) : null;
+  const pickedPin = clusterFor(held || selectedResource) ?? null;
 
   // A pin can go as its group comes apart or closes up, and the focus with it.
   // `focusNext` names the place whose pin has it next: after a group's zoom
@@ -553,8 +577,21 @@ const MapView = ({
 
   return (
     <>
-    <MapContainer ref={setMap} center={start.center} zoom={start.zoom} maxZoom={CLOSEST_ZOOM} style={{ height: '100%', width: '100%' }}>
+    <MapContainer
+      ref={setMap}
+      center={start.center}
+      zoom={start.zoom}
+      maxZoom={CLOSEST_ZOOM}
+      style={{ height: '100%', width: '100%' }}
+      // Read once, as the map is built.
+      zoomAnimation={glides}
+      fadeAnimation={glides}
+      markerZoomAnimation={glides}
+      inertia={glides}
+    >
       <TileLayer key={theme} attribution={TILES.attribution} url={TILES[theme] || TILES.light} />
+
+      <StandStill />
 
       <MeasureWhenShown shown={shown} />
 

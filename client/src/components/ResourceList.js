@@ -6,6 +6,7 @@ import {
 import { useOpenStatus } from '../clock';
 import { textAction } from '../crisis';
 import { isPhone } from '../device';
+import { calm } from '../motion';
 import { track } from '../usage';
 import { OUTSIDE, offerLabel } from '../empty';
 import { NOTHING_OPEN, closedLabel } from '../openNow';
@@ -18,12 +19,13 @@ const OPENS = /(?:· |: )opens /;
 // Brings a card into view in the box that scrolls it, clear of the head that
 // stays at the box's top on a computer. The head's height depends on its width
 // and on what it says, so it is read at the time. Only a near card glides: one
-// more than a screen away is simply there (C5b).
+// more than a screen away is simply there (C5b), and so is any for a visitor
+// who wants less motion.
 const bringIntoView = (el, box, atOnce) => {
   const head = box && box.querySelector('.find-head');
   const sticks = head && window.getComputedStyle(head).position === 'sticky';
   el.style.scrollMarginTop = sticks ? `${head.offsetHeight}px` : '';
-  let far = atOnce;
+  let far = atOnce || calm();
   if (box && !far) {
     const card = el.getBoundingClientRect();
     const view = box.getBoundingClientRect();

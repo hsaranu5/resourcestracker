@@ -59,7 +59,7 @@ const tick = (n) => { for (let i = 0; i < n; i += 1) fireEvent.click(document.qu
 
 const start = async (narrow = true) => {
   window.matchMedia = jest.fn().mockImplementation((query) => ({
-    matches: narrow, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn()
+    matches: narrow && !query.includes('reduced-motion'), media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn()
   }));
   axios.get.mockImplementation((url) => Promise.resolve({ data: /\/resources$/.test(url) ? fixture : { events: [], posts: [] } }));
   jest.useFakeTimers();

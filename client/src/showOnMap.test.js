@@ -32,7 +32,7 @@ const settle = () => act(async () => { jest.advanceTimersByTime(100); await Prom
 const back = async () => { act(() => { window.history.back(); }); await settle(); };
 const start = async (narrow = true, when = at('Mon 10:00')) => {
   window.matchMedia = jest.fn().mockImplementation((query) => ({
-    matches: narrow, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn()
+    matches: narrow && !query.includes('reduced-motion'), media: query, addEventListener: jest.fn(), removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn()
   }));
   axios.get.mockImplementation((url) => Promise.resolve({ data: /\/resources$/.test(url) ? fixture : { events: [], posts: [] } }));
   jest.useFakeTimers();
