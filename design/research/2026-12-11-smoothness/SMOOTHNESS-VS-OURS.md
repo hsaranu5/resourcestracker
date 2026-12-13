@@ -1458,7 +1458,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] a desktop 200 px divider drag still leaves 0 blank tiles (baseline 0, S3 §F)
   - [ ] with ZIP 64127 the Map side holds one `.origin-dot` named "ZIP 64127", within 2 px of that ZIP's centre on the map, with device location one named "You are here", and after Skip none; a tap on a pin under the dot still selects the pin
   - [ ] C2's checks still pass
-- **C3 Takeaway as overlay** (`App.js:406-420`, `TakeawayView.js`, `App.css:1622-1655`).
+- **C3 Takeaway as overlay** (`App.js:406-420`, `TakeawayView.js`, `App.css:1622-1655`). As built: Escape closes the takeaway too, as it does the details; the list's scroll is put back by hand on closing, because printing hides the page and not every browser keeps a hidden list's scroll; on paper the whole app beneath computes `display: none`, so its parts take no room rather than each computing `none` themselves, and the check looks for that; `estimatePages` did come in under for long texts, so it now lays the entries out by text length: against `page.pdf()` over 156 sets of 1 to 40 fixture places it was never under, exact for 151 and one page over for 5.
 
   **Build.**
   - The app stays mounted under the takeaway; print CSS hides everything but the takeaway.

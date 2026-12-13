@@ -24,9 +24,16 @@ const card = (resource) => render(
   <ResourceList resources={[resource]} onSelectResource={() => {}} onShowDetail={() => {}} showDistance={false} />
 ).container;
 const sheet = (resource) => render(<ResourceDetail resource={resource} onClose={() => {}} />).container;
-const printout = (resource) => render(
-  <TakeawayView resources={[resource]} crisisLines={[]} origin={{ kind: 'skipped' }} onBack={() => {}} ticked />
-).container.querySelector('.takeaway-list');
+// Taken down once read: each takeaway keeps focus inside itself, so two at
+// once, which the app never shows, would pull it back and forth for ever.
+const printout = (resource) => {
+  const view = render(
+    <TakeawayView resources={[resource]} crisisLines={[]} origin={{ kind: 'skipped' }} onBack={() => {}} ticked />
+  );
+  const list = view.container.querySelector('.takeaway-list');
+  view.unmount();
+  return list;
+};
 const popup = (resource) => render(<PopupResource resource={resource} />).container;
 
 describe('eligibilityNote', () => {

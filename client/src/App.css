@@ -2789,9 +2789,22 @@ button.night-line {
   }
 }
 
+/* Over the whole page, which stays mounted beneath it and keeps its place. */
 .takeaway {
-  min-height: 100vh;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3000;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg);
+}
+
+/* Focus starts here so a screen reader says what opened; it is no control. */
+.takeaway h1:focus {
+  outline: none;
 }
 
 .takeaway-bar {
@@ -3000,8 +3013,16 @@ button.night-line {
   .bed-row,
   .crisis-strip,
   .header,
-  .bottom-nav {
+  .bottom-nav,
+  .App-beneath {
     display: none !important;
+  }
+
+  /* A fixed box that scrolls prints its first page only. */
+  .takeaway {
+    position: static;
+    height: auto;
+    overflow: visible;
   }
 
   .takeaway,

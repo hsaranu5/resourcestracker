@@ -807,6 +807,19 @@ function PublicApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listShown]);
 
+  // The takeaway covers the page, which stays as it was beneath (C3). When it
+  // closes, focus goes back to its button. Printing hides the page, and a
+  // hidden list can't hold its scroll in every browser, so that is put back
+  // too, unless a turned tablet has drawn another list since.
+  const takeRef = useRef(null);
+  const takenFrom = useRef(null);
+  useLayoutEffect(() => {
+    if (showTakeaway || !takenFrom.current) return;
+    if (takenFrom.current === scrollerRef.current) scrollerRef.current.scrollTop = listScroll.current;
+    takenFrom.current = null;
+    if (takeRef.current) takeRef.current.focus({ preventScroll: true });
+  }, [showTakeaway, scrollerRef]);
+
   // "Expand map" and "Back to list" each build the other layout, with a list
   // and a scroller of its own (C2). The cards are narrower there, so the place
   // is kept by card, not by pixels: the first one fully in view goes to the top
@@ -919,9 +932,15 @@ function PublicApp() {
   // printer and the page offers text; the name still starts with the words
   // on screen.
   const ticked = selectedForPrint.size;
-  const openTakeaway = () => { if (sheets.open('takeaway')) setShowTakeaway(true); };
+  const openTakeaway = () => {
+    if (!sheets.open('takeaway')) return;
+    takenFrom.current = scrollerRef.current;
+    if (takenFrom.current) listScroll.current = takenFrom.current.scrollTop;
+    setShowTakeaway(true);
+  };
   const takeButton = narrow ? (
     <button
+      ref={takeRef}
       className="takeaway-button takeaway-short"
       aria-label={ticked > 0 ? `Take ${ticked} with me` : 'Take list with me'}
       onClick={openTakeaway}
@@ -930,7 +949,7 @@ function PublicApp() {
       <span>{ticked > 0 ? `Take ${ticked}` : 'Take list'}</span>
     </button>
   ) : (
-    <button className="takeaway-button" onClick={openTakeaway}>
+    <button ref={takeRef} className="takeaway-button" onClick={openTakeaway}>
       <Icon name="print" size={13} />
       {ticked > 0
         ? ` Take ${ticked} with me`
@@ -1193,7 +1212,7 @@ function PublicApp() {
     </>
   );
 
-  if (showTakeaway) {
+  const takeaway = () => {
     // Every tick goes along, whatever the filters show now: a Food place
     // ticked before choosing Shelter is still on the list, and the count on
     // the button is the count on the page.
@@ -1210,11 +1229,16 @@ function PublicApp() {
         onBack={() => sheets.close(['takeaway'])}
       />
     );
-  }
+  };
 
   return (
+    <>
     <SearchContext.Provider value={asked}>
-    <div className="App">
+    <div
+      className={`App${showTakeaway ? ' App-beneath' : ''}`}
+      inert={showTakeaway}
+      aria-hidden={showTakeaway || undefined}
+    >
       <Header
         activeTab={activeTab}
         onTabChange={changeTab}
@@ -1367,6 +1391,8 @@ function PublicApp() {
       )}
     </div>
     </SearchContext.Provider>
+    {showTakeaway && takeaway()}
+    </>
   );
 }
 

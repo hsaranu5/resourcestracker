@@ -180,6 +180,6 @@ describe('a searched service shows its own hours', () => {
       .find((node) => node.querySelector('h2').textContent === 'The Beehive');
     expect(line).toBeTruthy();
     expect(line.textContent).toContain('Open now');
-    expect(container.textContent).not.toContain('Dental:');
+    expect(container.querySelector('.takeaway').textContent).not.toContain('Dental:');
   });
 });
