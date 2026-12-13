@@ -962,3 +962,126 @@ def open_now_stays_put(h):
         assert page.evaluate(f"{scroller}.scrollTop") == 700
         moved = [(a[0], a[1], b[1]) for a, b in zip(before, page.evaluate(TOPS, 40)) if abs(a[1] - b[1]) > 1]
         assert not moved, moved
+
+
+# ---------------------------------------------------------------------------
+# B3f: the order with no location, and the row for "the 3 closest are closed".
+# The rules are unit-tested (client/src/order.test.js); these check the cards
+# a phone shows, the row's height and where it ends, the tap, and the clock.
+
+TUE_1830 = '2026-12-16T00:30:00+00:00'    # Tuesday 18:30 in Kansas City (the 15th)
+STATUS = "() => [...document.querySelectorAll('.resource-item')].map(e => e.querySelector('.badge-row .badge').textContent)"
+NAV_AND_FIRST = """() => { const c = document.querySelector('.resource-item');
+  const nav = document.querySelector('.bottom-nav');
+  return {name: c.querySelector('h3').getBoundingClientRect().bottom, nav: nav ? nav.getBoundingClientRect().top : null,
+          badge: c.querySelector('.badge-row .badge').getBoundingClientRect().bottom}; }"""
+
+
+@check('B3f with no location at Mon 10:00 the first cards read open, none closed above an open one; at Sun 22:00 the first closed card is the one that opens first in the morning', live=False)
+def order_with_no_location(h):
+    with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        status = page.evaluate(STATUS)
+        placed = page.evaluate("""() => { const out = [];
+          for (const el of document.querySelector('.resource-list').children) {
+            if (el.classList.contains('list-group-head')) break;
+            if (el.classList.contains('resource-item')) out.push(el.querySelector('.badge-row .badge').textContent); }
+          return out; }""")
+        assert re.match(r'^(Open|Closing soon|Hotline 24/7)', placed[0]), placed[:5]
+        shut = [i for i, t in enumerate(placed) if t.startswith('Closed') and 'Hotline 24/7' not in t]
+        opened = [i for i, t in enumerate(placed) if re.match(r'^(Open|Closing soon|Hotline 24/7)', t)]
+        assert shut and opened and max(opened) < min(shut), (max(opened), min(shut))
+        assert count(page) == '267 found' and len(status) == 267
+    with h.session(phone=True, fixture=True, clock=SUN_2200, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        status = page.evaluate(STATUS)
+        # The call-first places stand before the closed ones; the first closed
+        # one opens on Monday morning, not on a Saturday.
+        shut = [t for t in status if t.startswith('Closed') and 'Hotline 24/7' not in t]
+        assert shut, status[:5]
+        assert re.search(r'opens (Mon )?\d', shut[0]), shut[:3]
+        assert status.index(shut[0]) > 0
+        assert not page.locator('.closest-closed').count()
+
+
+@check('B3f after ZIP 64127 the cards are in distance order, with no row at Mon 10:00', live=False)
+def order_with_a_zip(h):
+    with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        set_zip(page, '64127')
+        miles = page.evaluate("""() => [...document.querySelectorAll('.resource-item .distance:not(.distance-unknown)')]
+          .map(e => parseFloat(e.textContent.replace('< 0.1', '0')))""")
+        assert len(miles) > 40 and miles == sorted(miles), miles[:12]
+        assert page.locator('.closest-closed').count() == 0
+
+
+@check('B3f at Tue 18:30 with ZIP 64127 the row is the list\'s first element, at most 48 px tall, over a first card, at 390x664 and 360x640', live=False)
+def closest_row_fits(h):
+    got = {}
+    for size in ((390, 664), (360, 640)):
+        with h.session(phone=True, fixture=True, clock=TUE_1830, viewport=size) as s:
+            page = s.open()
+            set_zip(page, '64127')
+            row = page.locator('.closest-closed')
+            assert row.count() == 1
+            assert page.evaluate("document.querySelector('.resource-list').firstElementChild.className") == 'closest-closed'
+            assert ' '.join(row.inner_text().split()) == 'The 3 closest are closed. Show open now', row.inner_text()
+            box = rect(page, '.closest-closed')
+            assert box['height'] <= 48, (size, box)
+            btn = rect(page, '.closest-closed button')
+            assert btn['height'] >= 44 and btn['width'] >= 44, (size, btn)
+            assert btn['right'] <= size[0], (size, btn)
+            # The text and the button stand on one line, and nothing is cut off.
+            assert page.evaluate("""() => { const r = document.querySelector('.closest-closed');
+              return r.scrollWidth <= r.clientWidth + 1; }""")
+            # The row costs the first card its own height and a margin, no more.
+            first = rect(page, '.resource-item')
+            assert first['top'] - box['bottom'] <= 12, (size, box, first)
+            # Whether the first card's name ends above the nav is B4's: today no
+            # card clears the nav at 390x664 (Q0), row or not. B4c repeats this.
+            where = page.evaluate(NAV_AND_FIRST)
+            got[size] = (round(box['height']), round(first['top'] - box['bottom']), round(where['name']), round(where['nav']))
+    print('B3f row height, gap to the first card, first card name bottom, nav top: ' + str(got))
+
+
+@check('B3f a tap on "Show open now" turns the switch on, puts focus on it, removes the row and brings an open card to the top; Back to off brings the row again', live=False)
+def closest_row_tap(h):
+    with h.session(phone=True, fixture=True, clock=TUE_1830, viewport=(390, 664)) as s:
+        page = s.open()
+        set_zip(page, '64127')
+        assert switch(page).get_attribute('aria-pressed') == 'false'
+        before = page.evaluate(STATUS)[:3]
+        assert all(t.startswith('Closed') for t in before), before
+        page.get_by_role('button', name='Show open now').click()
+        page.wait_for_timeout(300)
+        assert switch(page).get_attribute('aria-pressed') == 'true'
+        assert page.evaluate("document.activeElement.className").startswith('chip chip-switch')
+        assert page.locator('.closest-closed').count() == 0
+        first = page.evaluate(STATUS)[0]
+        assert re.match(r'^(Open|Closing soon|Hotline 24/7)', first), first
+        assert count(page).endswith('open now'), count(page)
+        switch(page).click()
+        page.wait_for_timeout(300)
+        assert page.locator('.closest-closed').count() == 1
+
+
+@check('B3f with the clock moving a place from open to closed (and others), no card and no row moves until a filter does', live=False)
+def order_stays_put_on_the_tick(h):
+    with h.session(phone=True, fixture=True, running_clock='2026-12-14T17:29:00+00:00', viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        before = page.evaluate(TOPS, 30)
+        names = page.evaluate(NAMES)
+        # Past 11:30 and noon: places that were open close, badges change, cards stay.
+        page.clock.fast_forward('01:30')
+        page.wait_for_timeout(400)
+        assert page.evaluate(NAMES) == names
+        moved = [(a[0], a[1], b[1]) for a, b in zip(before, page.evaluate(TOPS, 30)) if abs(a[1] - b[1]) > 1]
+        assert not moved, moved
+        # A filter works the order out again with the time as it is.
+        chip(page, 'Food').click()
+        chip(page, 'All').click()
+        page.wait_for_timeout(300)
+        assert page.evaluate(NAMES) != names

@@ -7,6 +7,7 @@ import MapView, { tilesNeedDarkFilter } from './components/MapView';
 import { createSearch } from './search';
 import { SearchContext, currentClock } from './clock';
 import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
+import { orderByOpen, closestAreClosed } from './order';
 import ResourceList, { ListLead } from './components/ResourceList';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
@@ -320,22 +321,41 @@ function PublicApp() {
   // The records' words are split once, when they load, not on every keystroke.
   const search = useMemo(() => createSearch(resources), [resources]);
 
-  // The search looks inside the category and radius in force: its closest
-  // matches are the closest among the places those leave.
-  const found = useMemo(
-    () => search.run(query, within(withDistance, { category, radius, showDistance }).sort(inOrder)),
-    [withDistance, category, radius, query, showDistance, inOrder, search]
-  );
-  const filtered = found.rows;
-
   // While a search is on, the badges read a searched service's own hours.
   const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
 
-  // "Open now": the chip, or words in the search that ask for it. Which places
-  // it keeps is worked out here and nowhere else, when the filters change or a
-  // tap on "2 more" asks again; a minute ticking changes the badges and the
-  // count but never the list, so a card can't move under a finger (openNow.js).
-  const openNowOn = openChip || found.openNow;
+  // "Open now": the chip, or words in the search that ask for it.
+  const openWords = useMemo(
+    () => Boolean(query.trim()) && search.openNow(query.trim().toLowerCase()),
+    [search, query]
+  );
+  const openNowOn = openChip || openWords;
+
+  // The search looks inside the category and radius in force: its closest
+  // matches are the closest among the places those leave.
+  const scoped = useMemo(
+    () => within(withDistance, { category, radius, showDistance }),
+    [withDistance, category, radius, showDistance]
+  );
+
+  // The order (B3f): nearest first from a real origin; without one, open
+  // places first, then call-first, then closed by when they open (order.js).
+  // It is worked out here and nowhere else, with the clock as it stands at
+  // that moment: when the places load, or the category, radius, search, the
+  // switch or the location changes, or "2 more" is tapped. A minute ticking
+  // changes the badges but never the order, so a card can't move under a finger.
+  const ordered = useMemo(
+    () => (showDistance
+      ? [...scoped].sort(inOrder)
+      : orderByOpen(scoped, currentClock(), asked)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the switch and the tap re-ask on purpose
+    [scoped, showDistance, inOrder, asked, openNowOn, openAgain]
+  );
+  const found = useMemo(() => search.run(query, ordered), [search, query, ordered]);
+  const filtered = found.rows;
+
+  // Which places "Open now" keeps is worked out here and nowhere else, at the
+  // same moments (openNow.js).
   const openSplit = useMemo(
     () => (openNowOn ? { ...splitOpenNow(filtered, currentClock(), asked), again: openAgain } : null),
     [openNowOn, filtered, asked, openAgain]
@@ -366,6 +386,18 @@ function PublicApp() {
   // call-first and the button for the closed ones. B3a's lines, higher in the
   // order of what stands at the start of a list, take its place when they apply.
   const nothingOpen = Boolean(openSplit) && !lead && filtered.length > 0 && openSplit.shown.length === 0;
+
+  // From a location the list stays closest first, and when the three closest
+  // places are closed one row above the cards says so and offers the switch
+  // (B3f). Worked out when the order is (found changes only then), not on the
+  // clock's tick. Shelter has its own row to stand there (B3h), a typed
+  // search's closest matches are not "the closest places", and B3a's lines
+  // take the place when they apply.
+  const closestClosed = useMemo(
+    () => showDistance && !openNowOn && category !== 'shelter' && !found.closest &&
+      closestAreClosed(found.rows, currentClock(), asked),
+    [showDistance, openNowOn, category, found, asked]
+  );
 
   // Closest matches are not what was asked for: the usage record says 0
   // found, so the admin's list of missing words keeps filling.
@@ -475,9 +507,17 @@ function PublicApp() {
   // The button for the closed ones turns the switch off the same way. The
   // button leaves with the tap, so focus goes to the list instead of the page.
   const listRef = useRef(null);
+  const switchRef = useRef(null);
   const showClosed = () => {
     toggleOpenNow();
     if (listRef.current) listRef.current.focus({ preventScroll: true });
+  };
+
+  // "Show open now" in the row over the cards: the switch goes on and focus
+  // goes to it, because the row leaves with the tap.
+  const showOpenNow = () => {
+    toggleOpenNow();
+    if (switchRef.current) switchRef.current.focus({ preventScroll: true });
   };
 
   // "2 more": places have opened since the list was worked out. The count's
@@ -526,6 +566,7 @@ function PublicApp() {
           type="button"
           className={`chip chip-switch${openNowOn ? ' chip-switch-on' : ''}`}
           aria-pressed={openNowOn}
+          ref={switchRef}
           onClick={toggleOpenNow}
         >
           <Icon name="clock" size={13} /> Open now
@@ -715,6 +756,8 @@ function PublicApp() {
         callFirst={openSplit ? openSplit.callFirst : null}
         closedCount={openSplit ? openSplit.hidden.length : 0}
         nothingOpen={nothingOpen}
+        closestClosed={closestClosed && !lead}
+        onShowOpen={showOpenNow}
         onShowClosed={showClosed}
         listRef={listRef}
         onSelectResource={selectResource}

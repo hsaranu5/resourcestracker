@@ -346,6 +346,28 @@ body {
   margin: 12px 0 8px;
 }
 
+/* B3f: one row, never taller than 48 px: the sentence and a 44 px button. */
+.closest-closed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  margin: 4px 0 8px;
+}
+
+.closest-closed-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.closest-closed .list-lead-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .show-closed {
   display: block;
   margin: 16px auto;

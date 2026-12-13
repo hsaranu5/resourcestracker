@@ -99,6 +99,10 @@ const ResourceList = ({
   callFirst = null,
   closedCount = 0,
   nothingOpen = false,
+  // With a location set and the three closest places closed (B3f): the row
+  // above the cards, and what its button does.
+  closestClosed = false,
+  onShowOpen,
   onShowClosed,
   listRef
 }) => {
@@ -262,6 +266,12 @@ const ResourceList = ({
 
   return (
     <div className="resource-list" ref={listRef} tabIndex={listRef ? -1 : undefined}>
+      {closestClosed && (
+        <div className="closest-closed">
+          <p className="closest-closed-text">The 3 closest are closed.</p>
+          <button type="button" className="list-lead-button" onClick={onShowOpen}>Show open now</button>
+        </div>
+      )}
       {nothingOpen && <p className="list-lead-text open-none">{NOTHING_OPEN}</p>}
       {placed.map(card)}
 

@@ -45,8 +45,9 @@ test('ordinary words find places, and the count follows', async () => {
 });
 
 test('"free clinic": the six that say they are free first, then twenty-six cards that read "Ask what it costs"', async () => {
-  const container = await start();
-  const everything = names(container);
+  const view = render(<App />);
+  await screen.findByText('267 found');
+  const container = view.container;
   type(container, 'free clinic');
   const lines = cards(container).map((card) => Boolean(card.querySelector('.ask-cost')));
   expect(lines.length).toBe(32);
@@ -57,9 +58,13 @@ test('"free clinic": the six that say they are free first, then twenty-six cards
   type(container, 'clinic');
   expect(cards(container).length).toBe(33);
   expect(container.querySelector('.ask-cost')).toBeNull();
-  // Without "free" the order is the list's own.
-  const found = new Set(names(container));
-  expect(names(container)).toEqual(everything.filter((name) => found.has(name)));
+  // Without "free" the order is the page's own (B3f: open places first), as a
+  // fresh page gives it for the same words, not the price-line order.
+  const after = names(container);
+  view.unmount();
+  const fresh = await start();
+  type(fresh, 'clinic');
+  expect(after).toEqual(names(fresh));
 });
 
 test('another day or time: the places of "food" under one line', async () => {
