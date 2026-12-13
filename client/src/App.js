@@ -24,6 +24,7 @@ import { track, startUsage } from './usage';
 import { useServerList, useListLine, ListNotice } from './serverList';
 import { useOnline } from './online';
 import { useNarrow } from './narrow';
+import { useHistorySheet } from './historySheet';
 import { loadZipTable } from './zipTable';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
@@ -173,6 +174,14 @@ function PublicApp() {
   const [selectedResource, setSelectedResource] = useState(null);
   // The open sheet, by id, with the copy it was opened from (see detailResource).
   const [detail, setDetail] = useState(null);
+  // Back for sheets (D1a, historySheet.js): each layer that opens pushes one
+  // history entry, and every way of closing one goes back through it. This
+  // only says what a closed layer means here.
+  const sheets = useHistorySheet((layer) => {
+    if (layer === 'detail') setDetail(null);
+    else if (layer === 'takeaway') setShowTakeaway(false);
+    else if (layer === 'map') setPhoneView('list');
+  });
   const postsRef = useRef(null);
   const eventsRef = useRef(null);
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
@@ -627,10 +636,17 @@ function PublicApp() {
     // The map opens on its own view; a card opened on the list long ago must
     // not fly it somewhere and open a popup.
     setSelectedResource(null);
+    // Not while a close is still going back through history: the tap is lost,
+    // as a double tap on Done is.
+    if (!sheets.open('map')) return;
     track('tab', { label: 'map_view' });
     setPhoneView('map');
   };
-  const showListSide = () => setPhoneView('list');
+  // Every way off the Map side (List, "See the list", a tab tap, the screen
+  // turning wide) goes back through the entry Map pushed; `then` runs once
+  // history has settled. The card is the pin preview (C4a, not built yet).
+  const leaveMap = (then) => sheets.close(['card', 'map'], then);
+  const showListSide = () => leaveMap();
   // "See the list" leaves with the tap; focus goes to the half it opens.
   const listHalfRef = useRef(null);
   const seeList = () => {
@@ -641,9 +657,15 @@ function PublicApp() {
     if (!onMap && columnRef.current) columnRef.current.scrollTop = listScroll.current;
   }, [onMap]);
   // A tablet turned across the line comes back to the list, from either side.
+  // With a place's details open the map stays under them, because someone is
+  // reading them; it closes with them (closeDetail).
   useEffect(() => {
-    if (!narrow) { setPhoneView('list'); listScroll.current = 0; }
-  }, [narrow]);
+    if (narrow) return;
+    listScroll.current = 0;
+    if (phoneView === 'map' && !detail && !showTakeaway) leaveMap();
+    // leaveMap only reads the controller, which never changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrow, phoneView, detail, showTakeaway]);
 
   // Whether the slot holds a line of its own words (offline, a failed or slow
   // request, a held-back answer). On a narrow screen these run long and take a
@@ -708,17 +730,18 @@ function PublicApp() {
   // printer and the page offers text; the name still starts with the words
   // on screen.
   const ticked = selectedForPrint.size;
+  const openTakeaway = () => { if (sheets.open('takeaway')) setShowTakeaway(true); };
   const takeButton = narrow ? (
     <button
       className="takeaway-button takeaway-short"
       aria-label={ticked > 0 ? `Take ${ticked} with me` : 'Take list with me'}
-      onClick={() => setShowTakeaway(true)}
+      onClick={openTakeaway}
     >
       <Icon name="list" size={14} />
       <span>{ticked > 0 ? `Take ${ticked}` : 'Take list'}</span>
     </button>
   ) : (
-    <button className="takeaway-button" onClick={() => setShowTakeaway(true)}>
+    <button className="takeaway-button" onClick={openTakeaway}>
       <Icon name="print" size={13} />
       {ticked > 0
         ? ` Take ${ticked} with me`
@@ -863,10 +886,16 @@ function PublicApp() {
   );
 
   const changeTab = (tab) => {
-    if (tab !== activeTab) track('tab', { label: tab });
-    // A column that is built anew starts at the top.
-    listScroll.current = 0;
-    setActiveTab(tab);
+    const go = () => {
+      if (tab !== activeTab) track('tab', { label: tab });
+      // A column that is built anew starts at the top.
+      listScroll.current = 0;
+      setActiveTab(tab);
+    };
+    // Leaving the Map side by another tab closes it first, so no hidden layer
+    // keeps an entry; the tab switches once history has settled. Back itself
+    // never switches tabs.
+    if (tab !== activeTab && phoneView === 'map') leaveMap(go); else go();
   };
 
   const pickCategory = (key) => {
@@ -880,9 +909,15 @@ function PublicApp() {
   };
 
   const showDetail = (resource) => {
-    if (resource && resource.id != null) track('detail', { label: String(resource.id) });
-    setDetail(resource ? { id: resource.id, copy: resource } : null);
+    if (!resource) { closeDetail(); return; }
+    if (!sheets.open('detail')) return;
+    if (resource.id != null) track('detail', { label: String(resource.id) });
+    setDetail({ id: resource.id, copy: resource });
   };
+
+  // Done, Escape and a scrim click. With the screen turned wide over an open
+  // map, the map goes in the same routine.
+  const closeDetail = () => sheets.close(!narrow && phoneView === 'map' ? ['detail', 'card', 'map'] : ['detail']);
 
   // The sheet reads its place from the list as it is now, not as it was when
   // tapped: a GPS fix or a ZIP that arrives while it is open changes the
@@ -980,7 +1015,7 @@ function PublicApp() {
         ticked={selectedForPrint.size > 0}
         crisisLines={crisisLines(resources)}
         origin={origin}
-        onBack={() => setShowTakeaway(false)}
+        onBack={() => sheets.close(['takeaway'])}
       />
     );
   }
@@ -1125,7 +1160,7 @@ function PublicApp() {
       <BottomNav activeTab={activeTab} onTabChange={changeTab} />
 
       {detailResource && (
-        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={() => setDetail(null)} />
+        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={closeDetail} />
       )}
     </div>
     </SearchContext.Provider>

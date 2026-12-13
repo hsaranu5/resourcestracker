@@ -47,6 +47,9 @@ const start = async (when = at('Mon 10:00')) => {
   await flush();
   return view.container;
 };
+// Leaving the Map side goes back through history (D1a), which jsdom does a
+// moment later; with the clock faked that moment is moved by hand.
+const settle = () => act(async () => { jest.advanceTimersByTime(100); await Promise.resolve(); });
 const half = (name) => screen.getByRole('button', { name, exact: true });
 const text = (el) => el.textContent.replace(/\s+/g, ' ').trim();
 const chip = (name) => screen.getByRole('button', { name: new RegExp(`^${name}$`) });
@@ -112,6 +115,7 @@ describe('on a narrow screen', () => {
     const before = c.querySelectorAll('.resource-item').length;
     fireEvent.click(half('Map'));
     fireEvent.click(half('List'));
+    await settle();
     expect(screen.queryByTestId('map')).toBeNull();
     expect(c.querySelector('.phone-list').hidden).toBe(false);
     expect(c.querySelector('.find-controls').className).not.toContain('find-controls-away');
@@ -125,6 +129,7 @@ describe('on a narrow screen', () => {
     fireEvent.click(half('Map'));
     expect(text(c.querySelector('.found-count'))).toMatch(/^\d+ Food$/);
     fireEvent.click(half('List'));
+    await settle();
     fireEvent.click(screen.getByRole('button', { name: /Open now/ }));
     fireEvent.click(half('Map'));
     expect(text(c.querySelector('.found-count'))).toMatch(/^\d+ Food open now$/);
@@ -139,6 +144,7 @@ describe('on a narrow screen', () => {
     expect(text(gap)).toBe("22 aren't on the map · See the list");
     expect(gap.className).toContain('map-gap-alone');
     fireEvent.click(gap);
+    await settle();
     expect(c.querySelector('.phone-list').hidden).toBe(false);
     expect(c.querySelectorAll('.resource-item').length).toBe(22);
     // The button left with the tap; focus is on the half it opened.
@@ -183,7 +189,37 @@ describe('on a narrow screen', () => {
     fireEvent.click(c.querySelectorAll('.resource-item input[type="checkbox"]')[0]);
     fireEvent.click(half('Map'));
     fireEvent.click(half('List'));
+    await settle();
     expect(text(c.querySelector('.takeaway-button'))).toBe('Take 1');
+  });
+
+  test('Map pushes one entry that names only the layer; the browser\'s Back closes it, and a second Map tap is not stacked', async () => {
+    window.history.replaceState(null, '');
+    const c = await start();
+    const push = jest.spyOn(window.history, 'pushState');
+    fireEvent.click(half('Map'));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(window.history.state).toEqual({ sheet: 'map' });
+    fireEvent.click(half('Map'));
+    expect(push).toHaveBeenCalledTimes(1);
+    push.mockRestore();
+    act(() => { window.history.back(); });
+    await settle();
+    expect(screen.queryByTestId('map')).toBeNull();
+    expect(c.querySelector('.phone-list').hidden).toBe(false);
+    expect(half('List').getAttribute('aria-pressed')).toBe('true');
+    expect(window.history.state).toBeNull();
+  });
+
+  test('tapping Community from the Map side closes the map through history first, then switches', async () => {
+    window.history.replaceState(null, '');
+    const c = await start();
+    fireEvent.click(half('Map'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Community' })[0]);
+    expect(c.querySelector('.segmented')).toBeNull();
+    await settle();
+    expect(c.querySelector('.segmented')).not.toBeNull();
+    expect(window.history.state).toBeNull();
   });
 
   test('the width crossing the line shows the minimap again, and coming back to narrow starts on List', async () => {
@@ -202,6 +238,7 @@ describe('on a narrow screen', () => {
     act(() => listeners.forEach((fn) => fn()));
     expect(c.querySelector('.minimap')).not.toBeNull();
     expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+    await settle();
     mq.matches = true;
     act(() => listeners.forEach((fn) => fn()));
     expect(half('List').getAttribute('aria-pressed')).toBe('true');

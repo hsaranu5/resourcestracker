@@ -3,7 +3,7 @@
  * from the device's own precise position, and a sheet that follows the list.
  */
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import App from './App';
 import fixture from './__fixtures__/resources.live.json';
@@ -51,7 +51,11 @@ const openSheet = (container, name) => {
   fireEvent.click([...cardOf(container, name).querySelectorAll('button')].find((b) => b.textContent.includes('Details')));
   return container.querySelector('.sheet');
 };
-const closeSheet = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+// Done goes back through history (D1a), so the sheet is gone a moment later.
+const closeSheet = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(document.querySelector('.sheet')).toBeNull());
+};
 const useZip = (container, zip) => {
   fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
   fireEvent.change(container.querySelector('#zip-input'), { target: { value: zip } });
@@ -71,7 +75,7 @@ const events = async (container) => {
 
 const noMilesAnywhere = async (container) => {
   expect(openSheet(container, 'Swope Health').textContent).not.toMatch(MILES);
-  closeSheet();
+  await closeSheet();
   expandMap();
   const popups = [...container.querySelectorAll('.popup-body')];
   expect(popups.length).toBeGreaterThan(100);
@@ -97,7 +101,7 @@ test('after ZIP 64127, distances and the circle appear, and every Directions lin
   const container = await start();
   useZip(container, '64127');
   expect(openSheet(container, 'Swope Health').querySelector('.sheet-distance').textContent).toMatch(MILES);
-  closeSheet();
+  await closeSheet();
   expandMap();
   expect(container.querySelector('[data-testid="radius-circle"]')).not.toBeNull();
   expect(container.querySelector('.popup-distance').textContent).toMatch(MILES);
@@ -133,7 +137,7 @@ test('from the device, a place under a mile gets the walk on its card, sheet and
     expect([name, mapLinks(cardOf(container, name))]).toEqual([name, want]);
     expect(mapLinks(popupOf(name))).toEqual(want);
     expect(mapLinks(openSheet(container, name))).toEqual(want);
-    closeSheet();
+    await closeSheet();
   }
   const walking = mapLinks(container.querySelector('.resource-list')).filter((h) => h.includes('travelmode=walking'));
   expect(walking.length).toBe(4);            // the four places within a mile of that spot
@@ -150,7 +154,7 @@ test('a device position good only to 5,000 m sorts the list but offers no walk',
   expect(links.length).toBeGreaterThan(5);
   for (const href of links) expect(href).toContain('travelmode=transit');
   expect(mapLinks(openSheet(container, NEAR))).toEqual([expect.stringContaining('travelmode=transit')]);
-  closeSheet();
+  await closeSheet();
   const event = await events(container);
   expect(mapLinks(event)).toEqual([expect.stringContaining('travelmode=transit')]);
 });

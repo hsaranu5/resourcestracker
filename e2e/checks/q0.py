@@ -40,16 +40,18 @@ def tab_switch_scroll(h):
         assert after == 0, f'scrollTop {after} (C1 flips this check)'
 
 
-@check('Q0 baseline: Back from a detail leaves the site')
+@check('Q0 baseline: Back from a detail closes the sheet and stays on the site (was: leaves it; D1a flipped this)')
 def back_leaves(h):
     with h.session() as s:
         page = s.open()
         page.locator('.resource-item .card-actions button.action').first.tap()
         page.wait_for_selector('.sheet-overlay')
         page.go_back()
+        page.wait_for_selector('.sheet-overlay', state='detached')
+        assert page.url.startswith(BASE_URL), f'landed on {page.url}'
+        page.go_back()
         pause(page, 0.5)
-        assert page.url == 'about:blank', f'landed on {page.url} (D1a flips this check)'
-        assert not page.url.startswith(BASE_URL)
+        assert page.url == 'about:blank', f'a second Back landed on {page.url}'
 
 
 @check('Q0 baseline.json holds mainJs, mainCss and firstVisitBytes')
