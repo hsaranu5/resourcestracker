@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { openStatus, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { openStatus, organizationLine, offersLine, confirmNote, PRIORITY_LINES, TRANSIT_NOTICE } from '../lib';
+import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 
-// Roughly five entries fit a Letter page once name, phone, address, hours,
-// eligibility and the gap between them are counted, and the crisis footer
-// takes most of a page on its own. Deliberately pessimistic: the estimate
-// exists to stop someone feeding coins into a library printer, so it should
-// never come in under what actually prints.
-const ENTRIES_PER_PAGE = 5;
-export const estimatePages = (n) => Math.ceil(n / ENTRIES_PER_PAGE) + 1;
+// How many Letter pages a list of n places prints on, with the half-inch
+// margins App.css sets: about four entries to a page, and the crisis footer
+// takes the room of two. Measured with page.pdf() on the list of 2026-12-12,
+// over slices of it for 1 to 80 places: right for 1, 5 and 12 on every slice,
+// and elsewhere it leans to the high side, because the estimate exists to
+// stop someone feeding coins into a library printer. It came in one page
+// under on one slice in four at 13 and 25 places; hence "about".
+export const estimatePages = (n) => Math.ceil((n * 1.04 + 1.7) / 4);
 
 // Below this, an unticked list is already narrow enough to print as it is.
 // Above it, printing everything is almost certainly not what was meant.
@@ -25,20 +27,18 @@ export const PRINT_WITHOUT_TICKS_MAX = 12;
  * was ticked.
  */
 
-const statusWords = {
-  always: 'Open 24/7',
-  open: 'Open now',
-  closing: 'Closing soon',
-  closed: 'Closed right now',
-  check: 'Call to check hours',
-  unknown: ''
+// "(as of printing)" has to be true when printing comes long after opening, so
+// the line follows the shared clock, which is re-read just before the print.
+const StatusLine = ({ resource }) => {
+  const status = usePrintStatus(resource);
+  return status ? <p className="takeaway-note">{status} (as of printing)</p> : null;
 };
 
 const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
   const [confirmed, setConfirmed] = useState(false);
-  const printedOn = new Date().toLocaleDateString([], {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
-  });
+  // Kansas City's date, from the same clock as the statuses under it: on a
+  // computer set to UTC a Monday-evening printout must not be dated Tuesday.
+  const printedOn = useKcDate();
 
   // Nothing ticked and a long list: almost certainly not what was meant, and
   // it is the visitor's coins in the printer. Say the page count out loud and
@@ -92,7 +92,16 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
     <div className="takeaway">
       <div className="takeaway-bar">
         <button className="location-secondary" onClick={onBack}>← Back to the list</button>
-        <button className="location-primary" onClick={() => window.print()}>Print this page</button>
+        <button
+          className="location-primary"
+          onClick={() => {
+            // Re-read the time, committed before the preview is built.
+            refreshClock(true);
+            window.print();
+          }}
+        >
+          Print this page
+        </button>
         <span className="takeaway-hint">Or take a photo of the screen.</span>
       </div>
 
@@ -115,14 +124,12 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         ) : (
           <ol className="takeaway-list">
             {resources.map((r) => {
-              const status = statusWords[openStatus(r.hours)];
-              const unverified =
-                r.verified !== undefined && r.verified !== null &&
-                !(r.verified === true || r.verified === 1 || r.verified === 'TRUE');
+              const unconfirmed = confirmNote(r);
               return (
                 <li key={r.id}>
                   <h2>{r.name}</h2>
-                  {r.organization && <p className="takeaway-org">{r.organization}</p>}
+                  {organizationLine(r) && <p className="takeaway-org">{organizationLine(r)}</p>}
+                  <p className="takeaway-offers">{offersLine(r)}</p>
                   {r.phone && <p className="takeaway-phone">{r.phone}</p>}
                   {r.address && (
                     <p>
@@ -134,11 +141,9 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
                   )}
                   {!r.address && <p className="takeaway-note">Phone or text only — no walk-in location.</p>}
                   {r.hours && <p>Hours: {r.hours}</p>}
-                  {status && <p className="takeaway-note">{status} (as of printing)</p>}
+                  <StatusLine resource={r} />
                   {r.eligibility && <p>Who it's for: {r.eligibility}</p>}
-                  {unverified && (
-                    <p className="takeaway-warn">Not confirmed with the provider — call before going.</p>
-                  )}
+                  {unconfirmed && <p className="takeaway-warn">{unconfirmed.print}</p>}
                 </li>
               );
             })}
@@ -146,15 +151,23 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         )}
 
         <section className="takeaway-footer">
-          <h2>Crisis lines — 24 hours</h2>
+          {/* No "24 hours" in the heading: the always-featured Hotline for
+              the Homeless isn't a 24-hour line. Each line says its own hours. */}
+          <h2>Crisis lines</h2>
           <ul>
-            {featured.map((line) => (
-              <li key={line.id}><strong>{line.phone}</strong> {line.name}</li>
-            ))}
+            {featured.map((line) => {
+              const always = ['always', 'hotline'].includes(openStatus(line.hours).status);
+              return (
+                <li key={line.id}>
+                  <strong>{line.phone}</strong> {line.name}
+                  {always ? ' · 24/7' : line.hours ? ` · ${line.hours}` : ''}
+                </li>
+              );
+            })}
           </ul>
           <p className="takeaway-note">{TRANSIT_NOTICE}</p>
           <p className="takeaway-note">
-            Hours change. Call before you travel.
+            Hours change. If a number is listed, call before you travel.
           </p>
         </section>
       </div>

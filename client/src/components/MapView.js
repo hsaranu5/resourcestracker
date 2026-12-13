@@ -3,8 +3,9 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
-import { categoryOf, googleMapsUrl } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine, addressesInHours } from '../lib';
 import { track } from '../usage';
+import { OpenBadge, VerifiedWarning } from './ResourceList';
 
 // Basemap tiles. CARTO's public endpoint now stamps "API KEY REQUIRED" across
 // every tile, so a key is required for the styled light/dark pair. Set
@@ -81,6 +82,27 @@ const buildClusters = (resources) => {
   }));
 };
 
+// What a pin is called: the name a screen reader says for it and the tooltip
+// a mouse shows (Leaflet puts a marker's `title` on its icon). Without it a
+// pin is a bare drawing with the role of a button.
+export const pinTitle = (members) => {
+  if (members.length === 1) return members[0].name || 'A place';
+  const street = (members[0].address || '').split(',')[0].trim();
+  return street ? `${members.length} places at ${street}` : `${members.length} places at one address`;
+};
+
+// A minimap pin is out of the Tab order, and still a button. With
+// `keyboard={false}` Leaflet leaves the icon a plain drawing: a screen reader
+// then has no button to name, and a phone's browser, which moves a tap to the
+// nearest thing it knows can be tapped, sends a tap on a pin beside the zoom
+// buttons to "Zoom out". tabindex -1 keeps both without the Tab stop.
+const outOfTabOrder = (event) => {
+  const icon = event.target.getElement && event.target.getElement();
+  if (!icon) return;
+  icon.tabIndex = -1;
+  icon.setAttribute('role', 'button');
+};
+
 // MapContainer reads `center` once, at mount. The geolocation fix (or a ZIP
 // the visitor types) lands afterwards, so without this the list would re-sort
 // around the visitor while the map stayed on downtown Kansas City. Recentre
@@ -123,28 +145,31 @@ const FlyToSelection = ({ selectedResource, markerRefs, clusterFor, compact }) =
 };
 
 // One resource inside a popup — shared by single pins and cluster stacks.
-const PopupResource = ({ resource }) => {
+export const PopupResource = ({ resource, onShowDetail, showDistance = false }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
-  const unverified = !(resource.verified === true || resource.verified === 1 || resource.verified === 'TRUE')
-    && resource.verified !== undefined && resource.verified !== null;
+  const twoAddresses = Boolean(addressesInHours(resource));
   return (
     <div className="popup-body">
       <h3>{resource.name}</h3>
-      {resource.organization && <p className="popup-org">{resource.organization}</p>}
+      {organizationLine(resource) && <p className="popup-org">{organizationLine(resource)}</p>}
       <span className="popup-type" style={{ background: cat.color }}>
         <Icon name={cat.key} size={11} /> {cat.label}
       </span>
-      {unverified && (
-        <span className="popup-warn"><Icon name="alert" size={11} /> Call first</span>
-      )}
+      <VerifiedWarning resource={resource} className="popup-warn" />
+      <div className="popup-status"><OpenBadge resource={resource} /></div>
       {resource.address && <p>{resource.address}</p>}
       {resource.phone && <p><Icon name="phone" size={11} /> {resource.phone}</p>}
       {resource.hours && <p><Icon name="clock" size={11} /> {resource.hours}</p>}
-      {resource.distanceMiles != null && (
+      {showDistance && resource.distanceMiles != null && (
         <p className="popup-distance">{resource.distanceMiles.toFixed(1)} mi away</p>
       )}
-      {maps && (
+      {twoAddresses && (
+        <button className="popup-directions popup-two" onClick={() => onShowDetail && onShowDetail(resource)}>
+          <Icon name="directions" size={12} /> Two addresses: see details
+        </button>
+      )}
+      {maps && !twoAddresses && (
         <a
           className="popup-directions"
           href={maps}
@@ -160,8 +185,8 @@ const PopupResource = ({ resource }) => {
 };
 
 const MapView = ({
-  resources, userLocation, radiusMiles, selectedResource, onResourceSelect, theme,
-  compact = false
+  resources, userLocation, radiusMiles, selectedResource, onResourceSelect, onShowDetail, theme,
+  showDistance = false, compact = false
 }) => {
   const center = [userLocation.latitude, userLocation.longitude];
   const markerRefs = useRef({});
@@ -191,11 +216,15 @@ const MapView = ({
         compact={compact}
       />
 
-      <Circle
-        center={center}
-        radius={radiusMiles * 1609.34}
-        pathOptions={{ color: '#4A80E8', fillColor: '#4A80E8', fillOpacity: 0.05, weight: 1 }}
-      />
+      {/* The radius is drawn around a real origin only: before the visitor
+          answers, a circle around downtown would claim one. */}
+      {showDistance && (
+        <Circle
+          center={center}
+          radius={radiusMiles * 1609.34}
+          pathOptions={{ color: '#4A80E8', fillColor: '#4A80E8', fillOpacity: 0.05, weight: 1 }}
+        />
+      )}
 
       {clusters.map((cluster) => {
         const lead = cluster.members[0];
@@ -205,13 +234,20 @@ const MapView = ({
             ref={(m) => { markerRefs.current[cluster.id] = m; }}
             position={[cluster.lat, cluster.lng]}
             icon={getIcon(lead.type, cluster.members.length)}
+            // Leaflet reads both when the marker is made. A marker's key is
+            // its members, so a pin whose places change is made anew.
+            title={pinTitle(cluster.members)}
+            // Tab skips the minimap's pins: the list beside it holds the
+            // same places, and 195 pins stood before the first card.
+            keyboard={!compact}
             eventHandlers={{
               click: () => {
                 // Its own kind beside the `open` that selecting records, so
                 // the usage log can tell a pin open from a list open.
                 if (lead.id != null) track('pin', { label: String(lead.id) });
                 onResourceSelect(lead);
-              }
+              },
+              ...(compact ? { add: outOfTabOrder } : null)
             }}
           >
             {/* No popups on the minimap — a marker tap selects the resource,
@@ -225,7 +261,7 @@ const MapView = ({
                 )}
                 <div className={cluster.members.length > 1 ? 'popup-cluster-list' : ''}>
                   {cluster.members.map((member) => (
-                    <PopupResource key={member.id} resource={member} />
+                    <PopupResource key={member.id} resource={member} onShowDetail={onShowDetail} showDistance={showDistance} />
                   ))}
                 </div>
               </Popup>

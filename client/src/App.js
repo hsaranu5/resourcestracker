@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
 import MapView, { tilesNeedDarkFilter } from './components/MapView';
+import { createSearch } from './search';
+import { SearchContext } from './clock';
 import ResourceList from './components/ResourceList';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
@@ -14,17 +16,46 @@ import LocationBar from './components/LocationBar';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
+import { useServerList, ListNotice } from './serverList';
+import { loadZipTable } from './zipTable';
 import {
-  CATEGORIES, KC_CENTER, OFFLINE_RADIUS_MI,
-  haversineMiles, saveOffline, loadOffline, relativeTime, buildZipCentroids, TRANSIT_NOTICE
+  CATEGORIES, KC_CENTER,
+  haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
+  isFindable, WALK_MILES, PRECISE_METERS, telHref
 } from './lib';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
+const NONE = [];
+const fetchResources = (signal) => axios.get(`${API_URL}/resources`, { signal }).then((res) => res.data || []);
 const RADII = [1, 3, 5, 10, 25];
+// How far past the radius a place known only by its ZIP may be and still show.
+const ZIP_SLACK_MI = 3;
 
 // One extra path, so no router dependency. The dev server and the production
 // catch-all both serve index.html for unknown paths.
 const IS_ADMIN = typeof window !== 'undefined' && /^\/admin(\/|$)/.test(window.location.pathname);
+
+// No record covers an overdose as it happens, or an emergency room, so the
+// search says the one thing to do. It stands right under the search box, not
+// with the other notes above the results: on a phone the map lies between,
+// and this line can't be a scroll away.
+const Call911 = ({ kind }) => (kind ? (
+  <p className="search-note search-note-911" role="status">
+    {kind === 'overdose' ? "If someone won't wake up, call " : 'In an emergency, call '}
+    <a href={telHref('911')}>911</a> now.
+  </p>
+) : null);
+
+// What the search has to say about its own results, above them.
+const SearchNotes = ({ found }) => {
+  if (!found.otherTime && !found.closest) return null;
+  return (
+    <div className="search-notes" role="status">
+      {found.otherTime && <p className="search-note">Not filtered by day or time. Check the hours on each card.</p>}
+      {found.closest && <p className="search-note">No place matches every word. Closest matches:</p>}
+    </div>
+  );
+};
 
 function App() {
   if (IS_ADMIN) return <AdminApp />;
@@ -62,7 +93,6 @@ function PublicApp() {
   const [mapMode, setMapMode] = useState('mini');
   const [sidebarWidth, setSidebarWidth] = useState(420);
   const [communityView, setCommunityView] = useState('events');
-  const [resources, setResources] = useState([]);
   const [category, setCategory] = useState('all');
   const [radius, setRadius] = useState(10);
   const [query, setQuery] = useState('');
@@ -76,8 +106,8 @@ function PublicApp() {
   const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
-  const [detailResource, setDetailResource] = useState(null);
-  const [offlineSince, setOfflineSince] = useState(null); // savedAt of the standby copy in use
+  // The open sheet, by id, with the copy it was opened from (see detailResource).
+  const [detail, setDetail] = useState(null);
   const postsRef = useRef(null);
   const eventsRef = useRef(null);
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
@@ -104,51 +134,51 @@ function PublicApp() {
     } catch (e) { /* storage unavailable (private mode) */ }
   }, [theme]);
 
-  useEffect(() => {
-    axios.get(`${API_URL}/resources`)
-      .then((res) => {
-        setResources(res.data || []);
-        resourcesLoaded.current = true;
-        setOfflineSince(null);
-      })
-      .catch(() => {
-        // Server unreachable: fall back to the standby copy (saved within
-        // 15 mi of wherever the user last was).
-        const cached = loadOffline('resources');
-        if (cached) {
-          setResources(cached.items);
-          resourcesLoaded.current = true;
-          setOfflineSince(cached.savedAt);
-        }
-      });
-  }, []);
-
-  // Keep the offline standby copy fresh: every time we have live data and a
-  // location fix, re-save the subset within OFFLINE_RADIUS_MI.
-  useEffect(() => {
-    if (resources.length > 0 && !offlineSince) {
-      saveOffline('resources', resources, userLocation);
-    }
-  }, [resources, userLocation, offlineSince]);
+  // The places: from the server, or from the copy saved on this device when
+  // the server can't be reached (serverList.js has the rules).
+  const list = useServerList('resources', fetchResources);
+  const resources = useMemo(() => {
+    const rows = list.rows || NONE;
+    // Before anything reads a status: which words name a service (services.js).
+    learnServices(rows);
+    return rows;
+  }, [list.rows]);
+  resourcesLoaded.current = list.rows != null;
 
   const zipCentroids = useMemo(() => buildZipCentroids(resources), [resources]);
+
+  // Every answer to "where from?" takes a number, and the latest wins: a GPS
+  // fix can take eight seconds, and the visitor may have chosen Skip or a ZIP
+  // by then.
+  const locationChoice = useRef(0);
+  const newLocationChoice = () => {
+    locationChoice.current += 1;
+    setLocating(false);
+    setZipCheck(null);
+    return locationChoice.current;
+  };
 
   const useDeviceLocation = () => {
     if (!navigator.geolocation) {
       setLocationError('This browser cannot share a location. Try a ZIP instead.');
       return;
     }
+    const asked = newLocationChoice();
     setLocating(true);
     setLocationError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        // A fix that arrives after Skip or a ZIP changes nothing.
+        if (asked !== locationChoice.current) return;
         setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        setOrigin({ kind: 'device' });
+        // `rough`: good enough to sort by, not to call a place a short walk.
+        setOrigin(pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true });
         setLocating(false);
         // Only the nearest ZIP leaves the browser, never the fix itself.
         track('location', { label: 'device', area: nearestZip(zipCentroids, pos.coords.latitude, pos.coords.longitude) });
       },
       () => {
+        if (asked !== locationChoice.current) return;
         setLocating(false);
         setLocationError('Location unavailable. Enter a ZIP, or skip.');
       },
@@ -156,58 +186,122 @@ function PublicApp() {
     );
   };
 
+  // A ZIP waits here until it can be decided: { zip, asked, step }.
+  //   'list'    for the list (or its saved copy): centres come from it
+  //   'table'   for the table of ZIP centres, loaded on demand (zipTable.js)
+  //   'failed'  the table couldn't be loaded: "Couldn't check 64102", Retry
+  //   'stale'   a Retry failed while online: the page is older than the site,
+  //             "This page is out of date." with Reload (loadChunk.js)
+  // A ZIP is decided once, the same way whatever the network's timing: the
+  // list's own centre if it has one, else the table's.
+  const [zipCheck, setZipCheck] = useState(null);
+
   const useZip = (zip) => {
-    const centre = zipCentroids[zip];
-    if (!centre) {
-      setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
-      return;
-    }
-    setUserLocation(centre);
-    setOrigin({ kind: 'zip', zip });
+    const asked = newLocationChoice();
     setLocationError('');
-    track('location', { label: 'zip', area: zip });
+    setZipCheck({ zip, asked, step: 'list' });
   };
 
+  useEffect(() => {
+    if (!zipCheck || zipCheck.step !== 'list' || !list.rows) return;
+    const { zip, asked, retried } = zipCheck;
+    const settle = (centre) => {
+      setZipCheck(null);
+      setUserLocation(centre);
+      setOrigin({ kind: 'zip', zip });
+      track('location', { label: 'zip', area: zip });
+    };
+    if (zipCentroids[zip]) {
+      settle(zipCentroids[zip]);
+      return;
+    }
+    setZipCheck({ zip, asked, step: 'table' });
+    loadZipTable(Boolean(retried)).then(
+      (table) => {
+        // Back, Skip, "Use my location" or another ZIP since: this one is dropped.
+        if (asked !== locationChoice.current) return;
+        if (table[zip]) {
+          settle({ latitude: table[zip][0], longitude: table[zip][1] });
+        } else {
+          setZipCheck(null);
+          setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
+        }
+      },
+      (error) => {
+        if (asked !== locationChoice.current) return;
+        setZipCheck({ zip, asked, step: error && error.stale ? 'stale' : 'failed' });
+      }
+    );
+  }, [zipCheck, list.rows, zipCentroids]);
+
+  // Distances exist only from a real origin: the device or a ZIP. Before the
+  // visitor answers, and after Skip, nothing anywhere shows miles from downtown.
   const showDistance = origin.kind === 'device' || origin.kind === 'zip';
+  // The walk is offered only from the device's own, precise position. A ZIP's
+  // centre is the middle of the places listed in it, up to 4.2 miles from
+  // some of them, so a "short walk" from it could be a long one.
+  const canWalk = origin.kind === 'device' && !origin.rough;
 
   const withDistance = useMemo(
     () =>
-      resources.map((r) => ({
-        ...r,
-        distanceMiles:
-          r.latitude != null && r.longitude != null
-            ? haversineMiles(userLocation.latitude, userLocation.longitude, r.latitude, r.longitude)
-            : null
-      })),
-    [resources, userLocation]
+      resources.map((r) => {
+        const mapped = r.latitude != null && r.longitude != null;
+        // A walk-in place we have no coordinates for: all we know is its ZIP.
+        const centre = !mapped && isFindable(r) ? zipCentroids[(r.zip_code || '').trim().slice(0, 5)] : null;
+        const distanceMiles = showDistance && mapped
+          ? haversineMiles(userLocation.latitude, userLocation.longitude, r.latitude, r.longitude)
+          : null;
+        return {
+          ...r,
+          distanceMiles,
+          zipMiles: showDistance && centre
+            ? haversineMiles(userLocation.latitude, userLocation.longitude, centre.latitude, centre.longitude)
+            : null,
+          // Directions ask for the walk (lib.js googleMapsUrl).
+          walkable: canWalk && distanceMiles != null && distanceMiles <= WALK_MILES
+        };
+      }),
+    [resources, userLocation, zipCentroids, showDistance, canWalk]
   );
+
+  // Nearest first from a real origin, by name without one.
+  const inOrder = useCallback((a, b) => {
+    if (!showDistance) return a.name.localeCompare(b.name);
+    if (a.distanceMiles == null) return 1;
+    if (b.distanceMiles == null) return -1;
+    return a.distanceMiles - b.distanceMiles;
+  }, [showDistance]);
 
   // Out-of-range locations are hidden until the radius is widened — what's
   // walkable/drivable comes first. Phone/text lines (no location) always stay.
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return withDistance
+  // The records' words are split once, when they load, not on every keystroke.
+  const search = useMemo(() => createSearch(resources), [resources]);
+
+  // The search looks inside the category and radius in force: its closest
+  // matches are the closest among the places those leave.
+  const found = useMemo(() => {
+    const rows = withDistance
       .filter((r) => {
         if (category !== 'all' && r.type !== category) return false;
         // No origin means no honest radius: show everything rather than trim
         // the list against a point the visitor never chose.
         if (showDistance && r.distanceMiles != null && r.distanceMiles > radius) return false;
-        if (q) {
-          const haystack = [r.name, r.organization, r.services, r.description, r.zip_code, r.address]
-            .filter(Boolean).join(' ').toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
+        // No coordinates, only a ZIP: drop it when it is clearly out of reach,
+        // and never call it near. 99 % of mapped places lie within 3.3 miles
+        // of their ZIP's centre, so the ZIP gets the radius plus this much.
+        if (showDistance && r.zipMiles != null && r.zipMiles > radius + ZIP_SLACK_MI) return false;
         return true;
       })
-      .sort((a, b) => {
-        if (!showDistance) return a.name.localeCompare(b.name);
-        if (a.distanceMiles == null) return 1;
-        if (b.distanceMiles == null) return -1;
-        return a.distanceMiles - b.distanceMiles;
-      });
-  }, [withDistance, category, radius, query, showDistance]);
+      .sort(inOrder);
+    return search.run(query, rows);
+  }, [withDistance, category, radius, query, showDistance, inOrder, search]);
+  const filtered = found.rows;
+  // While a search is on, the badges read a searched service's own hours.
+  const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
 
-  shownCount.current = filtered.length;
+  // Closest matches are not what was asked for: the usage record says 0
+  // found, so the admin's list of missing words keeps filling.
+  shownCount.current = found.closest ? 0 : filtered.length;
 
   // Search is reported once typing has stopped, not per keystroke, with how
   // many results the visitor was left looking at.
@@ -231,7 +325,13 @@ function PublicApp() {
   // Shared computers: wipe everything this browser is holding — the standby
   // copy, the theme, the saved org email — and reload clean for the next
   // person. Most library terminals reset themselves, but not all of them do.
+  //
+  // With a place ticked or a location set there is something to lose, and on
+  // a phone the button sits where it can be taken for "clear filters": ask
+  // first, in the browser's own dialog. With neither, clear at once.
   const startOver = () => {
+    const somethingToLose = selectedForPrint.size > 0 || origin.kind === 'device' || origin.kind === 'zip';
+    if (somethingToLose && !window.confirm('Clear your list, location and filters from this device?')) return;
     try { localStorage.clear(); } catch (e) { /* storage unavailable */ }
     try { sessionStorage.clear(); } catch (e) { /* storage unavailable */ }
     window.location.reload();
@@ -273,6 +373,7 @@ function PublicApp() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
+      <Call911 kind={found.call911} />
 
       <div className="chip-row">
         <button
@@ -321,8 +422,29 @@ function PublicApp() {
           error={locationError}
           onUseDevice={useDeviceLocation}
           onUseZip={useZip}
-          onSkip={() => { setOrigin({ kind: 'skipped' }); setLocationError(''); track('location', { label: 'skipped' }); }}
-          onReset={() => { setOrigin({ kind: 'unknown' }); setLocationError(''); }}
+          onCancelZip={newLocationChoice}
+          checking={zipCheck ? zipCheck.zip : null}
+          checkProblem={
+            !zipCheck ? null
+              : zipCheck.step === 'failed' ? 'table'
+                : zipCheck.step === 'stale' ? 'stale'
+                  : zipCheck.step !== 'list' || list.rows ? null
+                    : list.problem === 'failed' ? 'list'
+                      : list.problem === 'long' ? 'long' : null
+          }
+          retrying={list.loading && list.problem === 'failed'}
+          onRetryCheck={() => {
+            if (!zipCheck) return;
+            if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list', retried: true });
+            else list.retry();
+          }}
+          onSkip={() => {
+            newLocationChoice();
+            setOrigin({ kind: 'skipped' });
+            setLocationError('');
+            track('location', { label: 'skipped' });
+          }}
+          onReset={() => { newLocationChoice(); setOrigin({ kind: 'unknown' }); setLocationError(''); }}
         />
 
         <span className="found-count">
@@ -361,8 +483,16 @@ function PublicApp() {
 
   const showDetail = (resource) => {
     if (resource && resource.id != null) track('detail', { label: String(resource.id) });
-    setDetailResource(resource);
+    setDetail(resource ? { id: resource.id, copy: resource } : null);
   };
+
+  // The sheet reads its place from the list as it is now, not as it was when
+  // tapped: a GPS fix or a ZIP that arrives while it is open changes the
+  // distance and the Directions on it. The copy is only for a place that has
+  // since left the catalogue.
+  const detailResource = detail
+    ? withDistance.find((r) => r.id === detail.id) || detail.copy
+    : null;
 
   const togglePrint = (id) => {
     setSelectedForPrint((prev) => {
@@ -372,40 +502,58 @@ function PublicApp() {
     });
   };
 
-  const resourceList = (
-    <ResourceList
-      resources={filtered}
-      onSelectResource={selectResource}
-      selectedResource={selectedResource}
-      onShowDetail={showDetail}
-      showDistance={showDistance}
-      selectedForPrint={selectedForPrint}
-      onTogglePrint={togglePrint}
-    />
+  // Nothing to list yet: the load failed with no copy saved (say so, with
+  // Retry) or it is still on its way. Never "No resources match": that is a
+  // finding, and we have none.
+  const resourceList = !list.rows ? (
+    list.problem === 'failed'
+      ? <ListNotice list={list} failed="Couldn't load the list of places." />
+      : (
+        <>
+          <div className="empty-state"><p>Loading places...</p></div>
+          <ListNotice list={list} />
+        </>
+      )
+  ) : (
+    <>
+      <SearchNotes found={found} />
+      <ResourceList
+        resources={filtered}
+        onSelectResource={selectResource}
+        selectedResource={selectedResource}
+        onShowDetail={showDetail}
+        showDistance={showDistance}
+        selectedForPrint={selectedForPrint}
+        onTogglePrint={togglePrint}
+        askCost={found.askCost}
+      />
+    </>
   );
 
   const renderMap = (compact) => (
     <MapView
       resources={filtered}
       userLocation={userLocation}
+      showDistance={showDistance}
       radiusMiles={radius}
       selectedResource={selectedResource}
       onResourceSelect={selectResource}
+      onShowDetail={showDetail}
       theme={theme}
       compact={compact}
     />
   );
 
-  const offlineBanner = offlineSince ? (
-    <div className="offline-banner">
-      <Icon name="alert" size={13} /> Offline — showing saved data within {OFFLINE_RADIUS_MI} mi
-      (saved {relativeTime(offlineSince)})
-    </div>
-  ) : null;
+  // Above the list when its last request failed and rows are on screen:
+  // "Couldn't refresh · saved 2 hours ago", with Retry.
+  const listNotice = list.rows ? <ListNotice list={list} /> : null;
 
   if (showTakeaway) {
+    // Every tick goes along, whatever the filters show now: a Food place
+    // ticked before choosing Shelter is still on the list, and the count on
+    // the button is the count on the page.
     const picked = selectedForPrint.size > 0
-      ? filtered.filter((r) => selectedForPrint.has(r.id))
+      ? withDistance.filter((r) => selectedForPrint.has(r.id)).sort(inOrder)
       : filtered;
     printCount.current = picked.length;
     return (
@@ -420,6 +568,7 @@ function PublicApp() {
   }
 
   return (
+    <SearchContext.Provider value={asked}>
     <div className="App">
       <Header
         activeTab={activeTab}
@@ -435,7 +584,7 @@ function PublicApp() {
 
       {activeTab === 'map' && mapMode === 'mini' && (
         <main className="find-column">
-          {offlineBanner}
+          {listNotice}
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -457,7 +606,7 @@ function PublicApp() {
       {activeTab === 'map' && mapMode === 'split' && (
         <div className="main-container">
           <div className="sidebar" style={{ width: sidebarWidth }}>
-            {offlineBanner}
+            {listNotice}
             {findControls}
             {resourceList}
           </div>
@@ -470,8 +619,22 @@ function PublicApp() {
             onTouchStart={startDividerDrag}
           />
           <div className="map-container">
+            {/* Here the pins are the content, so Tab goes through them. One
+                press takes a keyboard past all of them; the link shows only
+                while it has focus. */}
+            <a
+              className="skip-map"
+              href="#after-map"
+              onClick={(e) => {
+                e.preventDefault();
+                const next = document.getElementById('after-map');
+                if (next) next.focus();
+              }}
+            >
+              Skip the map
+            </a>
             {renderMap(false)}
-            <button className="map-mode-toggle" onClick={() => setMapMode('mini')}>
+            <button id="after-map" className="map-mode-toggle" onClick={() => setMapMode('mini')}>
               <Icon name="collapse" size={14} /> Back to list
             </button>
           </div>
@@ -480,7 +643,6 @@ function PublicApp() {
 
       {activeTab === 'community' && (
         <main className="find-column">
-          {offlineBanner}
           <div className="segmented">
             <button
               className={communityView === 'events' ? 'active' : ''}
@@ -497,7 +659,7 @@ function PublicApp() {
           </div>
           <p className="community-note">
             <Icon name="calendar" size={13} /> Schedules published in the Street Sheet.
-            Call ahead — times can change.
+            Times can change. Call ahead if a number is listed.
           </p>
 
           {/* Standing notice, not a post: it is ours, not an organisation's,
@@ -509,7 +671,7 @@ function PublicApp() {
           </div>
 
           {communityView === 'events' ? (
-            <EventsList ref={eventsRef} userLocation={userLocation} />
+            <EventsList ref={eventsRef} userLocation={userLocation} showDistance={showDistance} canWalk={canWalk} />
           ) : (
             <CommunityPosts ref={postsRef} />
           )}
@@ -526,9 +688,10 @@ function PublicApp() {
       <BottomNav activeTab={activeTab} onTabChange={changeTab} />
 
       {detailResource && (
-        <ResourceDetail resource={detailResource} onClose={() => setDetailResource(null)} />
+        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={() => setDetail(null)} />
       )}
     </div>
+    </SearchContext.Provider>
   );
 }
 

@@ -1,75 +1,75 @@
-import React, { useState, useEffect, useMemo, useImperativeHandle, forwardRef } from 'react';
+import React, { useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
-import { CATEGORIES, categoryOf, googleMapsUrl, haversineMiles, saveOffline, loadOffline } from '../lib';
+import {
+  CATEGORIES, categoryOf, googleMapsUrl, haversineMiles,
+  eventOver, eventDayLabel, eventTimeRange, telHref, WALK_MILES
+} from '../lib';
 import { track } from '../usage';
+import { useClock, currentClock } from '../clock';
+import { useServerList, ListNotice } from '../serverList';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
-
-const dayLabel = (iso) => {
-  const date = new Date(iso);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const that = new Date(date);
-  that.setHours(0, 0, 0, 0);
-  const diffDays = Math.round((that - today) / 86400000);
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Tomorrow';
-  if (diffDays > 1 && diffDays < 7) return date.toLocaleDateString([], { weekday: 'long' });
-  return date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-};
-
-const timeRange = (startsAt, endsAt) => {
-  const fmt = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return endsAt ? `${fmt(startsAt)} – ${fmt(endsAt)}` : fmt(startsAt);
-};
 
 /**
  * Community events from verified orgs, grouped by day — pop-up pantries,
  * clinic buses, resource fairs. Reads /community/events (which the server
  * keeps mirrored in data/events.json and archives a week after they end).
  */
-const EventsList = forwardRef(({ userLocation }, ref) => {
-  const [events, setEvents] = useState([]);
+const NONE = [];
+
+const fetchEvents = (signal) => {
+  const to = new Date(Date.now() + 21 * 86400000).toISOString();
+  return axios.get(`${API_URL}/community/events`, { params: { to }, signal }).then((res) => res.data.events || []);
+};
+
+const EventsList = forwardRef(({ userLocation, showDistance = false, canWalk = false }, ref) => {
   const [category, setCategory] = useState('all');
-  const [loading, setLoading] = useState(true);
 
-  const fetchEvents = () => {
-    const to = new Date(Date.now() + 21 * 86400000).toISOString();
-    axios.get(`${API_URL}/community/events`, { params: { to } })
-      .then((res) => {
-        const fetched = res.data.events || [];
-        setEvents(fetched);
-        if (userLocation) saveOffline('events', fetched, userLocation);
-      })
-      .catch(() => {
-        // Offline: standby copy, capped to 15 mi when it was saved.
-        const cached = loadOffline('events');
-        if (cached) setEvents(cached.items.filter((e) => !e.endsAt || new Date(e.endsAt) > new Date()));
-      })
-      .finally(() => setLoading(false));
-  };
+  // The server keeps a start-only event for 48 hours; its Kansas City day
+  // decides here (lib.js eventOver), each time the list is worked out, so a
+  // saved copy or rows a failed refresh left on screen drop what has ended.
+  const list = useServerList('events', fetchEvents);
+  const events = list.rows || NONE;
+  useImperativeHandle(ref, () => ({ refresh: list.retry }));
 
-  useEffect(fetchEvents, []);
-  useImperativeHandle(ref, () => ({ refresh: fetchEvents }));
+  // The shared clock (clock.js), read as Kansas City's date plus how many of
+  // the loaded events are over: the list is worked out again only when an
+  // event ends or the day turns, so one left on screen past midnight drops
+  // yesterday's start-only event and renames "Tomorrow".
+  const turn = useClock((now) =>
+    `${now.year}-${now.month}-${now.date}|${events.filter((e) => eventOver(e, now.ms)).length}`);
 
   const groups = useMemo(() => {
-    const filtered = events.filter((e) => category === 'all' || e.category === category);
+    const now = currentClock().ms;
+    const filtered = events.filter((e) => (category === 'all' || e.category === category) && !eventOver(e, now));
     const byDay = new Map();
     for (const event of filtered) {
-      const label = dayLabel(event.startsAt);
+      const label = eventDayLabel(event.startsAt, now);
       if (!byDay.has(label)) byDay.set(label, []);
       byDay.get(label).push(event);
     }
     return [...byDay.entries()];
-  }, [events, category]);
+    // `turn` is the reason to work it out again, not a value used inside.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, category, turn]);
 
-  if (loading) {
-    return <div className="empty-state"><p>Loading events...</p></div>;
+  if (!list.rows) {
+    // Nothing to show yet: still asking, or the load failed and no copy is
+    // saved. Never "No upcoming events": we don't know that.
+    return list.problem === 'failed'
+      ? <ListNotice list={list} failed="Couldn't load events." />
+      : (
+        <>
+          <div className="empty-state"><p>Loading events...</p></div>
+          <ListNotice list={list} />
+        </>
+      );
   }
 
   return (
     <div className="events-wrap">
+      <ListNotice list={list} />
       <div className="chip-row">
         <button
           className={`chip ${category === 'all' ? 'chip-active' : ''}`}
@@ -102,11 +102,14 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
           {dayEvents.map((event) => {
             const cat = categoryOf(event.category);
             const cancelled = event.status === 'cancelled';
-            const maps = googleMapsUrl(event);
+            // Miles only from a real origin (App.js showDistance), and the walk
+            // only from the device's own precise position, as for places.
             const distance =
-              event.latitude != null && userLocation
+              showDistance && event.latitude != null && event.longitude != null && userLocation
                 ? haversineMiles(userLocation.latitude, userLocation.longitude, event.latitude, event.longitude)
                 : null;
+            const walkable = canWalk && distance != null && distance <= WALK_MILES;
+            const maps = googleMapsUrl(event, walkable ? 'walking' : 'transit');
             return (
               <div key={event.id} className={`event-card ${cancelled ? 'event-cancelled' : ''}`}>
                 <div className="resource-top">
@@ -127,7 +130,7 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
                   </div>
                 )}
 
-                <div className="address"><Icon name="clock" size={12} /> {timeRange(event.startsAt, event.endsAt)}</div>
+                <div className="address"><Icon name="clock" size={12} /> {eventTimeRange(event.startsAt, event.endsAt)}</div>
                 {(event.locationName || event.address) && (
                   <div className="address"><Icon name="pin" size={12} /> {event.locationName || event.address}</div>
                 )}
@@ -145,10 +148,10 @@ const EventsList = forwardRef(({ userLocation }, ref) => {
                       <Icon name="directions" size={14} /> Directions
                     </a>
                   )}
-                  {event.contactPhone && (
+                  {telHref(event.contactPhone) && (
                     <a
                       className="action-primary action-neutral"
-                      href={`tel:${event.contactPhone}`}
+                      href={telHref(event.contactPhone)}
                       onClick={() => track('event_call', { label: event.title })}
                     >
                       <Icon name="phone" size={14} /> Call

@@ -4,10 +4,18 @@
  *
  *   node e2e/serve.js [port]
  *
- * Serves client/build as Vercel does (unknown paths fall back to index.html)
- * and answers the public API from the frozen list of 2026-12-12, so no check
- * ever touches the database. Nothing is stored: usage POSTs get a 204 and are
+ * Serves client/build as Vercel does (vercel.json: unknown paths fall back to
+ * index.html, except under /static/, where a missing file is a 404) and
+ * answers the public API from the frozen list of 2026-12-12, so no check ever
+ * touches the database. Nothing is stored: usage POSTs get a 204 and are
  * dropped.
+ *
+ * A check can make one path misbehave, the way a file does after a release
+ * (a service worker's own requests can't be intercepted from the test):
+ *
+ *   /__e2e/answer?path=/static/js/x.js&as=page-once   the page, 200 text/html, once; then the file
+ *   /__e2e/answer?path=/static/js/x.js&as=404         404 every time
+ *   /__e2e/answer?path=/static/js/x.js&as=file        back to normal
  */
 const http = require('http');
 const fs = require('fs');
@@ -40,13 +48,36 @@ const api = (req, res, pathname) => {
   return json(res, { error: 'Not in the local stand-in.' }, 404);
 };
 
+const odd = new Map();   // path -> 'page-once' | '404'
+
 http.createServer((req, res) => {
-  const { pathname } = new URL(req.url, 'http://localhost');
+  const { pathname, searchParams } = new URL(req.url, 'http://localhost');
   if (pathname.startsWith('/api/')) return api(req, res, pathname);
+  if (pathname === '/__e2e/answer') {
+    if (searchParams.get('as') === 'file') odd.delete(searchParams.get('path'));
+    else odd.set(searchParams.get('path'), searchParams.get('as'));
+    res.writeHead(204);
+    return res.end();
+  }
+  if (odd.get(pathname) === '404') {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('Not found');
+  }
+  if (odd.get(pathname) === 'page-once') {
+    odd.delete(pathname);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(BUILD, 'index.html')));
+  }
 
   let file = path.join(BUILD, path.normalize(decodeURIComponent(pathname)));
   if (!file.startsWith(BUILD)) { res.writeHead(403); return res.end(); }
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(BUILD, 'index.html');
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    if (pathname.startsWith('/static/')) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end('Not found');
+    }
+    file = path.join(BUILD, 'index.html');
+  }
   const hashed = /\/static\//.test(file);
   const type = TYPES[path.extname(file)] || 'application/octet-stream';
   const headers = { 'Content-Type': type, 'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' };

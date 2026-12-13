@@ -1,6 +1,9 @@
 import React, { useEffect } from 'react';
 import Icon from '../icons';
-import { categoryOf, googleMapsUrl } from '../lib';
+import {
+  categoryOf, googleMapsUrl, placeStatus, organizationLine, confirmNote, addressesInHours, FARES_URL,
+  telHref, websiteLink
+} from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { track } from '../usage';
 
@@ -8,10 +11,16 @@ import { track } from '../usage';
  * Detail sheet for a resource — mirrors the iOS info screen:
  * header, maps handoff, SERVICES chips, ABOUT, DETAILS rows, source footer.
  */
-const ResourceDetail = ({ resource, onClose }) => {
+const ResourceDetail = ({ resource, onClose, showDistance = false }) => {
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
+  const addresses = addressesInHours(resource);
+  const tel = telHref(resource.phone);
+  const website = websiteLink(resource.website);
   const services = (resource.services || '').split(';').map((s) => s.trim()).filter(Boolean);
+  const read = placeStatus(resource);
+  const hotlineToo = Boolean(read.hotline) && read.status !== 'hotline';
+  const warning = confirmNote(resource);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -32,21 +41,38 @@ const ResourceDetail = ({ resource, onClose }) => {
           </span>
           <div>
             <h2>{resource.name}</h2>
-            {resource.organization && <div className="organization">{resource.organization}</div>}
+            {organizationLine(resource) && <div className="organization">{organizationLine(resource)}</div>}
           </div>
         </div>
 
         <div className="sheet-badges">
-          <OpenBadge hours={resource.hours} />
-          <VerifiedWarning verified={resource.verified} />
-          {resource.distanceMiles != null && (
+          <OpenBadge resource={resource} />
+          <VerifiedWarning resource={resource} />
+          {showDistance && resource.distanceMiles != null && (
             <span className="sheet-distance">
               {resource.distanceMiles < 0.1 ? 'Less than 0.1' : resource.distanceMiles.toFixed(1)} mi away
             </span>
           )}
         </div>
 
-        {maps && (
+        {addresses ? (
+          // Hours that name a second address: each gets its own link, said
+          // with the hours it belongs to.
+          <div className="sheet-addresses">
+            {addresses.map((a) => (
+              <a
+                key={a.address}
+                className="sheet-maps-button"
+                href={a.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track('directions', { label: String(resource.id) })}
+              >
+                <Icon name="directions" size={16} /> {a.when} · {a.address}
+              </a>
+            ))}
+          </div>
+        ) : maps && (
           <a
             className="sheet-maps-button"
             href={maps}
@@ -56,6 +82,12 @@ const ResourceDetail = ({ resource, onClose }) => {
           >
             <Icon name="directions" size={16} /> Google Maps
           </a>
+        )}
+        {(addresses || maps) && (
+          <p className="sheet-fare">
+            KC buses are no longer fare-free. Fares:{' '}
+            <a href={FARES_URL} target="_blank" rel="noopener noreferrer">ridekc.org/fares</a>
+          </p>
         )}
 
         {services.length > 0 && (
@@ -97,6 +129,10 @@ const ResourceDetail = ({ resource, onClose }) => {
                 <div>
                   <div className="detail-label">Hours</div>
                   <div>{resource.hours}</div>
+                  {/* Drop-in hours and a phone line that answers at any hour:
+                      the line gets its own row, so "Closed now" isn't the
+                      whole story. */}
+                  {hotlineToo && <div className="detail-hotline">Hotline: 24/7</div>}
                 </div>
               </div>
             )}
@@ -106,10 +142,30 @@ const ResourceDetail = ({ resource, onClose }) => {
                 <div>
                   <div className="detail-label">Phone</div>
                   <div>
-                    <a href={`tel:${resource.phone}`} onClick={() => track('call', { label: String(resource.id) })}>
-                      {resource.phone}
-                    </a>
+                    {tel ? (
+                      <a href={tel} onClick={() => track('call', { label: String(resource.id) })}>
+                        {resource.phone}
+                      </a>
+                    ) : resource.phone}
                   </div>
+                </div>
+              </div>
+            )}
+            {website && (
+              <div className="detail-row">
+                <Icon name="info" size={15} />
+                <div>
+                  <div className="detail-label">Website</div>
+                  <a
+                    className="website-pill"
+                    href={website.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Website: ${website.host}`}
+                    onClick={() => track('website', { label: String(resource.id) })}
+                  >
+                    {website.host}
+                  </a>
                 </div>
               </div>
             )}
@@ -125,13 +181,11 @@ const ResourceDetail = ({ resource, onClose }) => {
           </div>
         </section>
 
-        {!(resource.verified === true || resource.verified === 1 || resource.verified === 'TRUE') &&
-          resource.verified !== undefined && resource.verified !== null && (
+        {warning && (
           <div className="sheet-warn">
             <Icon name="alert" size={15} />
             <div>
-              <strong>Call before you travel.</strong> We haven't been able to confirm this
-              listing's hours or address directly with the provider.
+              <strong>{warning.lead}</strong> {warning.rest}
             </div>
           </div>
         )}

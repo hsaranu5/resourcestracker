@@ -10,7 +10,12 @@ import Icon from '../icons';
  * a place twelve miles away. So: ask, let people skip in one click, accept a
  * ZIP instead, and never show a distance without naming its origin.
  */
-const LocationBar = ({ origin, onUseDevice, onUseZip, onSkip, onReset, busy, error }) => {
+const LocationBar = ({
+  origin, onUseDevice, onUseZip, onSkip, onReset, busy, error,
+  // A ZIP that is still being decided (App.js zipCheck): it waits for the
+  // list, or for the table of ZIP centres, and the form says so.
+  checking = null, checkProblem = null, onRetryCheck, onCancelZip, retrying = false
+}) => {
   const [zip, setZip] = useState('');
   const [typing, setTyping] = useState(false);
 
@@ -48,9 +53,36 @@ const LocationBar = ({ origin, onUseDevice, onUseZip, onSkip, onReset, busy, err
         <button className="location-primary" type="submit" disabled={zip.length !== 5}>
           Use this ZIP
         </button>
-        <button className="location-link" type="button" onClick={() => setTyping(false)}>
+        <button
+          className="location-link"
+          type="button"
+          onClick={() => { setTyping(false); if (onCancelZip) onCancelZip(); }}
+        >
           Back
         </button>
+        {checking && !checkProblem && (
+          <span className="location-checking" role="status">Checking {checking}…</span>
+        )}
+        {checking && checkProblem === 'stale' && (
+          // The file this needs is gone from the site: asking again can't
+          // work. The visitor decides when to reload; the page never does.
+          <span className="location-error" role="alert">
+            This page is out of date.{' '}
+            <button className="location-link" type="button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </span>
+        )}
+        {checking && checkProblem && checkProblem !== 'stale' && (
+          <span className="location-error" role="alert">
+            {checkProblem === 'list' ? "Couldn't load the list of places."
+              : checkProblem === 'long' ? `Checking ${checking}… This is taking long.`
+                : `Couldn't check ${checking}.`}{' '}
+            <button className="location-link" type="button" onClick={onRetryCheck} disabled={retrying}>
+              {retrying ? 'Trying…' : 'Retry'}
+            </button>
+          </span>
+        )}
         {error && <span className="location-error">{error}</span>}
       </form>
     );

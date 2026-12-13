@@ -78,6 +78,8 @@ const toPost = (row) => ({
  * may have planned around one, so they need to see it's off rather than have it
  * quietly disappear.
  */
+const START_ONLY_WINDOW_MS = 48 * 60 * 60 * 1000;
+
 const listEvents = (req, res) => {
   const { lat, lng, radius, category, includePast } = req.query;
 
@@ -90,8 +92,15 @@ const listEvents = (req, res) => {
   let sql = 'SELECT * FROM events WHERE 1=1';
 
   if (includePast !== 'true') {
-    sql += ' AND (ends_at IS NULL OR ends_at >= ?) AND starts_at <= ?';
-    params.push(from.toISOString(), to.toISOString());
+    // An event with an end is kept until that end. One with no end used to be
+    // kept for ever; now it must have started within the last 48 hours, and
+    // the client drops it once its Kansas City day is over. 48 h is coarse on
+    // purpose: the server has no Kansas City formatter, and that day is 25
+    // hours long when the clocks go back. Computed here and passed as text,
+    // like `from` and `to`, so no database date function is involved.
+    const startedSince = new Date(from.getTime() - START_ONLY_WINDOW_MS);
+    sql += ' AND ((ends_at IS NOT NULL AND ends_at >= ?) OR (ends_at IS NULL AND starts_at >= ?)) AND starts_at <= ?';
+    params.push(from.toISOString(), startedSince.toISOString(), to.toISOString());
   }
   if (category) {
     sql += ' AND category = ?';

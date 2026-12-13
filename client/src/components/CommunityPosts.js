@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
+import React, { useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
-import { POST_CATEGORIES, relativeTime, saveOffline, loadOffline, KC_CENTER } from '../lib';
+import { POST_CATEGORIES, relativeTime } from '../lib';
+import { useClock, currentClock } from '../clock';
+import { useServerList, ListNotice } from '../serverList';
 
 const API_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -9,50 +11,49 @@ const API_URL = process.env.REACT_APP_API_URL || '/api';
  * Verified community feed (/community/posts): org-authored, pinned-first,
  * expired posts filtered server-side (and archived to /data a week out).
  */
+const expired = (post, now) => Boolean(post.expiresAt) && new Date(post.expiresAt).getTime() <= now;
+
+const NONE = [];
+
+const fetchPosts = (signal) => axios.get(`${API_URL}/community/posts`, { signal }).then((res) => res.data.posts || []);
+
 const CommunityPosts = forwardRef((props, ref) => {
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list = useServerList('posts', fetchPosts);
+  const posts = list.rows || NONE;
+  useImperativeHandle(ref, () => ({ refresh: list.retry }));
 
-  const fetchPosts = async () => {
-    try {
-      const response = await axios.get(`${API_URL}/community/posts`);
-      const fetched = response.data.posts || [];
-      setPosts(fetched);
-      // Posts have no coordinates, so the standby copy is the whole feed.
-      saveOffline('posts', fetched, KC_CENTER);
-    } catch (error) {
-      const cached = loadOffline('posts');
-      if (cached) {
-        setPosts(cached.items.filter((p) => !p.expiresAt || new Date(p.expiresAt) > new Date()));
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  // The shared clock, read as the number of loaded posts whose time is up: a
+  // closure notice that ends at noon leaves the screen by 12:01, not when the
+  // tab is next left. The server would no longer send it either.
+  useClock((now) => posts.filter((p) => expired(p, now.ms)).length);
+  const current = posts.filter((p) => !expired(p, currentClock().ms));
 
-  useEffect(() => {
-    fetchPosts();
-  }, []);
-
-  useImperativeHandle(ref, () => ({ refresh: fetchPosts }));
-
-  if (loading) {
+  if (!list.rows) {
+    // Still asking, or the load failed with no copy saved: never "No posts yet".
     return (
       <div className="posts-container">
-        <div className="empty-state"><p>Loading posts...</p></div>
+        {list.problem === 'failed'
+          ? <ListNotice list={list} failed="Couldn't load posts." />
+          : (
+            <>
+              <div className="empty-state"><p>Loading posts...</p></div>
+              <ListNotice list={list} />
+            </>
+          )}
       </div>
     );
   }
 
   return (
     <div className="posts-container">
-      {posts.length === 0 ? (
+      <ListNotice list={list} />
+      {current.length === 0 ? (
         <div className="empty-state">
           <p>No posts yet</p>
           <p style={{ fontSize: '12px' }}>Updates from verified organizations will appear here.</p>
         </div>
       ) : (
-        posts.map((post) => {
+        current.map((post) => {
           const cat = POST_CATEGORIES[post.category] || POST_CATEGORIES.update;
           return (
             <div key={post.id} className="post-item">

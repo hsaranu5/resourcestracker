@@ -3,8 +3,8 @@
 /**
  * App shell cache — the smallest thing that makes the offline copy usable.
  *
- * lib.js has saved a standby copy of the catalogue to localStorage since well
- * before this file existed, but loadOffline() can only run once the app's
+ * The app has saved a standby copy of the catalogue to localStorage since well
+ * before this file existed (serverList.js), but it can only be read once the app's
  * JavaScript has run, and with no connection the page never loaded at all. So
  * the feature only helped if the tab was already open. Caching the shell fixes
  * exactly that: the app boots with no network, then reads the copy it already
@@ -16,7 +16,9 @@
  * tells the visitor how old the data is.
  */
 
-const SHELL = 'kc-shell-v1';
+// v2: v1 could hold the page stored as a script (see the fetch handler); a
+// new name throws every such entry away.
+const SHELL = 'kc-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -63,7 +65,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(request).then((hit) => (
       hit || fetch(request).then((response) => {
-        if (response.ok && (request.destination === 'script' || request.destination === 'style' || request.destination === 'font')) {
+        // Never keep a page as a script or a style. A host that answers an
+        // unknown path with index.html sends "200 text/html" for a file that
+        // is gone after a release; stored here, it would be served as that
+        // script for good, and no Retry could ever succeed.
+        const isPage = /^text\/html\b/i.test(response.headers.get('content-type') || '');
+        if (response.ok && !isPage && (request.destination === 'script' || request.destination === 'style' || request.destination === 'font')) {
           const copy = response.clone();
           caches.open(SHELL).then((cache) => cache.put(request, copy));
         }

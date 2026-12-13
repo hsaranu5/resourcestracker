@@ -51,7 +51,7 @@ class Session:
     def __init__(self, pw_browser, playwright, phone=True, viewport=None, throttle=None,
                  fixture=False, clock=None, tz=None, tiles=False, geolocation=None,
                  resources=None, has_touch=None, user_agent=None, service_workers='allow',
-                 reduced_motion=None):
+                 reduced_motion=None, events=None, posts=None, running_clock=None):
         opts = {}
         if phone:
             opts.update(playwright.devices['iPhone 13'])
@@ -94,12 +94,24 @@ class Session:
             self.ctx.route('**/api/resources', lambda r: r.fulfill(
                 status=200, content_type='application/json', body=body))
 
+        if events is not None:
+            self.ctx.route(re.compile(r'/api/community/events(\?|$)'), lambda r: r.fulfill(
+                status=200, content_type='application/json',
+                body=json.dumps({'count': len(events), 'events': events})))
+        if posts is not None:
+            self.ctx.route(re.compile(r'/api/community/posts(\?|$)'), lambda r: r.fulfill(
+                status=200, content_type='application/json',
+                body=json.dumps({'count': len(posts), 'posts': posts})))
+
         self.page = self.ctx.new_page()
         self.page.on('console', lambda m: self.console_errors.append(m.text) if m.type == 'error' else None)
         self.page.on('pageerror', lambda e: self.console_errors.append(str(e)))
         if clock:
             # Date only: timers keep running, so the app behaves as usual.
             self.page.clock.set_fixed_time(clock if isinstance(clock, datetime) else datetime.fromisoformat(clock))
+        if running_clock:
+            # A clock that starts at this time and runs: page.clock.fast_forward() moves it on.
+            self.page.clock.install(time=datetime.fromisoformat(running_clock))
         self.cdp = self.ctx.new_cdp_session(self.page)
         if THROTTLE if throttle is None else throttle:
             self.cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})

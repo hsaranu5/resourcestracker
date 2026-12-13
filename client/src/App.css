@@ -449,6 +449,15 @@ body {
   flex-shrink: 0;
 }
 
+/* "In 66062 · distance not known": words where a number would be, so they may
+   take two short lines and leave the name its room. */
+.resource-item .distance-unknown {
+  max-width: 104px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: right;
+}
+
 .badge {
   display: inline-block;
   font-size: 12px;
@@ -478,7 +487,7 @@ body {
   color: var(--muted);
 }
 
-/* Verified=false warning — same intent as the iOS "Call first" flag. */
+/* The warning on a place nobody has confirmed with the provider. */
 .badge-warn {
   background: rgba(214, 69, 69, 0.16);
   color: #e06666;
@@ -487,7 +496,7 @@ body {
   gap: 4px;
 }
 
-/* Lets the open/closed badge and the Call-first warning sit side by side. */
+/* Lets the open/closed badge and the unconfirmed warning sit side by side. */
 .badge-row {
   display: flex;
   flex-wrap: wrap;
@@ -498,6 +507,43 @@ body {
 
 .badge-row .badge {
   margin: 0;
+}
+
+/* "Closed · opens Mon 8:30 am" is the longest badge. On a 320 px phone the
+   word "opens" is taken out of sight, not out of the page, so the badge stays
+   on its row and a screen reader still reads it. */
+@media (max-width: 359px) {
+  /* "Not confirmed" is wider than the badge it stands in for. Without
+     its icon and with a little less padding, "Closed · Mon 8:30 am" still
+     fits beside it on one row of a 320 px phone. */
+  .badge-row .badge-no-number {
+    padding: 3px 8px;
+  }
+
+  .badge-row .badge-no-number svg {
+    display: none;
+  }
+
+  /* Beside the name these words would leave it 74 px; they go under it. */
+  .resource-top {
+    flex-wrap: wrap;
+  }
+
+  .resource-item .distance-unknown {
+    flex-basis: 100%;
+    max-width: none;
+    text-align: left;
+  }
+
+  .badge-opens {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* "Call before you travel" block in the detail sheet. */
@@ -518,6 +564,106 @@ body {
   color: #e06666;
   flex-shrink: 0;
   margin-top: 1px;
+}
+
+/* "Skip the map": the first stop inside the expanded map, on screen only
+   while a keyboard is on it. */
+.skip-map {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 1002;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.skip-map:not(:focus) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* In the page for a screen reader, out of sight for everyone else. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* What the search says about its own results, above them. */
+.search-notes {
+  margin: 10px 14px 0;
+  flex-shrink: 0;
+}
+
+.search-note {
+  margin: 0;
+  padding: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.search-note-911 {
+  margin: 8px 14px 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.search-note-911 a {
+  display: inline-block;
+  /* 44 px to the thumb, without making the line taller. */
+  padding: 14px 10px;
+  margin: -14px -4px;
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* "Ask what it costs": with "free" searched, on a place that doesn't say. */
+.resource-item .ask-cost {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Who it's for or what to bring: one line under the badges, cut short with
+   an ellipsis; the detail sheet and the printout show it whole. */
+.resource-item .eligibility {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.resource-item .eligibility svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.eligibility-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .resource-item .address {
@@ -702,6 +848,12 @@ body {
 .location-error {
   color: #d64545;
   flex-basis: 100%;
+}
+
+/* "Checking 64127…": a ZIP sent before the list has arrived waits for it. */
+.location-checking {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* ---------- List grouping & print selection ---------- */
@@ -901,6 +1053,15 @@ body {
   margin: 4px 0;
 }
 
+/* The same status badge the card carries, on its own line under the type. */
+.popup-status {
+  margin: 4px 0 2px;
+}
+
+.popup-status:empty {
+  display: none;
+}
+
 .popup-distance {
   color: var(--accent) !important;
   font-weight: 600;
@@ -1033,11 +1194,12 @@ body {
   margin: 10px 0;
 }
 
-/* ---------- Offline banner ---------- */
-.offline-banner {
+/* ---------- A list that couldn't be refreshed, or couldn't be loaded ---------- */
+.list-notice {
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin: 10px 14px 0;
   padding: 8px 12px;
   border-radius: 10px;
@@ -1046,6 +1208,35 @@ body {
   font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
+}
+
+.list-notice .location-link {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* "This is taking long." under the loading words, with nothing else to show. */
+.list-notice-alone {
+  justify-content: center;
+  margin-top: 0;
+}
+
+.list-error {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text);
+}
+
+.list-error p {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.list-error .list-error-hint {
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
 }
 
 /* ---------- Segmented control + community ---------- */
@@ -1316,12 +1507,64 @@ body {
   margin-bottom: 2px;
 }
 
+/* The place's own website, as a pill: it opens in a new tab. */
+.detail-row .website-pill {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(74, 128, 232, 0.15);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* "Hotline: 24/7" under the hours of a place that also has drop-in hours. */
+.detail-hotline {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
 .sheet-footer {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
   margin-top: 20px;
   opacity: 0.85;
+}
+
+/* The bus costs money again: said under Directions, before the route opens. */
+.sheet-fare {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sheet-fare a {
+  color: var(--accent);
+}
+
+.sheet-addresses .sheet-maps-button {
+  justify-content: flex-start;
+  padding: 12px 16px;
+  text-align: left;
+}
+
+.sheet-addresses .sheet-maps-button svg {
+  flex-shrink: 0;
+}
+
+.popup-two {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .popup-directions {
@@ -1579,6 +1822,11 @@ body {
   color: var(--muted);
 }
 
+/* What the place offers: under the name, before the number to call. */
+.takeaway-offers {
+  font-weight: 600;
+}
+
 /* Deliberately the largest thing on the entry: on a shared terminal you cannot
    dial, so this is the number you copy down or photograph. */
 .takeaway-phone {
@@ -1617,6 +1865,13 @@ body {
   padding-left: 20px;
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* The paper's margins, said out loud. Browsers each pick their own otherwise
+   (Chrome about 0.4 in, Firefox 0.5 in), and the page count the takeaway
+   states (estimatePages) is measured with these. */
+@page {
+  margin: 0.5in;
 }
 
 @media print {
