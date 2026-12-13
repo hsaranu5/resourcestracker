@@ -64,7 +64,8 @@ describe('the card', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Directions' }));
     expect(track).toHaveBeenLastCalledWith('directions', { label });
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(onShowDetail).toHaveBeenCalledWith(plain[0]);
+    // With the button, which gets the focus back (D2).
+    expect(onShowDetail).toHaveBeenCalledWith(plain[0], screen.getByRole('button', { name: 'Details' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show in list' }));
     expect(onShowInList).toHaveBeenCalledWith(plain[0]);
     expect(track).toHaveBeenCalledTimes(2);

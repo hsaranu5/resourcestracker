@@ -312,7 +312,7 @@ export const PopupResource = ({ resource, onShowDetail, showDistance = false }) 
           </a>
         )}
         {twoAddresses ? (
-          <button className="popup-action popup-directions popup-two" onClick={() => onShowDetail && onShowDetail(resource)}>
+          <button className="popup-action popup-directions popup-two" onClick={(e) => onShowDetail && onShowDetail(resource, e.currentTarget)}>
             <Icon name="directions" size={12} /> Two addresses: see details
           </button>
         ) : (
@@ -329,7 +329,7 @@ export const PopupResource = ({ resource, onShowDetail, showDistance = false }) 
               </a>
             )}
             {onShowDetail && (
-              <button className="popup-action popup-details" onClick={() => onShowDetail(resource)}>
+              <button className="popup-action popup-details" onClick={(e) => onShowDetail(resource, e.currentTarget)}>
                 <Icon name="info" size={12} /> Details
               </button>
             )}

@@ -265,6 +265,7 @@ function PublicApp() {
   const mapKeep = useRef({ view: null, flown: null });
   // The open sheet, by id, with the copy it was opened from (see detailResource).
   const [detail, setDetail] = useState(null);
+  const detailFrom = useRef(null);
   // Back for sheets (D1a, historySheet.js): each layer that opens pushes one
   // history entry, and every way of closing one goes back through it. This
   // only says what a closed layer means here.
@@ -1175,12 +1176,25 @@ function PublicApp() {
     setSpotIds(null);
   };
 
-  const showDetail = (resource) => {
+  // `from` is the button that was pressed. Not read from the focus: Safari
+  // gives none to a button that is clicked or tapped.
+  const showDetail = (resource, from) => {
     if (!resource) { closeDetail(); return; }
     if (!sheets.open('detail')) return;
     if (resource.id != null) track('detail', { label: String(resource.id) });
+    detailFrom.current = from || null;
     setDetail({ id: resource.id, copy: resource });
   };
+  // Closed, however it was: the focus goes back to that button. Only when
+  // nothing else has taken it, and not to one that has gone from the screen.
+  const detailOpen = detail != null;
+  useLayoutEffect(() => {
+    const from = detailFrom.current;
+    if (detailOpen || !from) return;
+    detailFrom.current = null;
+    const at = document.activeElement;
+    if (from.isConnected && (!at || at === document.body)) from.focus({ preventScroll: true });
+  }, [detailOpen]);
 
   // The card of the pin tapped on a phone's map (C4a), read from the list as it
   // is now, like the details below.
@@ -1230,9 +1244,8 @@ function PublicApp() {
   // tapped: a GPS fix or a ZIP that arrives while it is open changes the
   // distance and the Directions on it. The copy is only for a place that has
   // since left the catalogue.
-  const detailResource = detail
-    ? withDistance.find((r) => r.id === detail.id) || detail.copy
-    : null;
+  const detailListed = detail ? withDistance.find((r) => r.id === detail.id) : null;
+  const detailResource = detail ? detailListed || detail.copy : null;
 
   const togglePrint = (id) => {
     setSelectedForPrint((prev) => {
@@ -1344,9 +1357,9 @@ function PublicApp() {
     <>
     <SearchContext.Provider value={asked}>
     <div
-      className={`App${showTakeaway ? ' App-beneath' : ''}`}
-      inert={showTakeaway}
-      aria-hidden={showTakeaway || undefined}
+      className={`App${showTakeaway ? ' App-beneath' : ''}${detailOpen ? ' App-held' : ''}`}
+      inert={showTakeaway || detailOpen}
+      aria-hidden={showTakeaway || detailOpen || undefined}
     >
       <Header
         activeTab={activeTab}
@@ -1526,10 +1539,16 @@ function PublicApp() {
         onTabChange={changeTab}
       />
 
-      {detailResource && (
-        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={closeDetail} />
-      )}
     </div>
+    {detailResource && (
+      <ResourceDetail
+        resource={detailResource}
+        showDistance={showDistance}
+        onClose={closeDetail}
+        listed={detailListed ? selectedForPrint.has(detailListed.id) : null}
+        onToggleListed={togglePrint}
+      />
+    )}
     </SearchContext.Provider>
     {showTakeaway && takeaway()}
     </>

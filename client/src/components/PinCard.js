@@ -71,7 +71,7 @@ const PinCard = forwardRef(({ resource, escapes, onClose, onShowDetail, onShowIn
             <Icon name="directions" size={13} /> Directions
           </a>
         )}
-        <button type="button" className="pin-card-action" onClick={() => onShowDetail(resource)}>
+        <button type="button" className="pin-card-action" onClick={(e) => onShowDetail(resource, e.currentTarget)}>
           <Icon name={twoAddresses ? 'directions' : 'info'} size={13} />
           {twoAddresses ? ' Two addresses: see details' : ' Details'}
         </button>

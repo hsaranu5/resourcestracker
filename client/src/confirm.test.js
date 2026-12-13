@@ -23,7 +23,14 @@ beforeAll(() => learnServices(fixture));
 const card = (resource) => render(
   <ResourceList resources={[resource]} onSelectResource={() => {}} onShowDetail={() => {}} showDistance={false} />
 ).container;
-const sheet = (resource) => render(<ResourceDetail resource={resource} onClose={() => {}} />).container;
+// A copy, with the sheet itself taken down: each keeps the focus inside itself
+// (D2), so two at once, which the app never shows, would pull it back and forth.
+const sheet = (resource) => {
+  const view = render(<ResourceDetail resource={resource} onClose={() => {}} />);
+  const read = view.container.cloneNode(true);
+  view.unmount();
+  return read;
+};
 // Taken down once read: each takeaway keeps focus inside itself, so two at
 // once, which the app never shows, would pull it back and forth for ever.
 const printout = (resource) => {

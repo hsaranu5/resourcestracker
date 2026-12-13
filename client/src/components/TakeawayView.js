@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { useDialogFocus } from '../dialogFocus';
 import { openStatus, organizationLine, offersLine, confirmNote, addressLine, TRANSIT_NOTICE } from '../lib';
 import { printedLines, callOrText } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
@@ -72,20 +73,12 @@ const StatusLine = ({ resource }) => {
   return status ? <p className="takeaway-note">{status} (as of printing)</p> : null;
 };
 
-const STOPS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
-  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
  * The takeaway covers the page, which stays mounted beneath it (C3). Focus
- * starts on its heading and stays inside: Tab and Shift-Tab go round, and
- * focus that lands beneath comes back. App also makes the page beneath
- * `inert`, which older browsers ignore, so this has to hold without it.
- * Escape closes, as it does the details. App puts focus back on the button.
+ * starts on its heading and stays inside (dialogFocus.js).
  */
 const Overlay = ({ view, onBack, children }) => {
   const box = useRef(null);
-  const back = useRef(onBack);
-  back.current = onBack;
 
   const toHeading = () => {
     const heading = box.current && box.current.querySelector('h1');
@@ -99,33 +92,7 @@ const Overlay = ({ view, onBack, children }) => {
     toHeading();
   }, [view]);
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        back.current();
-        return;
-      }
-      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
-      const stops = [...box.current.querySelectorAll(STOPS)];
-      if (stops.length === 0) return;
-      const at = document.activeElement;
-      const side = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-      // Something left to go to on that side: the browser does it.
-      if (box.current.contains(at) && stops.some((stop) => at.compareDocumentPosition(stop) & side)) return;
-      e.preventDefault();
-      stops[e.shiftKey ? stops.length - 1 : 0].focus();
-    };
-    // Focus can also arrive from the browser's own bars.
-    const onFocus = (e) => {
-      if (box.current && !box.current.contains(e.target)) toHeading();
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('focusin', onFocus);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('focusin', onFocus);
-    };
-  }, []);
+  useDialogFocus(box, toHeading, onBack);
 
   return (
     <div className="takeaway" role="dialog" aria-modal="true" aria-labelledby="takeaway-title" ref={box}>

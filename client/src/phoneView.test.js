@@ -278,7 +278,8 @@ describe('the popup', () => {
     fireEvent.click(call);
     expect(track).toHaveBeenCalledWith('call', { label: String(place.id) });
     fireEvent.click(container.querySelector('.popup-details'));
-    expect(onShowDetail).toHaveBeenCalledWith(place);
+    // With the button, which gets the focus back (D2).
+    expect(onShowDetail).toHaveBeenCalledWith(place, container.querySelector('.popup-details'));
   });
 
   test('a place with no number has no Call', () => {

@@ -160,7 +160,9 @@ describe('a searched service shows its own hours', () => {
 
     fireEvent.click([...beehive.querySelectorAll('button')].find((b) => b.textContent.includes('Details')));
     expect(container.querySelector('.sheet .badge').textContent).toBe('Dental: opens Wed 11 am');
+    // Done goes back through history (D1a): the page is usable a moment later.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    act(() => { jest.advanceTimersByTime(100); });
 
     fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
     act(() => map.closer());

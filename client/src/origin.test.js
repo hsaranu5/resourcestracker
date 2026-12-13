@@ -126,9 +126,10 @@ test('a sheet opened before the GPS fix follows the list once it arrives', async
   const sheet = openSheet(container, 'Swope Health West');
   expect(sheet.textContent).not.toMatch(MILES);
   fix({ ...OLATHE, accuracy: 20 });
+  const onSheet = container.querySelector('.sheet .sheet-distance').textContent;
+  await closeSheet();
   fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '25' } });
   const onCard = cardOf(container, 'Swope Health West').querySelector('.distance').textContent;
-  const onSheet = container.querySelector('.sheet .sheet-distance').textContent;
   expect(onCard).toBe('18.2 mi');            // from Olathe; from downtown it would be 3.3
   expect(onSheet.trim()).toBe(`${onCard} away`);
 });

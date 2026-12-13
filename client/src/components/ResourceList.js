@@ -395,7 +395,7 @@ const ResourceList = ({
           {twoAddresses && (
             <button
               className="action"
-              onClick={(e) => { e.stopPropagation(); onShowDetail(resource); }}
+              onClick={(e) => { e.stopPropagation(); onShowDetail(resource, e.currentTarget); }}
             >
               <Icon name="directions" size={13} /> Two addresses: see details
             </button>
@@ -413,7 +413,7 @@ const ResourceList = ({
           )}
           <button
             className="action"
-            onClick={(e) => { e.stopPropagation(); onShowDetail(resource); }}
+            onClick={(e) => { e.stopPropagation(); onShowDetail(resource, e.currentTarget); }}
           >
             <Icon name="info" size={13} /> Details
           </button>

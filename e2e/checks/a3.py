@@ -14,7 +14,7 @@ def two_addresses(h):
         item = find_card(page, DIVINE_MERCY)
         assert item.locator('a[href*="google.com/maps"]').count() == 0
         item.get_by_role('button', name='Two addresses: see details').click()
-        page.wait_for_selector('.sheet .sheet-addresses')
+        page.wait_for_selector('.sheet .sheet-action-address')
         links = page.locator('.sheet a[href*="google.com/maps"]')
         texts = [t.strip() for t in links.all_inner_texts()]
         assert texts == ['2nd Thu 1:00pm · 555 W Main Street', '3rd Sat 12:00pm · 1200 Energy Center Dr'], texts
