@@ -9,7 +9,8 @@ import { SearchContext, currentClock } from './clock';
 import { nightLine, useNightStale } from './night';
 import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
 import { orderByOpen, closestAreClosed } from './order';
-import ResourceList, { ListLead } from './components/ResourceList';
+import ResourceList, { ListLead, BedRow } from './components/ResourceList';
+import { bedLinks } from './bed';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
@@ -406,6 +407,14 @@ function PublicApp() {
   // lines stand above it, and B3c's and B3f's sentences can't meet it: theirs
   // need the switch on, or a place that is open.
   const hasLead = Boolean(lead);
+
+  // Under Shelter the list starts with one row of two phone links (B3h): the
+  // hotline that finds beds, which the chip never lists, and 211. It stands
+  // above every line and sentence, at any hour.
+  const bed = useMemo(
+    () => (category === 'shelter' ? bedLinks(resources) : []),
+    [category, resources]
+  );
   const night = useMemo(
     () => (openNowOn || hasLead ? null : nightLine(
       { rows: filtered, category, radius, showDistance, query },
@@ -768,6 +777,7 @@ function PublicApp() {
       )
   ) : (
     <>
+      <BedRow links={bed} />
       <ListLead
         lead={lead}
         onOffer={showOffer}

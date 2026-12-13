@@ -35,7 +35,7 @@ const digits = (value) => String(value || '').replace(/\D/g, '');
 const phoneOnly = (row) => !isFindable(row);
 
 /** The line for someone with nowhere to sleep: its record says it directs people to beds. */
-const isBedHotline = (row) =>
+export const isBedHotline = (row) =>
   row.type === 'crisis' && /hotline for the homeless/i.test(row.name || '');
 
 /**

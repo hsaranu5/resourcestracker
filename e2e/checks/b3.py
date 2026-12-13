@@ -1306,3 +1306,162 @@ def night_line_places_opened(h):
             assert page.locator('.night-line').count() == 0
             assert page.evaluate(NAMES)[:2] == ['Early Door', 'Late Door']
             assert page.evaluate("document.activeElement.className").startswith('resource-list')
+
+
+# ---------------------------------------------------------------------------
+# B3h: one call for a bed. Under Shelter the list starts with one row of two
+# phone links. The rules are unit-tested (client/src/bed.test.js); these check
+# the page: where the row stands, its size at four widths, real taps, and the
+# order with B3a's and B3c's sentences under it.
+
+SUN_2027_2200 = '2027-01-11T04:00:00+00:00'   # Sunday 2027-01-10 22:00 in Kansas City
+UNDER_HEAD = """() => [...document.querySelector('.find-column').children]
+  .filter(e => !e.classList.contains('find-head')).map(e => e.className.split(' ')[0] || e.tagName)"""
+BED_BOX = """() => { const row = document.querySelector('.bed-row');
+  const nav = document.querySelector('.bottom-nav');
+  const r = row.getBoundingClientRect();
+  const links = [...row.querySelectorAll('a')].map(a => {
+    const b = a.getBoundingClientRect(), label = a.querySelector('.bed-label'), pre = a.querySelector('.bed-prefix');
+    return {href: a.getAttribute('href'), top: b.top, bottom: b.bottom, left: b.left, right: b.right, height: b.height,
+      clipped: a.scrollWidth > a.clientWidth + 1 || label.scrollWidth > label.clientWidth + 1,
+      prefixWidth: pre ? pre.getBoundingClientRect().width : null,
+      text: a.textContent.replace(/\\s+/g, ' ').trim()};
+  });
+  return {top: r.top, bottom: r.bottom, height: r.height, nav: nav ? nav.getBoundingClientRect().top : null,
+    docW: document.documentElement.scrollWidth, links}; }"""
+
+
+def bed_first(page):
+    """True when the row is the first thing under the head."""
+    return page.evaluate(UNDER_HEAD)[0] == 'bed-row'
+
+
+@check('B3h with Shelter at Mon 10:00 and Sun 22:00 the first thing under the head is the row, its links tel:8164744599 and tel:211, and no night line; All, Food and Crisis have no row', live=False)
+def bed_row_first(h):
+    for clock in (MON_1000, SUN_2200):
+        with h.session(phone=True, fixture=True, clock=clock, viewport=(390, 664)) as s:
+            page = s.open()
+            skip(page)
+            for name in ('All', 'Food', 'Crisis'):
+                chip(page, name).click()
+                page.wait_for_timeout(200)
+                assert page.locator('.bed-row').count() == 0, (clock, name)
+            chip(page, 'Shelter').click()
+            page.wait_for_timeout(300)
+            assert bed_first(page), page.evaluate(UNDER_HEAD)
+            box = page.evaluate(BED_BOX)
+            assert [l['href'] for l in box['links']] == ['tel:8164744599', 'tel:211'], box
+            assert [l['text'] for l in box['links']] == ['For a bed: Homeless hotline (816) 474-4599', 'No answer? 24/7 211'], box
+            assert page.locator('.night-line').count() == 0, clock
+            # The numbers are text on the page, readable off a library computer.
+            assert '(816) 474-4599' in page.locator('.bed-row').inner_text()
+            chip(page, 'Food').click()
+            page.wait_for_timeout(200)
+            assert page.locator('.bed-row').count() == 0
+
+
+@check('B3h the row is one 44 px row at 390, 375, 360 and 320 px with no text cut and nothing sideways, "For a bed: " out of sight under 360, and at 390x664 it stands above the nav once the list is scrolled to it', live=False)
+def bed_row_fits(h):
+    got = {}
+    for size in NIGHT_SIZES:
+        with h.session(phone=True, fixture=True, clock=MON_1000, viewport=size) as s:
+            page = s.open()
+            skip(page)
+            without = page.evaluate("document.querySelector('.resource-item').getBoundingClientRect().top")
+            chip(page, 'Shelter').click()
+            page.wait_for_timeout(300)
+            box = page.evaluate(BED_BOX)
+            assert 42 <= box['height'] <= 46, (size, box)
+            for link in box['links']:
+                assert 42 <= link['height'] <= 46, (size, link)
+                assert not link['clipped'], (size, link)
+                assert link['left'] >= 0 and link['right'] <= size[0], (size, link)
+            assert box['docW'] <= size[0], (size, box)
+            left, right = box['links']
+            assert left['right'] <= right['left'], (size, box)
+            if size[0] >= 360:
+                assert left['prefixWidth'] > 20, (size, left)
+            else:
+                assert left['prefixWidth'] <= 1, (size, left)
+                # Out of sight, not out of the page: the link is still named in full.
+                assert left['text'] == 'For a bed: Homeless hotline (816) 474-4599', left
+            first = page.evaluate("document.querySelector('.resource-item').getBoundingClientRect().top")
+            assert 0 <= (first - without) - box['height'] <= 8, (size, without, first, box)
+            reach = ''
+            if size == (390, 664):
+                # Where the head puts it before B4 is under the nav (see the report);
+                # the list scrolls to it, and there it stands clear.
+                page.evaluate("document.querySelector('.bed-row').scrollIntoView({block: 'center'})")
+                page.wait_for_timeout(200)
+                scrolled = page.evaluate(BED_BOX)
+                assert scrolled['bottom'] <= scrolled['nav'], scrolled
+                reach = (round(box['top']), round(box['bottom']), round(box['nav']))
+            got[size] = (round(box['height']), round(without), round(first), reach)
+    print('B3h row height, first card top without and with the row, (row top, bottom, nav top at 390x664): ' + str(got))
+
+
+@check('B3h a tap on each link sends call with its own id (60, 71)', live=False)
+def bed_row_taps(h):
+    with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        chip(page, 'Shelter').click()
+        page.wait_for_timeout(300)
+        for i in range(2):
+            page.locator('.bed-row a').nth(i).evaluate(
+                "e => e.addEventListener('click', ev => ev.preventDefault(), {once: true})")
+        page.locator('.bed-row a').nth(0).tap()
+        page.locator('.bed-row a').nth(1).tap()
+        s.flush_usage()
+        labels = [e['label'] for e in s.events('call')]
+        assert labels == ['60', '71'], labels
+
+
+@check('B3h with id 60 taken out of the response only the 211 link shows and it takes the whole row; with 60 and 71 out there is no row', live=False)
+def bed_row_missing_records(h):
+    rows = fixture()
+    for ids, expect in (({60}, ['tel:211']), ({71}, ['tel:8164744599']), ({60, 71}, [])):
+        kept = [r for r in rows if r['id'] not in ids]
+        with h.session(phone=True, resources=kept, clock=MON_1000, viewport=(390, 664)) as s:
+            page = s.open()
+            skip(page)
+            chip(page, 'Shelter').click()
+            page.wait_for_timeout(300)
+            assert [a.get_attribute('href') for a in page.locator('.bed-row a').all()] == expect, ids
+            if len(expect) == 1:
+                box = page.evaluate(BED_BOX)
+                width = box['links'][0]['right'] - box['links'][0]['left']
+                assert width >= 390 - 28 - 2, (ids, box)
+                assert not box['links'][0]['clipped'], box
+            if not expect:
+                assert page.locator('.bed-row').count() == 0
+                assert page.evaluate(UNDER_HEAD)[0] != 'bed-row'
+
+
+@check('B3h with ZIP 66062, Shelter and 10 mi the order is the row, "No shelter listed within 10 mi." with its button, then the phone-only entries; with Shelter and "Open now" at Sun 2027-01-10 22:00 it is the row, "Nothing listed as open right now.", then the call-first group', live=False)
+def bed_row_order(h):
+    with h.session(phone=True, fixture=True, clock=MON_1000, viewport=(390, 664)) as s:
+        page = s.open()
+        set_zip(page, '66062')
+        chip(page, 'Shelter').click()
+        page.wait_for_timeout(300)
+        under = page.evaluate(UNDER_HEAD)
+        assert under[:2] == ['bed-row', 'list-lead'], under
+        lead = ' '.join(page.locator('.list-lead').inner_text().split())
+        assert lead.startswith('No shelter listed within 10 mi.') and 'Show 18 within 25 mi' in lead, lead
+        row, sentence, head = rect(page, '.bed-row'), rect(page, '.list-lead'), rect(page, '.list-group-head')
+        assert row['bottom'] <= sentence['top'] + 0.5 and sentence['bottom'] <= head['top'] + 0.5, (row, sentence, head)
+        assert 'call or text' in page.locator('.list-group-head').first.inner_text().lower()
+    with h.session(phone=True, fixture=True, clock=SUN_2027_2200, viewport=(390, 664)) as s:
+        page = s.open()
+        skip(page)
+        chip(page, 'Shelter').click()
+        switch(page).click()
+        page.wait_for_timeout(300)
+        assert page.evaluate(UNDER_HEAD)[:2] == ['bed-row', 'resource-list']
+        kids = page.evaluate("""() => [...document.querySelector('.resource-list').children].slice(0, 2)
+          .map(e => e.textContent.replace(/\\s+/g, ' ').trim())""")
+        assert kids[0] == 'Nothing listed as open right now.', kids
+        assert kids[1].startswith('Check first: may be open, or by appointment ('), kids
+        row, sentence = rect(page, '.bed-row'), rect(page, '.open-none')
+        assert row['bottom'] <= sentence['top'] + 0.5, (row, sentence)

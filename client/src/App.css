@@ -433,6 +433,90 @@ button.night-line {
   border-top: 0;
 }
 
+/* B3h: under Shelter, one row of two phone links, 44 px tall: the hotline
+   that finds a bed (wider) and 211. Quiet on purpose, the same card look as
+   the rows around it; the number is the bold line and the one in the accent
+   colour, so a scanning eye lands on what to dial. */
+.bed-row {
+  display: flex;
+  gap: 8px;
+  margin: 4px 14px 2px;
+}
+
+.bed-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bed-hotline {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bed-any {
+  flex: 0 0 auto;
+}
+
+/* Alone, a link takes the whole row. */
+.bed-link:only-child {
+  flex: 1 1 auto;
+}
+
+.bed-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+/* "For a bed: Homeless hotline" and "No answer? 24/7" side by side need 330 px
+   at 13 px; a 360 px phone has 324, so under 390 the label is 12 px and the
+   padding 10, which leaves 20 px to spare (never a cut word). */
+@media (max-width: 389px) {
+  .bed-link {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .bed-label {
+    font-size: 12px;
+  }
+}
+
+/* Under 360 px the left link drops "For a bed: " out of sight, not out of the
+   page, so a screen reader still says it. */
+@media (max-width: 359px) {
+  .bed-prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.bed-number {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.bed-link:hover {
+  background: var(--card-hover);
+}
+
 .show-closed {
   display: block;
   margin: 16px auto;
@@ -2418,6 +2502,7 @@ button.night-line {
   /* Ink and coin-operated printers: black on white, no chrome, nothing that
      only reads in colour. */
   .takeaway-bar,
+  .bed-row,
   .crisis-strip,
   .header,
   .bottom-nav {

@@ -54,6 +54,33 @@ export const VerifiedWarning = ({ resource, className = 'badge badge-warn' }) =>
 export const isPhoneOnly = (r) => !isFindable(r);
 
 /**
+ * Under Shelter (B3h): one row of two phone links above everything, the
+ * hotline that finds a bed and 211 for when it doesn't answer (bed.js). The
+ * numbers are text, so a library computer can read them off.
+ */
+export const BedRow = ({ links }) => {
+  if (!links || links.length === 0) return null;
+  return (
+    <div className="bed-row" role="group" aria-label="Call for a shelter bed">
+      {links.map((link) => (
+        <a
+          key={link.key}
+          className={`bed-link bed-${link.key}`}
+          href={link.href}
+          onClick={() => track('call', { label: String(link.id) })}
+        >
+          <span className="bed-label">
+            {link.prefix && <span className="bed-prefix">{link.prefix}</span>}
+            {link.label}
+          </span>{' '}
+          <span className="bed-number">{link.number}</span>
+        </a>
+      ))}
+    </div>
+  );
+};
+
+/**
  * What stands at the top of the list when the filters leave nothing to walk
  * to (empty.js leadFor): the sentence, the wider radius that has a match, and
  * Clear filters; or, outside the area, "Show all places" and "Enter a ZIP".
