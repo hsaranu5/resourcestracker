@@ -97,7 +97,8 @@ describe('on a narrow screen', () => {
     const c = await start();
     fireEvent.click(half('Map'));
     expect(track).toHaveBeenCalledWith('tab', { label: 'map_view' });
-    expect(screen.getByTestId('map')).toBeTruthy();
+    // The map is its own file (B6): it is drawn when that arrives.
+    expect(await screen.findByTestId('map')).toBeTruthy();
     expect(screen.getAllByTestId('popup').length).toBeGreaterThan(0);
     expect(half('Map').getAttribute('aria-pressed')).toBe('true');
     expect(half('List').getAttribute('aria-pressed')).toBe('false');
@@ -233,7 +234,7 @@ describe('on a narrow screen', () => {
     window.matchMedia = jest.fn().mockReturnValue(mq);
     const c = await start();
     fireEvent.click(half('Map'));
-    expect(screen.getByTestId('map')).toBeTruthy();
+    expect(await screen.findByTestId('map')).toBeTruthy();
     mq.matches = false;
     act(() => listeners.forEach((fn) => fn()));
     expect(c.querySelector('.minimap')).not.toBeNull();

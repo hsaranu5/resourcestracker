@@ -7,6 +7,38 @@ import { kcDayNumber, kcZone } from './hours';
 
 export const KC_CENTER = { latitude: 39.0997, longitude: -94.5786 };
 
+// Basemap tiles. They live here, not in MapView.js, so the page can read them
+// without pulling the map library into the file every visitor downloads (B6).
+// CARTO's public endpoint now stamps "API KEY REQUIRED" across every tile, so
+// a key is required for the styled light/dark pair. Set
+// REACT_APP_MAP_TILES_KEY (Stadia) in .env and both themes get their proper
+// style; without one we fall back to plain OpenStreetMap, which needs no key
+// but has no dark variant — hence the CSS filter in App.css that darkens it.
+const TILE_KEY = process.env.REACT_APP_MAP_TILES_KEY;
+
+const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIB =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+// Attribution is a licence condition, not decoration. Stadia require all three
+// credits on their standard styles — theirs, OpenMapTiles, and OpenStreetMap:
+// https://docs.stadiamaps.com/attribution/
+const STADIA_ATTRIB =
+  '&copy; <a href="https://stadiamaps.com/attribution/">Stadia Maps</a> ' +
+  '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+export const TILES = TILE_KEY
+  ? {
+      dark: `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
+      light: `https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
+      attribution: STADIA_ATTRIB
+    }
+  : { dark: OSM_URL, light: OSM_URL, attribution: OSM_ATTRIB };
+
+/** True when we're on unstyled OSM and the dark theme needs a CSS assist. */
+export const tilesNeedDarkFilter = !TILE_KEY;
+
 export const CATEGORIES = [
   { key: 'food',     label: 'Food',     color: '#E8842C' },
   { key: 'shelter',  label: 'Shelter',  color: '#4A80E8' },

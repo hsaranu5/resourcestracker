@@ -3,7 +3,7 @@ import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
-import MapView, { tilesNeedDarkFilter } from './components/MapView';
+import LazyMap from './components/LazyMap';
 import { createSearch } from './search';
 import { SearchContext, currentClock } from './clock';
 import { nightLine, useNightStale } from './night';
@@ -32,7 +32,7 @@ import {
   DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
 } from './empty';
 import {
-  CATEGORIES, KC_CENTER,
+  CATEGORIES, KC_CENTER, tilesNeedDarkFilter,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
   isFindable, WALK_MILES, PRECISE_METERS, telHref
 } from './lib';
@@ -1019,10 +1019,12 @@ function PublicApp() {
 
   // Map tiles come from another site and the service worker doesn't keep
   // them, so offline the map is grey. One plain line says why; the list is
-  // all there is to use.
+  // all there is to use. The map itself is its own file (LazyMap.js): it is
+  // asked for when this is first drawn, so on a phone only once Map is tapped.
   const renderMap = (compact, rows = visible) => (
     <>
-      <MapView
+      <LazyMap
+        words={narrow}
         resources={rows}
         userLocation={userLocation}
         showDistance={showDistance}

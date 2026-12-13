@@ -104,7 +104,10 @@ class Session:
                 body=json.dumps({'count': len(posts), 'posts': posts})))
 
         self.page = self.ctx.new_page()
-        self.page.on('console', lambda m: self.console_errors.append(m.text) if m.type == 'error' else None)
+        # The usage POST is aborted above, and Chromium logs that as an error: it
+        # is ours, not the page's. Any other failed request still counts.
+        self.page.on('console', lambda m: self.console_errors.append(f"{m.text} {m.location.get('url', '')}".strip())
+                     if m.type == 'error' and '/api/usage' not in m.location.get('url', '') else None)
         self.page.on('pageerror', lambda e: self.console_errors.append(str(e)))
         if clock:
             # Date only: timers keep running, so the app behaves as usual.

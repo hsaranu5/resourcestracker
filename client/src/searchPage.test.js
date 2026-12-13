@@ -132,7 +132,7 @@ test('an overdose word puts 911 above the results as a phone link; "emergency ro
 
 test('the pins follow the search', async () => {
   const container = await start();
-  const all = screen.getAllByTestId('marker').length;
+  const all = (await screen.findAllByTestId('marker')).length;
   type(container, 'dentist');
   expect(screen.getAllByTestId('marker').length).toBeLessThan(all);
   expect(screen.getAllByTestId('marker').length).toBeLessThanOrEqual(11);

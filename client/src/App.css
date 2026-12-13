@@ -167,12 +167,59 @@ body {
    directly. leaflet.css is imported after this file, so an unqualified
    selector loses to its own rule on equal specificity — both of these are
    scoped to beat it. */
-[data-theme] .leaflet-container {
+[data-theme] .leaflet-container,
+[data-theme] .map-holder {
   background: #e9ebf0;
 }
 
-[data-theme='dark'] .leaflet-container {
+[data-theme='dark'] .leaflet-container,
+[data-theme='dark'] .map-holder {
   background: #11151a;
+}
+
+/* B6: the box the map will fill while its file comes (or when it can't).
+   Placed over the whole of its parent, as the map is, and the map's own
+   colour, so the map landing moves nothing and flashes nothing. The words sit
+   in the upper part: on a phone the map's one button ("See the list") can
+   stand in the middle. */
+.map-holder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22% 16px 0;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.map-holder-words {
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.map-holder-words p {
+  margin: 0 0 10px;
+}
+
+.map-holder-button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* ---------- Header ---------- */
