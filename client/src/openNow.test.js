@@ -21,7 +21,7 @@ import {
 } from './openNow';
 import { kcClock } from './hours';
 import fixture from './__fixtures__/resources.live.json';
-import { showAll } from './testList';
+import { groupCards, placedCards, showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -199,14 +199,8 @@ const kinds = (c) => [...c.querySelector('.resource-list').children].map((el) =>
   if (el.classList.contains('list-group-head')) return `head:${el.textContent}`;
   return `${el.tagName.toLowerCase()}:${el.textContent}`;
 });
-const aboveCallFirst = (c) => {
-  const out = [];
-  for (const el of showAll(c).querySelector('.resource-list').children) {
-    if (el.classList.contains('list-group-head') && CALL_FIRST_HEAD.test(el.textContent)) break;
-    if (el.classList.contains('resource-item')) out.push(el);
-  }
-  return out;
-};
+// The open places and the lines that answer now: every card but the call-first ones.
+const aboveCallFirst = (c) => [...placedCards(showAll(c)), ...groupCards(c, PHONE_HEAD)];
 const lastButton = (c) => c.querySelector('.resource-list .show-closed');
 
 const place = (id, name, hours, extra = {}) => ({
@@ -250,18 +244,10 @@ describe('the switch', () => {
     const all = cards(c);
     const rp = all.find((card) => /Relentless Pursuit/.test(nameOf(card)));
     expect(badgeOf(rp)).toBe('Closed now · Hotline 24/7');
-    expect(all.indexOf(rp)).toBeGreaterThanOrEqual(above.length);
+    expect(groupCards(c, CALL_FIRST_HEAD)).toContain(rp);
 
-    // The phone-only cards above the heading all answer now.
-    const list = c.querySelector('.resource-list');
-    const phoneHead = heading(c, PHONE_HEAD);
-    const phoneCards = [];
-    let on = false;
-    for (const el of list.children) {
-      if (el === phoneHead) on = true;
-      else if (on && el.classList.contains('list-group-head')) break;
-      else if (on) phoneCards.push(el);
-    }
+    // The phone-only cards all answer now.
+    const phoneCards = groupCards(c, PHONE_HEAD);
     expect(phoneCards.length).toBeGreaterThan(0);
     for (const card of phoneCards) {
       expect(['Open now', 'Closing soon', 'Open 24/7', 'Hotline 24/7']).toContain(badgeOf(card));

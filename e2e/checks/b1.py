@@ -33,7 +33,9 @@ def visible_text(page):
 @check('B1a a list delayed 3 s shows grey rows as tall as a real card, and never "No resources match"', live=False)
 def skeleton_rows(h):
     for phone, size in ((True, (390, 664)), (False, (1280, 800))):
-        with h.session(phone=phone, viewport=size) as s:
+        # A fixed time: which 40 cards are drawn first, and so whether a plain
+        # one is among them, follows what is open now.
+        with h.session(phone=phone, viewport=size, clock='2026-12-14T16:00:00+00:00') as s:
             held = hold(s, RESOURCES)
             page = s.open(wait='.skeleton-row')
             seen = []

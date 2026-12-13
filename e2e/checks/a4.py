@@ -165,7 +165,8 @@ def chunk_gone(h):
             page.wait_for_selector('.location-error', timeout=10000)
             assert "Couldn't check 64102." in page.locator('.location-error').inner_text()
             page.locator('.location-error').get_by_role('button', name='Retry').click()
-            page.wait_for_function("document.querySelector('.location-error').innerText.includes('out of date')", timeout=10000)
+            # The row is empty for a moment while Retry asks again.
+            page.wait_for_function("document.querySelector('.location-error')?.innerText.includes('out of date')", timeout=10000)
             assert page.locator('.location-error').get_by_role('button', name='Reload').count() == 1
             page.wait_for_timeout(1000)
             assert loads == [], loads

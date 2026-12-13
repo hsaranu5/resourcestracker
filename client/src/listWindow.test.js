@@ -9,7 +9,7 @@ import axios from 'axios';
 import App from './App';
 import { STEP, moreLabel, useListWindow } from './listWindow';
 import { isPhoneOnly } from './components/ResourceList';
-import { showAll } from './testList';
+import { placedCards as placed, showAll } from './testList';
 import fixture from './__fixtures__/resources.live.json';
 
 // The real pins' click handlers, so a test can tap one.
@@ -62,15 +62,6 @@ const start = async () => {
 const cards = (c) => [...c.querySelectorAll('.resource-item')];
 const nameOf = (card) => card.querySelector('h3').textContent;
 const names = (c) => cards(c).map(nameOf);
-// The placed cards are the ones above the button, or above the first heading.
-const placed = (c) => {
-  const out = [];
-  for (const el of c.querySelector('.resource-list').children) {
-    if (el.classList.contains('resource-item')) out.push(el);
-    else if (el.matches('.show-more, .list-group-head')) break;
-  }
-  return out;
-};
 const more = (c) => c.querySelector('.show-more');
 const chip = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -94,6 +85,7 @@ describe('the button', () => {
     }
     expect(drawn).toBe(PLACED);
     expect(placed(c).length).toBe(PLACED);
+    showAll(c);
     expect(cards(c).length).toBe(267);
     expect(new Set(cards(c)).size).toBe(267);
   });

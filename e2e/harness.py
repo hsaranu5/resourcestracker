@@ -212,11 +212,14 @@ def find_card(page, name, words=None):
 
 
 def show_all(page):
-    """Draw every place (C5a): press "Show N more places" until it is gone. The
+    """Draw every place (C5a): press "Show N more places" until it is gone, and
+    open the groups that stand folded after the first 40 (C5c). The
     press is made in the page: a tap or a scroll would count as the visitor
     using the list, which holds updates back (A4d, C5a)."""
     for _ in range(40):
         if not page.evaluate("(() => { const b = document.querySelector('.show-more'); if (b) b.click(); return Boolean(b); })()"):
+            page.evaluate("document.querySelectorAll('.group-fold[aria-expanded=\"false\"]').forEach(b => b.click())")
+            page.wait_for_timeout(20)
             return
         page.wait_for_timeout(20)
     raise AssertionError('"Show more places" never went away')

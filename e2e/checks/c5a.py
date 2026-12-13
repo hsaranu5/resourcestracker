@@ -3,14 +3,15 @@
 here the browser's own observer, scrollers, pins and clock are used."""
 import os
 from statistics import median
-from harness import check, ncards, rect, show_all
+from harness import check, nall, rect, show_all
 from checks.b3 import MON_1000, SUN_2200, chip, count, skip, switch
 
-# The places with an address: the list's own cards above the first group
-# heading. The night line's cards stand in a box of their own.
+# The places with an address: the list's own cards, up to the first group
+# heading unless the groups stand folded between the 40th and the 41st (C5c).
+# The night line's cards, and a folded group's, stand in a box of their own.
 PLACED = """() => { const out = [];
   for (const el of document.querySelector('.resource-list').children) {
-    if (el.classList.contains('list-group-head')) break;
+    if (el.matches('.list-group-head:not(.group-fold-head):not(.more-places)')) break;
     if (el.classList.contains('resource-item')) out.push(el.querySelector('h3').textContent); }
   return out; }"""
 NAMES = "() => [...document.querySelectorAll('.resource-item h3')].map(h => h.textContent)"
@@ -112,7 +113,7 @@ def phone_scroll(h):
         page.wait_for_selector('.resource-item')
         page.wait_for_timeout(400)
         print('C5a placed cards while scrolling: ' + str(grows_to_the_end(page, COLUMN)))
-        assert ncards(page) == 267
+        assert nall(page) == 267
 
 
 @check('C5a the same at 1280x800 in the opening layout, after "Expand map" and after "Back to list"', live=False)

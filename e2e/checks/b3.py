@@ -1021,7 +1021,7 @@ def order_with_no_location(h):
         status = page.evaluate(STATUS)
         placed = page.evaluate("""() => { const out = [];
           for (const el of document.querySelector('.resource-list').children) {
-            if (el.classList.contains('list-group-head')) break;
+            if (el.matches('.list-group-head:not(.group-fold-head):not(.more-places)')) break;
             if (el.classList.contains('resource-item')) out.push(el.querySelector('.badge-row .badge').textContent); }
           return out; }""")
         assert re.match(r'^(Open|Closing soon|Hotline 24/7)', placed[0]), placed[:5]

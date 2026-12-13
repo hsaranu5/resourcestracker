@@ -20,7 +20,7 @@ import { kcClock } from './hours';
 import { orderByOpen, closestAreClosed } from './order';
 import { openNowGroup } from './openNow';
 import fixture from './__fixtures__/resources.live.json';
-import { showAll } from './testList';
+import { placedCards, showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -65,15 +65,6 @@ const enterZip = async (c, zip) => {
   fireEvent.change(c.querySelector('#zip-input'), { target: { value: zip } });
   fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
   await flush();
-};
-// The cards above the phone-only heading: the places you can go to.
-const placedCards = (c) => {
-  const out = [];
-  for (const el of c.querySelector('.resource-list').children) {
-    if (el.classList.contains('list-group-head')) break;
-    if (el.classList.contains('resource-item')) out.push(el);
-  }
-  return out;
 };
 const closestRow = (c) => c.querySelector('.closest-closed');
 

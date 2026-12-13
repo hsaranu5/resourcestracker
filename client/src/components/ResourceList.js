@@ -9,7 +9,7 @@ import { isPhone } from '../device';
 import { track } from '../usage';
 import { OUTSIDE, offerLabel } from '../empty';
 import { NOTHING_OPEN, closedLabel } from '../openNow';
-import { useListWindow, moreLabel } from '../listWindow';
+import { STEP, useListWindow, moreLabel } from '../listWindow';
 import { BED_HEAD, ANSWERING_HEAD, SEE_WHO, OPENED_LEAD, OPENED_ACTION } from '../night';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
@@ -154,6 +154,21 @@ const ResourceList = ({
   // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
   const { count, left, buttonRef, grow, reach } = useListWindow({ total: placed.length, resetKey, scrollerRef });
+  const later = callFirst || [];
+  // The call-first group holds both kinds, places you can go to first.
+  const laterPlaced = later.filter((r) => !isPhoneOnly(r));
+  const laterPhone = later.filter(isPhoneOnly);
+
+  // With more places than the first 40, the two groups stand right after those
+  // 40 as buttons that open them in place (C5c): after the whole list they
+  // would move away with every 40 cards that load. With fewer they are drawn
+  // open, as there a closed one could hide every match. Another question
+  // closes them again.
+  const folded = placed.length > STEP;
+  const [unfolded, setUnfolded] = useState({ key: resetKey });
+  if (unfolded.key !== resetKey) setUnfolded({ key: resetKey });
+  const isUnfolded = (group) => unfolded.key === resetKey && Boolean(unfolded[group]);
+  const toggleGroup = (group) => setUnfolded((was) => ({ ...was, [group]: !was[group] }));
 
   // Tapping a pin on the map brings its card into view here — the mirror of
   // a list click flying the map to the pin. A card past the drawn ones is
@@ -189,7 +204,6 @@ const ResourceList = ({
   useEffect(() => { if (!night) setNightOpen(false); }, [night]);
 
   // Nothing at all: the lead above the list (ListLead) says why and what to do.
-  const later = callFirst || [];
   if (resources.length === 0 && later.length === 0 && closedCount === 0) return null;
 
   // The cards the night line has opened move up under it, they are not shown
@@ -198,9 +212,6 @@ const ResourceList = ({
     ? new Set([...night.bed, ...night.answering].map((r) => r.id))
     : null;
   const phoneOnly = resources.filter((r) => isPhoneOnly(r) && !(moved && moved.has(r.id)));
-  // The call-first group holds both kinds, places you can go to first.
-  const laterPlaced = later.filter((r) => !isPhoneOnly(r));
-  const laterPhone = later.filter(isPhoneOnly);
 
   const card = (resource) => {
     const cat = categoryOf(resource.type);
@@ -335,6 +346,31 @@ const ResourceList = ({
     );
   };
 
+  // A group's heading over its cards, or (folded) the heading as a button.
+  const group = (name, title, rows) => {
+    if (rows.length === 0) return null;
+    const words = `${title} (${rows.length})`;
+    if (!folded) return <><h2 className="list-group-head">{words}</h2>{rows.map(card)}</>;
+    const open = isUnfolded(name);
+    return (
+      <>
+        <h2 className="list-group-head group-fold-head">
+          <button
+            type="button"
+            className="group-fold"
+            aria-expanded={open}
+            aria-controls={`group-${name}`}
+            onClick={() => toggleGroup(name)}
+          >
+            {words}
+            <span className="group-chevron" aria-hidden="true" />
+          </button>
+        </h2>
+        {open && <div id={`group-${name}`}>{rows.map(card)}</div>}
+      </>
+    );
+  };
+
   return (
     <div className="resource-list" ref={listRef} tabIndex={listRef ? -1 : undefined}>
       {night && (
@@ -378,30 +414,19 @@ const ResourceList = ({
         </div>
       )}
       {nothingOpen && <p className="list-lead-text open-none">{NOTHING_OPEN}</p>}
-      {placed.slice(0, count).map(card)}
+      {placed.slice(0, STEP).map(card)}
+      {group('phone', 'Call or text — no walk-in location', phoneOnly)}
+      {group('later', 'Check first: may be open, or by appointment', [...laterPlaced, ...laterPhone])}
+      {folded && count > STEP && (
+        <>
+          {(phoneOnly.length > 0 || later.length > 0) && <h2 className="list-group-head more-places">More places</h2>}
+          {placed.slice(STEP, count).map(card)}
+        </>
+      )}
       {left > 0 && (
         <button className="list-lead-button show-more" type="button" ref={buttonRef} onClick={showMore}>
           {moreLabel(left)}
         </button>
-      )}
-
-      {phoneOnly.length > 0 && (
-        <>
-          <h2 className="list-group-head">
-            Call or text — no walk-in location ({phoneOnly.length})
-          </h2>
-          {phoneOnly.map(card)}
-        </>
-      )}
-
-      {later.length > 0 && (
-        <>
-          <h2 className="list-group-head">
-            Check first: may be open, or by appointment ({later.length})
-          </h2>
-          {laterPlaced.map(card)}
-          {laterPhone.map(card)}
-        </>
       )}
 
       {closedCount > 0 && (

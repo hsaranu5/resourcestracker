@@ -18,7 +18,7 @@ import { kcClock } from './hours';
 import { RADII } from './empty';
 import { nightLine, nightSentence, whoToCall } from './night';
 import fixture from './__fixtures__/resources.live.json';
-import { showAll } from './testList';
+import { groupCards, placedCards, showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -206,12 +206,10 @@ describe('the line on the page', () => {
     const opened = [...c.querySelectorAll('#night-cards .resource-item')].map(nameOf);
     expect(opened).toContain(byId(60).name);
     expect(opened).not.toContain(byId(234).name);
-    // No place is open, so no open card exists above it; it stands in the
-    // phone-only block, below every place you can walk into.
-    const all = names(c);
-    const phoneHead = [...c.querySelectorAll('.list-group-head')].find((h) => /^Call or text/.test(h.textContent));
-    expect(phoneHead).toBeTruthy();
-    expect(all.indexOf(byId(234).name)).toBeGreaterThan(all.indexOf(byId(237).name));
+    // It stands in the phone-only block, not among the places you can walk into.
+    showAll(c);
+    expect(groupCards(c, /^Call or text/).map(nameOf)).toContain(byId(234).name);
+    expect(placedCards(c).map(nameOf)).not.toContain(byId(234).name);
   });
 
   test('a tap shows ids 60 and 234 under "For a bed tonight, call first", then 17 cards starting 988 and 211, each once', async () => {
