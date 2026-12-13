@@ -116,6 +116,7 @@ describe('under the Shelter chip', () => {
       expect(links.map((a) => text(a))).toEqual(['For a bed: Homeless hotline (816) 474-4599', 'No answer? 24/7 211']);
       expect(c.querySelector('.night-line')).toBeNull();
       cleanup();
+      sessionStorage.clear(); // the tab remembers the chip (D1b)
       jest.useRealTimers();
     }
   });

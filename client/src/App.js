@@ -31,6 +31,7 @@ import { loadZipTable } from './zipTable';
 import { loadChunk } from './loadChunk';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
+import { keptFind, keepFind, keptTicks, keepTicks } from './tabKeep';
 import {
   DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
 } from './empty';
@@ -233,26 +234,28 @@ function PublicApp() {
   // visitor who stays on Find makes no request for it.
   const [communityOpened, setCommunityOpened] = useState(false);
   const [communityView, setCommunityView] = useState('events');
-  const [category, setCategory] = useState('all');
-  const [radius, setRadius] = useState(DEFAULT_RADIUS);
+  // What this browser tab kept from before a reload (D1b, tabKeep.js).
+  const [kept] = useState(keptFind);
+  const [category, setCategory] = useState(kept.category);
+  const [radius, setRadius] = useState(kept.radius);
   // What the box holds, and what the list answers: the letters show at once
   // and the list follows when there is time (C5a).
   const [typed, setQuery] = useState('');
   const query = useDeferredValue(typed);
   // The "Open now" switch, and how many times its list was worked out again by
   // a tap on "2 more" (B3c).
-  const [openChip, setOpenChip] = useState(false);
+  const [openChip, setOpenChip] = useState(kept.openNow);
   const [openAgain, setOpenAgain] = useState(0);
-  const [userLocation, setUserLocation] = useState(KC_CENTER);
+  const [userLocation, setUserLocation] = useState(kept.at || KC_CENTER);
   // Where distances are measured from. 'unknown' until the visitor answers —
   // and while it is unknown we show no distances at all rather than quietly
   // measuring from downtown Kansas City and labelling it as theirs.
-  const [origin, setOrigin] = useState({ kind: 'unknown' });
+  const [origin, setOrigin] = useState(kept.zip ? { kind: 'zip', zip: kept.zip } : { kind: 'unknown' });
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   // Counts up when a failed fix should open the ZIP form (LocationBar's askZip).
   const [askZip, setAskZip] = useState(0);
-  const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
+  const [selectedForPrint, setSelectedForPrint] = useState(() => new Set(keptTicks()));
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
   // The places of the pin for several just tapped on a phone's map, by id, until
@@ -282,6 +285,11 @@ function PublicApp() {
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
   const shownCount = useRef(0); // what the visitor can see, for the search report
   const printCount = useRef(0);
+
+  useEffect(() => {
+    keepFind({ category, radius, openNow: openChip, origin, at: userLocation });
+  }, [category, radius, openChip, origin, userLocation]);
+  useEffect(() => { keepTicks(selectedForPrint); }, [selectedForPrint]);
 
   // Private usage analytics (src/usage.js): invisible, and never throws.
   useEffect(() => { startUsage(); }, []);
@@ -313,6 +321,18 @@ function PublicApp() {
     return rows;
   }, [list.rows]);
   resourcesLoaded.current = list.rows != null;
+  // A kept tick whose place has left the list since would be counted by "Take
+  // 2" and be missing from the takeaway. Once, when the list first arrives.
+  const ticksChecked = useRef(false);
+  useEffect(() => {
+    if (!list.rows || ticksChecked.current) return;
+    ticksChecked.current = true;
+    const listed = new Set(list.rows.map((r) => r.id));
+    setSelectedForPrint((prev) => {
+      const still = [...prev].filter((id) => listed.has(id));
+      return still.length === prev.size ? prev : new Set(still);
+    });
+  }, [list.rows]);
 
   // The browser's own word on the connection, and the line it and the list's
   // requests together put in the count's slot (serverList.js).
@@ -1033,6 +1053,7 @@ function PublicApp() {
           className="search-input"
           type="search"
           placeholder="Search name, service, or ZIP"
+          autoComplete="off"
           value={typed}
           ref={searchRef}
           onChange={(e) => setQuery(e.target.value)}

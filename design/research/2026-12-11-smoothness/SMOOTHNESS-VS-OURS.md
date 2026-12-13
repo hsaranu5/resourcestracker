@@ -1607,7 +1607,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] at every step of these sequences, `history.state` holds no place id or name
   - [ ] D1a's checks still pass
   - [ ] at 820×1180, Map → pin → Details → resize to 1180×820: the details stay open; Done closes them with the split layout showing, and one Back leaves the page
-- **D1b Remember the ZIP, category and radius for the tab** (`App.js:66-69,134`, `LocationBar.js`).
+- **D1b Remember the ZIP, category and radius for the tab** (`tabKeep.js`, `App.js`, `LocationBar.js`). As built: two `sessionStorage` keys, `kc_find` (category, radius, the "Open now" switch and a ZIP with its coordinates; only what differs from a fresh page, and no key when nothing does) and `kc_ticks` (ids, read and written on phones only). Both are read back field by field and anything this file didn't write is dropped. "Skip" isn't kept either, so the question shows again. When the list first arrives, a kept tick whose place has left it since is dropped, or "Take 2" would count a place the takeaway can't show. A ZIP kept from before a reload doesn't move the focus to "Change", as one just entered does. "Start over" already cleared `sessionStorage`. Tests: `tabKeep.test.js` (eight), `e2e/checks/d1b.py` (six checks for the list below); the unit tests clear `sessionStorage` after each test.
 
   **Build.**
   - The category, radius and "Open now" go in `sessionStorage` too ("Open now" when the chip was tapped, not when it was typed; worked out again at load, with the time then); the search text doesn't (decision under §2, stage 2).

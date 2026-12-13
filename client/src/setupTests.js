@@ -14,3 +14,6 @@ jest.setTimeout(30000);
 const away = document.createElement('style');
 away.textContent = '.tab-away { display: none !important; }';
 document.head.appendChild(away);
+
+// What a tab remembers (D1b) would otherwise reach the next test.
+afterEach(() => { window.sessionStorage.clear(); });
