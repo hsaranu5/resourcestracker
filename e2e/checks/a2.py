@@ -1,7 +1,7 @@
 """A2: the takeaway. The rules are unit-tested (client/src/takeaway.test.js);
 these need a real browser: its own confirm dialog, and paper."""
 import re
-from harness import check, set_zip, pause
+from harness import check, find_card, set_zip, show_all, pause
 
 START_OVER = 'button[title^="Clear this browser"]'
 ASK = 'Clear your list, location and filters from this device?'
@@ -90,7 +90,7 @@ def popup_not_confirmed(h):
     from harness import card
     with h.session(fixture=True, phone=False, clock='2026-12-14T16:00:00+00:00') as s:
         page = s.open()
-        on_card = card(page, ST_MARYS).locator('.badge-warn').inner_text().strip()
+        on_card = find_card(page, ST_MARYS).locator('.badge-warn').inner_text().strip()
         assert on_card == 'Not confirmed', on_card
         page.get_by_role('button', name='Expand map').click()
         card(page, ST_MARYS).locator('h3').click()
@@ -105,6 +105,7 @@ def popup_not_confirmed(h):
 def eligibility_one_line(h):
     with h.session(fixture=True, viewport=(360, 640), clock='2026-12-14T16:00:00+00:00') as s:
         page = s.open()
+        show_all(page)
         got = page.evaluate("""(longest)=>{
           const lines=[...document.querySelectorAll('.resource-item .eligibility')];
           const one=Math.min(...lines.map(l=>l.getBoundingClientRect().height));

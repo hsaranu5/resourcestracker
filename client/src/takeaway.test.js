@@ -11,6 +11,7 @@ import ResourceDetail from './components/ResourceDetail';
 import TakeawayView, { estimatePages } from './components/TakeawayView';
 import { organizationLine, offersLine, learnServices } from './lib';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -31,7 +32,7 @@ const takeaway = (resources) => render(
 const entry = (container, n = 0) => container.querySelectorAll('.takeaway-list li')[n];
 
 describe('every tick goes along', () => {
-  const tick = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `Add ${name} to the printed list` }));
+  const tick = (name) => fireEvent.click(within(showAll(document.body)).getByRole('checkbox', { name: `Add ${name} to the printed list` }));
 
   test('a Food place ticked before choosing Shelter is on the takeaway, and the button counts what the page lists', async () => {
     const { container } = render(<App />);

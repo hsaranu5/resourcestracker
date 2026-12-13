@@ -3,10 +3,11 @@
  * from the device's own precise position, and a sheet that follows the list.
  */
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import App from './App';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -46,12 +47,16 @@ const start = async () => {
   return view.container;
 };
 const cardOf = (container, name) =>
-  [...container.querySelectorAll('.resource-item')].find((c) => c.querySelector('h3').textContent === name);
+  [...showAll(container).querySelectorAll('.resource-item')].find((c) => c.querySelector('h3').textContent === name);
 const openSheet = (container, name) => {
   fireEvent.click([...cardOf(container, name).querySelectorAll('button')].find((b) => b.textContent.includes('Details')));
   return container.querySelector('.sheet');
 };
-const closeSheet = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+// Done goes back through history (D1a), so the sheet is gone a moment later.
+const closeSheet = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(document.querySelector('.sheet')).toBeNull());
+};
 const useZip = (container, zip) => {
   fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
   fireEvent.change(container.querySelector('#zip-input'), { target: { value: zip } });
@@ -71,13 +76,13 @@ const events = async (container) => {
 
 const noMilesAnywhere = async (container) => {
   expect(openSheet(container, 'Swope Health').textContent).not.toMatch(MILES);
-  closeSheet();
+  await closeSheet();
   expandMap();
   const popups = [...container.querySelectorAll('.popup-body')];
   expect(popups.length).toBeGreaterThan(100);
   for (const p of popups) expect(p.textContent).not.toMatch(MILES);
   expect(container.querySelector('[data-testid="radius-circle"]')).toBeNull();
-  expect(container.querySelector('.resource-list').textContent).not.toMatch(/\d mi\b/);
+  expect(showAll(container).querySelector('.resource-list').textContent).not.toMatch(/\d mi\b/);
   const event = await events(container);
   expect(event.textContent).not.toMatch(MILES);
   expect(mapLinks(event)).toEqual(['https://www.google.com/maps/dir/?api=1&destination=38.882,-94.8191&travelmode=transit']);
@@ -97,11 +102,11 @@ test('after ZIP 64127, distances and the circle appear, and every Directions lin
   const container = await start();
   useZip(container, '64127');
   expect(openSheet(container, 'Swope Health').querySelector('.sheet-distance').textContent).toMatch(MILES);
-  closeSheet();
+  await closeSheet();
   expandMap();
   expect(container.querySelector('[data-testid="radius-circle"]')).not.toBeNull();
   expect(container.querySelector('.popup-distance').textContent).toMatch(MILES);
-  const links = mapLinks(container);
+  const links = mapLinks(showAll(container));
   expect(links.length).toBeGreaterThan(50);
   // A ZIP is no place to walk from: the nearest card is 0.x miles off and still by bus.
   expect(container.querySelector('.resource-item .distance').textContent).toMatch(/^(< )?0\.\d mi$/);
@@ -116,7 +121,7 @@ test('a sheet opened before the GPS fix follows the list once it arrives', async
   const sheet = openSheet(container, 'Swope Health West');
   expect(sheet.textContent).not.toMatch(MILES);
   fix({ ...OLATHE, accuracy: 20 });
-  fireEvent.click(screen.getByRole('button', { name: '25 mi' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '25' } });
   const onCard = cardOf(container, 'Swope Health West').querySelector('.distance').textContent;
   const onSheet = container.querySelector('.sheet .sheet-distance').textContent;
   expect(onCard).toBe('18.2 mi');            // from Olathe; from downtown it would be 3.3
@@ -133,7 +138,7 @@ test('from the device, a place under a mile gets the walk on its card, sheet and
     expect([name, mapLinks(cardOf(container, name))]).toEqual([name, want]);
     expect(mapLinks(popupOf(name))).toEqual(want);
     expect(mapLinks(openSheet(container, name))).toEqual(want);
-    closeSheet();
+    await closeSheet();
   }
   const walking = mapLinks(container.querySelector('.resource-list')).filter((h) => h.includes('travelmode=walking'));
   expect(walking.length).toBe(4);            // the four places within a mile of that spot
@@ -146,11 +151,11 @@ test('a device position good only to 5,000 m sorts the list but offers no walk',
   const container = await start();
   useDevice({ ...OLATHE, accuracy: 5000 });
   expect(cardOf(container, NEAR).querySelector('.distance').textContent).toBe('< 0.1 mi');
-  const links = mapLinks(container);
+  const links = mapLinks(showAll(container));
   expect(links.length).toBeGreaterThan(5);
   for (const href of links) expect(href).toContain('travelmode=transit');
   expect(mapLinks(openSheet(container, NEAR))).toEqual([expect.stringContaining('travelmode=transit')]);
-  closeSheet();
+  await closeSheet();
   const event = await events(container);
   expect(mapLinks(event)).toEqual([expect.stringContaining('travelmode=transit')]);
 });
@@ -158,13 +163,13 @@ test('a device position good only to 5,000 m sorts the list but offers no walk',
 test('a position with no accuracy at all counts as rough', async () => {
   const container = await start();
   useDevice({ ...OLATHE });
-  for (const href of mapLinks(container)) expect(href).toContain('travelmode=transit');
+  for (const href of mapLinks(showAll(container))) expect(href).toContain('travelmode=transit');
 });
 
 test('after Skip every link is by bus', async () => {
   const container = await start();
   fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
-  const links = mapLinks(container);
+  const links = mapLinks(showAll(container));
   expect(links.length).toBeGreaterThan(200);
   for (const href of links) expect(href).toContain('travelmode=transit');
 });

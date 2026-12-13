@@ -13,7 +13,7 @@
  */
 import { useSyncExternalStore, createContext, useContext } from 'react';
 import { flushSync } from 'react-dom';
-import { kcClock, kcZone, statusLabel, statusTone, printLabel } from './hours';
+import { kcClock, kcLongDate, statusLabel, statusTone, printLabel } from './hours';
 import { placeStatus } from './status';
 
 const MINUTE = 60000;
@@ -118,12 +118,7 @@ let dateLine = { key: '', text: '' };
 export const useKcDate = () => useClock((now) => {
   const key = `${now.year}-${now.month}-${now.date}`;
   if (dateLine.key !== key) {
-    dateLine = {
-      key,
-      text: new Date(now.ms).toLocaleDateString('en-US', {
-        weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', ...kcZone
-      })
-    };
+    dateLine = { key, text: kcLongDate(now.ms) };
   }
   return dateLine.text;
 });

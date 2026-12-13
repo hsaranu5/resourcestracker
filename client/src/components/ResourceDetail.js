@@ -6,6 +6,7 @@ import {
 } from '../lib';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
 import { TextAndChat } from './CrisisStrip';
+import ReportRow from './ReportRow';
 import { textAction, chatLink } from '../crisis';
 import { track } from '../usage';
 
@@ -204,6 +205,9 @@ const ResourceDetail = ({ resource, onClose, showDistance = false }) => {
           {resource.source && <div>Source: {resource.source}</div>}
           <div>Hours and availability change often. Calling ahead saves a trip.</div>
         </footer>
+
+        {/* Keyed, so one place's thanks never stands under another. */}
+        <ReportRow key={resource.id} id={resource.id} />
       </div>
     </div>
   );

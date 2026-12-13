@@ -10,6 +10,7 @@ import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
 import { loadSavedList, saveList } from './serverList';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -63,7 +64,7 @@ describe('a load that fails with nothing saved', () => {
     serve({ resources: () => fixture });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('267 found')).toBeInTheDocument();
-    expect(container.querySelectorAll('.resource-item').length).toBe(267);
+    expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
     expect(container.querySelector('.list-error')).toBeNull();
   });
 
@@ -114,12 +115,17 @@ describe('a saved copy says it is one', () => {
     expect(container.querySelector('.posts-container .list-notice')).toBeNull();
   });
 
-  test('Find, from its saved copy, says "Couldn\'t refresh · saved" with Retry', async () => {
+  test('Find, from its saved copy, says "Offline · saved" with Retry, in the count\'s slot', async () => {
     saveList('resources', fixture);
     serve({ resources: fail });
     const { container } = render(<App />);
-    expect(await screen.findByText('267 found')).toBeInTheDocument();
-    expect(container.querySelector('.list-notice').textContent).toMatch(/^Couldn't refresh · saved just now/);
+    expect(await screen.findByText('Offline · saved just now')).toBeInTheDocument();
+    const slot = container.querySelector('.found-count');
+    expect(slot.getAttribute('role')).toBe('status');
+    expect(slot.textContent).toBe('Offline · saved just now Retry');
+    expect(within(slot).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
+    expect(container.querySelector('.list-notice')).toBeNull();
     expect(container.textContent).not.toMatch(/within 15 mi/);
   });
 
@@ -195,8 +201,8 @@ describe('the saved copy is the whole list, and is written only when the server 
     fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
     fireEvent.change(container.querySelector('#zip-input'), { target: { value: '66062' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
-    fireEvent.click(screen.getByRole('button', { name: '10 mi' }));
-    return names(container);
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '10' } });
+    return names(showAll(container));
   };
 
   test('one good load saves all 267 records; offline, ZIP 66062 at 10 miles lists the same places as online', async () => {
@@ -209,8 +215,8 @@ describe('the saved copy is the whole list, and is written only when the server 
 
     serve({ resources: fail });
     const offline = render(<App />);
-    await screen.findByText('267 found');
-    expect(offline.container.querySelector('.list-notice')).not.toBeNull();
+    await screen.findByText('Offline · saved just now');
+    expect(showAll(offline.container).querySelectorAll('.resource-item').length).toBe(267);
     expect(await zip66062at10(offline.container)).toEqual(listedOnline);
   });
 
@@ -219,15 +225,15 @@ describe('the saved copy is the whole list, and is written only when the server 
     localStorage.setItem('saved:resources', JSON.stringify({ savedAt: then, items: fixture }));
     serve({ resources: fail });
     const { container } = render(<App />);
-    await screen.findByText('267 found');
+    await screen.findByText(/^Offline · saved \d+ days? ago$/);
     expect(loadSavedList('resources').savedAt).toBe(then);
     fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
     fireEvent.change(container.querySelector('#zip-input'), { target: { value: '64127' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     await settle();
-    expect(screen.getByText('Distances from 64127')).toBeInTheDocument();
+    expect(screen.getByText('Near 64127')).toBeInTheDocument();
     expect(loadSavedList('resources').savedAt).toBe(then);
-    expect(container.querySelector('.list-notice').textContent).toMatch(/^Couldn't refresh · saved \d+ days? ago|^Couldn't refresh · saved/);
+    expect(container.querySelector('.found-line').textContent).toMatch(/^Offline · saved \d+ days? ago Retry$/);
   });
 
   test('a copy saved by the old rule (15 miles around the last location) is never shown as the list', async () => {
@@ -273,7 +279,7 @@ describe('a late GPS fix never overrides a later answer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     const first = container.querySelector('.resource-item h3').textContent;
     fix();
-    expect(container.querySelector('.location-bar-settled').textContent).toContain('Distances from 64127');
+    expect(container.querySelector('.location-bar-settled').textContent).toContain('Near 64127');
     expect(container.querySelector('.resource-item h3').textContent).toBe(first);
   });
 
@@ -282,6 +288,6 @@ describe('a late GPS fix never overrides a later answer', () => {
     await screen.findByText('267 found');
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
     fix();
-    expect(container.querySelector('.location-bar-settled').textContent).toContain('Distances from you');
+    expect(container.querySelector('.location-bar-settled').textContent).toContain('Near you');
   });
 });

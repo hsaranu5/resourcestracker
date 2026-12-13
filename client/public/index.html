@@ -60,6 +60,19 @@
     </script>
     <style>
       .is-admin .first-paint { display: none; }
+      /* Under 600 px tall the app's header and crisis strip are 49 px, not
+         65 and 59 (App.css, B4c): the numbers stand there from the start. */
+      @media (max-height: 599px) {
+        .header, .crisis-strip { padding-top: 2px; padding-bottom: 2px; }
+      }
+      /* A phone on its side (App.css, B4b): the header and the strip share
+         one row, so the numbers stand where the app's will. */
+      @media (min-width: 480px) and (max-width: 768px) and (max-height: 480px) and (orientation: landscape) {
+        .App { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+        .App > * { grid-column: 1 / -1; }
+        .App > .header { grid-column: 1; grid-row: 1; padding-left: 10px; padding-right: 6px; column-gap: 6px; }
+        .App > .crisis-strip { grid-column: 2; grid-row: 1; padding-left: 6px; padding-right: 8px; }
+      }
     </style>
   </head>
   <body>
@@ -79,9 +92,11 @@
             <span class="header-subtitle">KC Resources</span>
           </div>
           <!-- Nothing to see or press: these hold the header's height and the
-               row's spacing, so the numbers don't move when the app starts. -->
+               row's spacing ("Start over" keeps its words on a phone), so the
+               numbers don't move when the app starts. -->
           <div class="header-right" aria-hidden="true" style="visibility:hidden">
             <span class="header-tabs"><button tabindex="-1">Find</button></span>
+            <span class="header-action"><svg width="15" height="15"></svg> <span class="header-action-label">Start over</span></span>
             <span class="header-action header-action-icon"></span>
           </div>
         </header>

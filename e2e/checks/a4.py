@@ -2,16 +2,16 @@
 unit-tested (client/src/loading.test.js); this is the same in a browser, with
 the real localStorage and a request that really fails."""
 import re
-from harness import check, ncards, rect
+from harness import check, nall, ncards, rect
 
 RESOURCES = re.compile(r'/api/resources(\?|$)')
 
 
-@check('A4 with the list blocked: the saved copy under "Couldn\'t refresh", and with none the error with Retry', live=False)
+@check('A4 with the list blocked: the saved copy under "Offline · saved", and with none the error with Retry', live=False)
 def blocked_list(h):
     with h.session(fixture=True, clock='2026-12-14T16:00:00+00:00') as s:
         page = s.open()
-        assert ncards(page) == 267
+        assert nall(page) == 267
         saved = page.evaluate("JSON.parse(localStorage.getItem('saved:resources'))")
         assert len(saved['items']) == 267, len(saved['items'])
 
@@ -19,10 +19,11 @@ def blocked_list(h):
         s.ctx.route(RESOURCES, block)
         page.reload()
         page.wait_for_selector('.resource-item', timeout=15000)
-        assert ncards(page) == 267
-        notice = page.locator('.list-notice').inner_text()
-        assert notice.startswith("Couldn't refresh · saved"), notice
-        assert page.locator('.list-notice').get_by_role('button', name='Retry').count() == 1
+        assert nall(page) == 267
+        # The places say it in the count's slot (B3b), as "Offline · saved".
+        notice = page.locator('.found-line').inner_text()
+        assert notice.startswith('Offline · saved'), notice
+        assert page.locator('.found-line').get_by_role('button', name='Retry').count() == 1
         assert page.evaluate("JSON.parse(localStorage.getItem('saved:resources')).savedAt") == saved['savedAt']
 
         page.evaluate("localStorage.clear()")
@@ -35,7 +36,7 @@ def blocked_list(h):
         s.ctx.unroute(RESOURCES, block)
         page.locator('.list-error').get_by_role('button', name='Retry').click()
         page.wait_for_selector('.resource-item', timeout=15000)
-        assert ncards(page) == 267 and page.locator('.list-notice').count() == 0
+        assert nall(page) == 267 and page.locator('.found-line').count() == 0
 
 
 ZIP_CHUNK = re.compile(r'/static/js/kc-zips\.[0-9a-f]+\.chunk\.js')
@@ -63,7 +64,7 @@ def zip_waits_for_the_list(h):
         assert len(held) == 1, len(held)
         held[0].fulfill(status=200, content_type='application/json', body=FIXTURE_BODY)
         page.wait_for_selector('.location-bar-settled', timeout=10000)
-        assert 'Distances from 64127' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64127' in page.locator('.location-bar-settled').inner_text()
         assert 'No resources listed' not in page.locator('body').inner_text()
         waited = page.locator('.resource-item .distance').first.inner_text()
     with h.session(fixture=True, clock='2026-12-14T16:00:00+00:00') as s:
@@ -85,7 +86,7 @@ def zip_table_on_demand(h):
         page.get_by_role('button', name='Change').click()
         submit_zip(page, '64102')
         page.wait_for_selector('.location-bar-settled', timeout=10000)
-        assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
         assert len(asked) == 1, asked
         assert page.locator('.resource-item .distance').first.inner_text().endswith('mi')
         page.get_by_role('button', name='Change').click()
@@ -104,7 +105,7 @@ def zip_table_on_demand(h):
         s.ctx.unroute(ZIP_CHUNK, block)
         page.locator('.location-error').get_by_role('button', name='Retry').click()
         page.wait_for_selector('.location-bar-settled', timeout=10000)
-        assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
 
 
 def zip_chunk_path():
@@ -146,7 +147,7 @@ def chunk_answered_with_the_page(h):
             assert kept is None or 'html' not in kept, 'the worker stored the page as the script: %s' % kept
             page.locator('.location-error').get_by_role('button', name='Retry').click()
             page.wait_for_selector('.location-bar-settled', timeout=10000)
-            assert 'Distances from 64102' in page.locator('.location-bar-settled').inner_text()
+            assert 'Near 64102' in page.locator('.location-bar-settled').inner_text()
         finally:
             stand_in(path, 'file')
 
@@ -164,7 +165,8 @@ def chunk_gone(h):
             page.wait_for_selector('.location-error', timeout=10000)
             assert "Couldn't check 64102." in page.locator('.location-error').inner_text()
             page.locator('.location-error').get_by_role('button', name='Retry').click()
-            page.wait_for_function("document.querySelector('.location-error').innerText.includes('out of date')", timeout=10000)
+            # The row is empty for a moment while Retry asks again.
+            page.wait_for_function("document.querySelector('.location-error')?.innerText.includes('out of date')", timeout=10000)
             assert page.locator('.location-error').get_by_role('button', name='Reload').count() == 1
             page.wait_for_timeout(1000)
             assert loads == [], loads
@@ -235,7 +237,7 @@ def hang(s, pattern=RESOURCES):
 def hang_with_saved_copy(h):
     with h.session(fixture=True, running_clock=HANG_CLOCK) as s:
         page = s.open()
-        assert ncards(page) == 267
+        assert nall(page) == 267
         first = saved_at(page)
         page.clock.fast_forward('02:00:00')
         held = hang(s)
@@ -250,10 +252,10 @@ def hang_with_saved_copy(h):
         assert seen == [(0, False)] * 3, seen
         page.clock.fast_forward(1100)   # 5 s
         page.wait_for_selector('.resource-item', timeout=5000)
-        assert ncards(page) == 267
-        notice = page.locator('.list-notice').inner_text()
+        assert nall(page) == 267
+        notice = page.locator('.found-line').inner_text()
         assert notice.startswith('Still loading · saved 2 hours ago'), notice
-        assert page.locator('.list-notice').get_by_role('button', name='Retry').count() == 1
+        assert page.locator('.found-line').get_by_role('button', name='Retry').count() == 1
         assert 'No resources match' not in body_text(page)
         # The copy on screen is not saved again.
         assert saved_at(page) == first, (saved_at(page), first)
@@ -261,7 +263,7 @@ def hang_with_saved_copy(h):
         assert len(held) == 1, len(held)
         answer(held[0], shorter_list())
         page.wait_for_function("document.querySelectorAll('.resource-item').length === 257", timeout=5000)
-        assert page.locator('.list-notice').count() == 0
+        assert page.locator('.found-line').count() == 0
         assert saved_at(page) != first
 
 
@@ -275,12 +277,12 @@ def hang_then_scroll(h):
         page.wait_for_selector('.location-bar')
         page.clock.fast_forward(5000)
         page.wait_for_selector('.resource-item', timeout=5000)
-        notice_height = rect(page, '.list-notice')['height']
         page.evaluate("document.querySelector('.find-column').scrollTop = 600")
         page.wait_for_function("document.querySelector('.find-column').scrollTop === 600")
         page.wait_for_timeout(200)
         tops = "[...document.querySelectorAll('.resource-item')].slice(0, 12).map(e => [e.querySelector('h3').textContent, e.getBoundingClientRect().top])"
         before = page.evaluate(tops)
+        slot_before = rect(page, '.found-count')
         answer(held[0], shorter_list())
         page.get_by_role('button', name='Show the updated list').wait_for(timeout=5000)
         after = page.evaluate(tops)
@@ -288,13 +290,15 @@ def hang_then_scroll(h):
         moved = [(n, a, b) for (n, a), (_, b) in zip(before, after) if abs(a - b) > 1]
         assert not moved, moved
         assert page.evaluate("document.querySelector('.find-column').scrollTop") == 600
-        assert ncards(page) == 267
-        assert abs(rect(page, '.list-notice')['height'] - notice_height) <= 1, (rect(page, '.list-notice')['height'], notice_height)
+        assert nall(page) == 267
+        # The line became a button in the same slot (B3b), so the slot didn't move.
+        slot_after = rect(page, '.found-count')
+        assert abs(slot_after['top'] - slot_before['top']) <= 1 and abs(slot_after['height'] - slot_before['height']) <= 1, (slot_before, slot_after)
         # The server has answered, so the copy on the device is the new one.
         assert saved_at(page) != first
         page.get_by_role('button', name='Show the updated list').tap()
         page.wait_for_function("document.querySelectorAll('.resource-item').length === 257", timeout=5000)
-        assert page.locator('.list-notice').count() == 0
+        assert page.locator('.found-line').count() == 0
 
 
 @check('A4d with nothing saved: "This is taking long." and Retry at 9 s; Retry sends a second request whose answer fills the list', live=False)
@@ -320,7 +324,7 @@ def hang_with_nothing_saved(h):
         assert len(held) == 2, len(held)
         answer(held[1], FIXTURE.read_text())
         page.wait_for_selector('.resource-item', timeout=5000)
-        assert ncards(page) == 267 and page.locator('.list-notice').count() == 0
+        assert nall(page) == 267 and page.locator('.list-notice').count() == 0
 
 
 @check('A4d an answer at 1 s never shows the line', live=False)
@@ -332,18 +336,18 @@ def answer_in_time(h):
         page.reload()
         page.wait_for_selector('.location-bar')
         page.evaluate("""() => { window.__lines = 0; new MutationObserver(() => {
-            if (document.querySelector('.list-notice, .list-error')) window.__lines += 1;
+            if (document.querySelector('.list-notice, .list-error, .found-line')) window.__lines += 1;
         }).observe(document.body, { childList: true, subtree: true }); }""")
         page.clock.fast_forward(1000)
         answer(held[0], FIXTURE.read_text())
         page.wait_for_selector('.resource-item', timeout=5000)
         for step in (3500, 5000, 60000):
             page.clock.fast_forward(step)
-            assert page.locator('.list-notice, .list-error').count() == 0
+            assert page.locator('.list-notice, .list-error, .found-line').count() == 0
         assert page.evaluate("window.__lines") == 0
 
 
-@check('A4d after 61 s the request counts as failed: "Couldn\'t refresh" with a saved copy, the error without one', live=False)
+@check('A4d after 61 s the request counts as failed: "Offline · saved" with a saved copy, the error without one', live=False)
 def hang_for_a_minute(h):
     with h.session(fixture=True, running_clock=HANG_CLOCK) as s:
         page = s.open()
@@ -353,8 +357,8 @@ def hang_for_a_minute(h):
         page.clock.fast_forward(5000)
         page.wait_for_selector('.resource-item', timeout=5000)
         page.clock.fast_forward(56000)
-        page.wait_for_function("(document.querySelector('.list-notice') || {textContent: ''}).textContent.startsWith(\"Couldn't refresh · saved\")", timeout=5000)
-        assert ncards(page) == 267
+        page.wait_for_function("(document.querySelector('.found-line') || {textContent: ''}).textContent.startsWith('Offline · saved')", timeout=5000)
+        assert nall(page) == 267
 
         page.evaluate("localStorage.clear()")
         page.reload()
@@ -408,7 +412,7 @@ def zip_while_the_list_hangs(h):
         assert page.locator('.location-checking').inner_text().strip() == 'Checking 64127…'
         page.clock.fast_forward(5000)
         page.wait_for_selector('.location-bar-settled', timeout=5000)
-        assert 'Distances from 64127' in page.locator('.location-bar-settled').inner_text()
+        assert 'Near 64127' in page.locator('.location-bar-settled').inner_text()
         assert 'Checking' not in body_text(page)
-        assert page.locator('.list-notice').inner_text().startswith('Still loading · saved')
+        assert page.locator('.found-line').inner_text().startswith('Still loading · saved')
         assert page.locator('.resource-item .distance').first.inner_text().endswith('mi')

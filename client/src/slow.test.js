@@ -9,6 +9,7 @@ import axios from 'axios';
 import App from './App';
 import { ListNotice, loadSavedList, useServerList } from './serverList';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -42,8 +43,10 @@ afterEach(() => { jest.useRealTimers(); });
 const save = (key, items) => localStorage.setItem(`saved:${key}`, JSON.stringify({ savedAt: SAVED_AT, items }));
 const wait = (ms) => act(async () => { jest.advanceTimersByTime(ms); await Promise.resolve(); await Promise.resolve(); });
 const answer = (request, data) => act(async () => { request.resolve(data); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-const cards = (container) => container.querySelectorAll('.resource-item').length;
+const cards = (container) => showAll(container).querySelectorAll('.resource-item').length;
 const notice = (container) => (container.querySelector('.list-notice') || { textContent: '' }).textContent;
+// The places' own line lives in the count's slot (B3b), not in a notice above the list.
+const line = (container) => (container.querySelector('.found-line') || { textContent: '' }).textContent;
 
 describe('the places, with a saved copy', () => {
   test('its cards and "Still loading · saved" are on screen after 5 s, and "No resources match" never shows', async () => {
@@ -53,16 +56,17 @@ describe('the places, with a saved copy', () => {
       await wait(ms);
       expect(container.textContent).not.toContain('No resources match');
       expect(cards(container)).toBe(0);
-      expect(notice(container)).toBe('');
+      expect(line(container)).toBe('');
     }
     await wait(1100);   // 5 s
     expect(cards(container)).toBe(200);
-    expect(notice(container)).toBe('Still loading · saved 2 hours agoRetry');
+    expect(line(container)).toBe('Still loading · saved 2 hours ago Retry');
+    expect(notice(container)).toBe('');
     expect(container.textContent).not.toContain('No resources match');
     // The copy on screen is not saved again.
     expect(loadSavedList('resources').savedAt).toBe(SAVED_AT);
     await wait(30000);
-    expect(notice(container)).toMatch(/^Still loading · saved 3 hours ago|^Still loading · saved 2 hours ago/);
+    expect(line(container)).toMatch(/^Still loading · saved 3 hours ago|^Still loading · saved 2 hours ago/);
     expect(loadSavedList('resources').savedAt).toBe(SAVED_AT);
   });
 
@@ -73,7 +77,7 @@ describe('the places, with a saved copy', () => {
     expect(cards(container)).toBe(200);
     await answer(pending('resources')[0], fixture);
     expect(cards(container)).toBe(267);
-    expect(notice(container)).toBe('');
+    expect(line(container)).toBe('');
     expect(loadSavedList('resources').savedAt).not.toBe(SAVED_AT);
     expect(loadSavedList('resources').items.length).toBe(267);
   });
@@ -86,12 +90,13 @@ describe('the places, with a saved copy', () => {
     const before = [...container.querySelectorAll('.resource-item h3')].map((h) => h.textContent);
     await answer(pending('resources')[0], fixture);
     expect([...container.querySelectorAll('.resource-item h3')].map((h) => h.textContent)).toEqual(before);
-    expect(notice(container)).toBe('Show the updated list');
+    expect(line(container)).toBe('Show the updated list');
+    expect(notice(container)).toBe('');   // in the count's slot, not a new row above the list
     // The server has answered: the copy on the device is the new one already.
     expect(loadSavedList('resources').items.length).toBe(267);
     fireEvent.click(screen.getByRole('button', { name: 'Show the updated list' }));
     expect(cards(container)).toBe(267);
-    expect(notice(container)).toBe('');
+    expect(line(container)).toBe('');
   });
 
   test.each([['a tap', (c) => fireEvent.pointerDown(c.querySelector('.resource-item'))],
@@ -102,7 +107,7 @@ describe('the places, with a saved copy', () => {
     touch(container);
     await answer(pending('resources')[0], fixture);
     expect(cards(container)).toBe(200);
-    expect(notice(container)).toBe('Show the updated list');
+    expect(line(container)).toBe('Show the updated list');
   });
 
   test('an answer at 1 s never shows the line', async () => {
@@ -113,16 +118,16 @@ describe('the places, with a saved copy', () => {
     expect(cards(container)).toBe(267);
     for (const ms of [3500, 5000, 60000]) {
       await wait(ms);
-      expect(notice(container)).toBe('');
+      expect(line(container)).toBe('');
       expect(container.querySelector('.list-error')).toBeNull();
     }
   });
 
-  test('after 61 s the request is dropped and the wording is "Couldn\'t refresh · saved"', async () => {
+  test('after 61 s the request is dropped and the wording is "Offline · saved"', async () => {
     save('resources', OLDER);
     const { container } = render(<App />);
     await wait(61000);
-    expect(notice(container)).toBe("Couldn't refresh · saved 2 hours agoRetry");
+    expect(line(container)).toBe('Offline · saved 2 hours ago Retry');
     expect(pending('resources')[0].signal.aborted).toBe(true);
     // A late answer to the dropped request changes nothing.
     await answer(pending('resources')[0], fixture);
@@ -142,7 +147,7 @@ describe('the places, with a saved copy', () => {
     expect(cards(container)).toBe(200);
     await answer(pending('resources')[1], fixture);
     expect(cards(container)).toBe(267);
-    expect(notice(container)).toBe('');
+    expect(line(container)).toBe('');
   });
 
   test('a ZIP sent while the list hangs is applied from the saved copy', async () => {
@@ -154,7 +159,7 @@ describe('the places, with a saved copy', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
     expect(container.querySelector('.location-bar').textContent).toContain('Checking 64127…');
     await wait(3500);
-    expect(container.querySelector('.location-bar').textContent).toContain('Distances from 64127');
+    expect(container.querySelector('.location-bar').textContent).toContain('Near 64127');
     expect(container.querySelector('.location-bar').textContent).not.toContain('Checking');
     expect(container.querySelector('.resource-item .distance').textContent).toMatch(/mi$/);
   });
@@ -198,7 +203,7 @@ describe('the places, with nothing saved', () => {
     await wait(0);
     expect(pending('resources').length).toBe(2);
     await answer(pending('resources')[1], fixture);
-    expect(container.querySelector('.location-bar').textContent).toContain('Distances from 64127');
+    expect(container.querySelector('.location-bar').textContent).toContain('Near 64127');
   });
 });
 

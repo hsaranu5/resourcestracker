@@ -8,6 +8,7 @@ import axios from 'axios';
 import App from './App';
 import { track } from './usage';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -27,7 +28,7 @@ const start = async () => {
   return view.container;
 };
 const type = (container, text) => fireEvent.change(container.querySelector('.search-input'), { target: { value: text } });
-const cards = (container) => [...container.querySelectorAll('.resource-item')];
+const cards = (container) => [...showAll(container).querySelectorAll('.resource-item')];
 const names = (container) => cards(container).map((card) => card.querySelector('h3').textContent);
 const notes = (container) => [...container.querySelectorAll('.search-note')].map((note) => note.textContent);
 const searches = () => track.mock.calls.filter(([kind]) => kind === 'search').map(([, detail]) => detail);
@@ -45,8 +46,9 @@ test('ordinary words find places, and the count follows', async () => {
 });
 
 test('"free clinic": the six that say they are free first, then twenty-six cards that read "Ask what it costs"', async () => {
-  const container = await start();
-  const everything = names(container);
+  const view = render(<App />);
+  await screen.findByText('267 found');
+  const container = view.container;
   type(container, 'free clinic');
   const lines = cards(container).map((card) => Boolean(card.querySelector('.ask-cost')));
   expect(lines.length).toBe(32);
@@ -57,9 +59,13 @@ test('"free clinic": the six that say they are free first, then twenty-six cards
   type(container, 'clinic');
   expect(cards(container).length).toBe(33);
   expect(container.querySelector('.ask-cost')).toBeNull();
-  // Without "free" the order is the list's own.
-  const found = new Set(names(container));
-  expect(names(container)).toEqual(everything.filter((name) => found.has(name)));
+  // Without "free" the order is the page's own (B3f: open places first), as a
+  // fresh page gives it for the same words, not the price-line order.
+  const after = names(container);
+  view.unmount();
+  const fresh = await start();
+  type(fresh, 'clinic');
+  expect(after).toEqual(names(fresh));
 });
 
 test('another day or time: the places of "food" under one line', async () => {
@@ -67,8 +73,11 @@ test('another day or time: the places of "food" under one line', async () => {
   type(container, 'food on sunday');
   expect(cards(container).length).toBe(123);
   expect(notes(container)).toEqual(['Not filtered by day or time. Check the hours on each card.']);
+  // B3c: these words turn "Open now" on, so the closed places wait behind a
+  // button, and at any hour the cards and the button make all 123.
   type(container, 'food open now');
-  expect(cards(container).length).toBe(123);
+  const closed = container.querySelector('.show-closed');
+  expect(cards(container).length + (closed ? Number(/\d+/.exec(closed.textContent)[0]) : 0)).toBe(123);
   expect(notes(container)).toEqual([]);
 });
 
@@ -124,7 +133,7 @@ test('an overdose word puts 911 above the results as a phone link; "emergency ro
 
 test('the pins follow the search', async () => {
   const container = await start();
-  const all = screen.getAllByTestId('marker').length;
+  const all = (await screen.findAllByTestId('marker')).length;
   type(container, 'dentist');
   expect(screen.getAllByTestId('marker').length).toBeLessThan(all);
   expect(screen.getAllByTestId('marker').length).toBeLessThanOrEqual(11);

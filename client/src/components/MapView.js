@@ -3,39 +3,9 @@ import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-le
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Icon, { iconSvgString } from '../icons';
-import { categoryOf, googleMapsUrl, organizationLine, addressesInHours } from '../lib';
+import { categoryOf, googleMapsUrl, organizationLine, addressesInHours, telHref, TILES } from '../lib';
 import { track } from '../usage';
 import { OpenBadge, VerifiedWarning } from './ResourceList';
-
-// Basemap tiles. CARTO's public endpoint now stamps "API KEY REQUIRED" across
-// every tile, so a key is required for the styled light/dark pair. Set
-// REACT_APP_MAP_TILES_KEY (Stadia) in .env and both themes get their proper
-// style; without one we fall back to plain OpenStreetMap, which needs no key
-// but has no dark variant — hence the CSS filter in App.css that darkens it.
-const TILE_KEY = process.env.REACT_APP_MAP_TILES_KEY;
-
-const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const OSM_ATTRIB =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
-// Attribution is a licence condition, not decoration. Stadia require all three
-// credits on their standard styles — theirs, OpenMapTiles, and OpenStreetMap:
-// https://docs.stadiamaps.com/attribution/
-const STADIA_ATTRIB =
-  '&copy; <a href="https://stadiamaps.com/attribution/">Stadia Maps</a> ' +
-  '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-
-export const TILES = TILE_KEY
-  ? {
-      dark: `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
-      light: `https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
-      attribution: STADIA_ATTRIB
-    }
-  : { dark: OSM_URL, light: OSM_URL, attribution: OSM_ATTRIB };
-
-/** True when we're on unstyled OSM and the dark theme needs a CSS assist. */
-export const tilesNeedDarkFilter = !TILE_KEY;
 
 // Category markers in the iOS style: colored circle, white ring, SVG glyph.
 // A cluster (more than one resource at the same spot) gets a count badge.
@@ -149,37 +119,63 @@ export const PopupResource = ({ resource, onShowDetail, showDistance = false }) 
   const cat = categoryOf(resource.type);
   const maps = googleMapsUrl(resource);
   const twoAddresses = Boolean(addressesInHours(resource));
+  const call = resource.phone ? telHref(resource.phone) : null;
   return (
     <div className="popup-body">
-      <h3>{resource.name}</h3>
-      {organizationLine(resource) && <p className="popup-org">{organizationLine(resource)}</p>}
-      <span className="popup-type" style={{ background: cat.color }}>
-        <Icon name={cat.key} size={11} /> {cat.label}
-      </span>
-      <VerifiedWarning resource={resource} className="popup-warn" />
-      <div className="popup-status"><OpenBadge resource={resource} /></div>
-      {resource.address && <p>{resource.address}</p>}
-      {resource.phone && <p><Icon name="phone" size={11} /> {resource.phone}</p>}
-      {resource.hours && <p><Icon name="clock" size={11} /> {resource.hours}</p>}
-      {showDistance && resource.distanceMiles != null && (
-        <p className="popup-distance">{resource.distanceMiles.toFixed(1)} mi away</p>
-      )}
-      {twoAddresses && (
-        <button className="popup-directions popup-two" onClick={() => onShowDetail && onShowDetail(resource)}>
-          <Icon name="directions" size={12} /> Two addresses: see details
-        </button>
-      )}
-      {maps && !twoAddresses && (
-        <a
-          className="popup-directions"
-          href={maps}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => track('directions', { label: String(resource.id) })}
-        >
-          <Icon name="directions" size={12} /> Directions
-        </a>
-      )}
+      {/* The words may scroll on a short phone; the buttons below never do. */}
+      <div className="popup-info">
+        <h3>{resource.name}</h3>
+        {organizationLine(resource) && <p className="popup-org">{organizationLine(resource)}</p>}
+        <span className="popup-type" style={{ background: cat.color }}>
+          <Icon name={cat.key} size={11} /> {cat.label}
+        </span>
+        <VerifiedWarning resource={resource} className="popup-warn" />
+        <div className="popup-status"><OpenBadge resource={resource} /></div>
+        {resource.address && <p>{resource.address}</p>}
+        {resource.phone && <p><Icon name="phone" size={11} /> {resource.phone}</p>}
+        {resource.hours && <p><Icon name="clock" size={11} /> {resource.hours}</p>}
+        {showDistance && resource.distanceMiles != null && (
+          <p className="popup-distance">{resource.distanceMiles.toFixed(1)} mi away</p>
+        )}
+      </div>
+      {/* Call, Directions and Details side by side, each 44 px tall on a
+          phone. With two addresses "Directions" would pick one, so that
+          button is the way to the details (and says why). */}
+      <div className="popup-actions">
+        {call && (
+          <a
+            className="popup-action popup-call"
+            href={call}
+            onClick={() => track('call', { label: String(resource.id) })}
+          >
+            <Icon name="phone" size={12} /> Call
+          </a>
+        )}
+        {twoAddresses ? (
+          <button className="popup-action popup-directions popup-two" onClick={() => onShowDetail && onShowDetail(resource)}>
+            <Icon name="directions" size={12} /> Two addresses: see details
+          </button>
+        ) : (
+          <>
+            {maps && (
+              <a
+                className="popup-action popup-directions"
+                href={maps}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => track('directions', { label: String(resource.id) })}
+              >
+                <Icon name="directions" size={12} /> Directions
+              </a>
+            )}
+            {onShowDetail && (
+              <button className="popup-action popup-details" onClick={() => onShowDetail(resource)}>
+                <Icon name="info" size={12} /> Details
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 };
@@ -251,9 +247,11 @@ const MapView = ({
             }}
           >
             {/* No popups on the minimap — a marker tap selects the resource,
-                which scrolls its card into view in the list beside it. */}
+                which scrolls its card into view in the list beside it. A
+                popup is panned into view clear of the zoom buttons at the
+                top left. */}
             {!compact && (
-              <Popup>
+              <Popup autoPanPaddingTopLeft={[52, 12]} minWidth={256}>
                 {cluster.members.length > 1 && (
                   <div className="popup-cluster-head">
                     {cluster.members.length} services at this location

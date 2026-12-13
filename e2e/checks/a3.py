@@ -1,7 +1,7 @@
 """A3: Directions and the address rule. The rules are unit-tested
 (client/src/directions.test.js); these check them in a browser."""
 import os
-from harness import check, card, set_zip
+from harness import check, card, find_card, set_zip
 
 DIVINE_MERCY = 'Divine Mercy Church Mobile Food Pantry'
 NEW_HOPE = 'New Hope Food Pantry'
@@ -11,7 +11,7 @@ NEW_HOPE = 'New Hope Food Pantry'
 def two_addresses(h):
     with h.session(fixture=True, clock='2026-12-14T16:00:00+00:00') as s:
         page = s.open()
-        item = card(page, DIVINE_MERCY)
+        item = find_card(page, DIVINE_MERCY)
         assert item.locator('a[href*="google.com/maps"]').count() == 0
         item.get_by_role('button', name='Two addresses: see details').click()
         page.wait_for_selector('.sheet .sheet-addresses')
@@ -59,7 +59,7 @@ def website_tap(h):
         # The provider's own site is not ours to load from a test.
         s.ctx.route(re.compile(r'veronicasvoice'), lambda r: r.abort())
         page = s.open()
-        card(page, "Veronica's Voice").get_by_role('button', name='Details').click()
+        find_card(page, "Veronica's Voice").get_by_role('button', name='Details').click()
         link = page.get_by_role('link', name=re.compile('^Website'))
         assert link.get_attribute('href').startswith('https://www.veronicasvoice.org'), link.get_attribute('href')
         assert link.get_attribute('rel') == 'noopener noreferrer' and link.get_attribute('target') == '_blank'
@@ -84,7 +84,7 @@ def distances_need_an_origin(h):
         page.get_by_role('button', name='Expand map').click()
         page.wait_for_selector('.leaflet-marker-icon')
         assert page.evaluate(CIRCLE) == 0, 'a radius circle around downtown'
-        card(page, 'Swope Health').locator('h3').click()
+        find_card(page, 'Swope Health', 'swope').locator('h3').click()
         page.wait_for_selector('.leaflet-popup-content .popup-body', timeout=10000)
         assert not page.evaluate(MILES + ".test(document.querySelector('.leaflet-popup-content').innerText)")
         card(page, 'Swope Health').get_by_role('button', name='Details').click()

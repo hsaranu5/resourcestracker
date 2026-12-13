@@ -50,6 +50,11 @@ test('the host answers 404, not the page, for a missing file under /static/, and
   expect(pattern.test('/some/deep/link')).toBe(true);
   expect(pattern.test('/statics')).toBe(true);
   expect(config.rewrites[0]).toEqual({ source: '/api/(.*)', destination: '/api' });
+  // Leaving /static/ out of the catch-all is not enough: Vercel adds a rule of
+  // its own after ours that answers anything left with the page (seen live,
+  // 2026-12-13), so a missing file needs a 404 of its own.
+  expect(config.rewrites[2]).toEqual({ source: '/static/(.*)', destination: '/404.html', statusCode: 404 });
+  expect(fs.existsSync(path.resolve(__dirname, '../public/404.html'))).toBe(true);
 });
 
 test('the service worker never stores a page as a script or a style', () => {

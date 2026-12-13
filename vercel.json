@@ -6,7 +6,8 @@
   "outputDirectory": "client/build",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!static/).*)", "destination": "/index.html" }
+    { "source": "/((?!static/).*)", "destination": "/index.html" },
+    { "source": "/static/(.*)", "destination": "/404.html", "statusCode": 404 }
   ],
   "crons": [
     { "path": "/api/cron/archive", "schedule": "0 4 * * *" },

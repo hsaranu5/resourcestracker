@@ -1,27 +1,38 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
-import MapView, { tilesNeedDarkFilter } from './components/MapView';
+import LazyMap from './components/LazyMap';
 import { createSearch } from './search';
-import { SearchContext } from './clock';
-import ResourceList from './components/ResourceList';
+import { SearchContext, currentClock } from './clock';
+import { nightLine, useNightStale } from './night';
+import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
+import { orderByOpen, closestAreClosed } from './order';
+import ResourceList, { ListLead, BedRow } from './components/ResourceList';
+import { bedLinks } from './bed';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
-import AdminApp from './components/AdminApp';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
 import { track, startUsage } from './usage';
-import { useServerList, ListNotice } from './serverList';
+import { useServerList, useListLine, ListNotice, visitorTouches } from './serverList';
+import { useOnline } from './online';
+import { useNarrow } from './narrow';
+import { useHistorySheet } from './historySheet';
 import { loadZipTable } from './zipTable';
+import { loadChunk } from './loadChunk';
 import { crisisLines } from './crisis';
+import { isPhone } from './device';
 import {
-  CATEGORIES, KC_CENTER,
+  DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
+} from './empty';
+import {
+  CATEGORIES, KC_CENTER, tilesNeedDarkFilter,
   haversineMiles, buildZipCentroids, TRANSIT_NOTICE, learnServices,
   isFindable, WALK_MILES, PRECISE_METERS, telHref
 } from './lib';
@@ -42,9 +53,6 @@ const fetchResources = (signal) => {
   }
   return axios.get(`${API_URL}/resources`, { signal }).then((res) => res.data || []);
 };
-const RADII = [1, 3, 5, 10, 25];
-// How far past the radius a place known only by its ZIP may be and still show.
-const ZIP_SLACK_MI = 3;
 
 // One extra path, so no router dependency. The dev server and the production
 // catch-all both serve index.html for unknown paths.
@@ -72,8 +80,70 @@ const SearchNotes = ({ found }) => {
   );
 };
 
+// The count, said to a screen reader: a status line out of sight that holds
+// the count a second after it last changed, so typing doesn't make it chatter.
+const COUNT_SAID_AFTER_MS = 1000;
+const CountStatus = ({ text }) => {
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(text), COUNT_SAID_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return <span className="visually-hidden count-status" role="status">{said}</span>;
+};
+
+// The admin console is most of the script and is the owner's tool, so a
+// visitor's page never downloads it: it is fetched only on /admin, as its own
+// file (loadChunk.js tells "no connection" from "page out of date").
+const loadAdmin = (retry) =>
+  loadChunk(() => import(/* webpackChunkName: "admin" */ './components/AdminApp'), { retry })
+    .then((module) => module.default || module);
+
+// The words show before the console's own stylesheet exists, so they use the
+// classes that stay in App.css (.admin-app, .admin-main, .admin-intro).
+const AdminLoader = () => {
+  // { Admin } once loaded; { problem: 'failed' | 'stale' } when it could not be.
+  const [state, setState] = useState({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setState({});
+    loadAdmin(attempt > 0).then(
+      (Admin) => { if (live) setState({ Admin }); },
+      (error) => { if (live) setState({ problem: error && error.stale ? 'stale' : 'failed' }); }
+    );
+    return () => { live = false; };
+  }, [attempt]);
+
+  if (state.Admin) return <state.Admin />;
+  const buttonStyle = { width: 'auto', minHeight: 44, padding: '0 20px' };
+  return (
+    <div className="admin-app">
+      <main className="admin-main">
+        {!state.problem && <p className="admin-intro" role="status">Loading the admin page…</p>}
+        {state.problem === 'stale' && (
+          <p className="admin-intro" role="alert">
+            This page is out of date.{' '}
+            <button className="form-button" style={buttonStyle} type="button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </p>
+        )}
+        {state.problem === 'failed' && (
+          <p className="admin-intro" role="alert">
+            Couldn't load the admin page.{' '}
+            <button className="form-button" style={buttonStyle} type="button" onClick={() => setAttempt((n) => n + 1)}>
+              Retry
+            </button>
+          </p>
+        )}
+      </main>
+    </div>
+  );
+};
+
 function App() {
-  if (IS_ADMIN) return <AdminApp />;
+  if (IS_ADMIN) return <AdminLoader />;
   return <PublicApp />;
 }
 
@@ -94,6 +164,26 @@ const nearestZip = (centroids, latitude, longitude) => {
   return best || undefined;
 };
 
+// The places listed that the map can't draw (53 of the 267 have no
+// coordinates, all the crisis records among them), as one 44 px button over the
+// map's bottom edge, above the attribution. With nothing to draw it is the one
+// thing on the map, so an empty map is never left unexplained.
+const MapGap = ({ unmapped, drawn, onList }) => {
+  if (unmapped === 0 && drawn > 0) return null;
+  const words = unmapped > 0
+    ? `${unmapped} ${unmapped === 1 ? "isn't" : "aren't"} on the map`
+    : 'No places to show';
+  return (
+    <button
+      type="button"
+      className={`map-gap${drawn === 0 ? ' map-gap-alone' : ''}`}
+      onClick={onList}
+    >
+      {words} <span aria-hidden="true">·</span> See the list
+    </button>
+  );
+};
+
 function PublicApp() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -106,11 +196,23 @@ function PublicApp() {
   // 'mini'  — results lead, the map rides above them for orientation
   // 'split' — the old side-by-side, now an explicit choice rather than the default
   const [mapMode, setMapMode] = useState('mini');
+  // Narrow screens (App.css's 900 px line) have no minimap: a List | Map
+  // switch takes its place (B3d). Phones start on the list.
+  const narrow = useNarrow();
+  const [phoneView, setPhoneView] = useState('list');
+  const onMap = narrow && phoneView === 'map';
   const [sidebarWidth, setSidebarWidth] = useState(420);
   const [communityView, setCommunityView] = useState('events');
   const [category, setCategory] = useState('all');
-  const [radius, setRadius] = useState(10);
-  const [query, setQuery] = useState('');
+  const [radius, setRadius] = useState(DEFAULT_RADIUS);
+  // What the box holds, and what the list answers: the letters show at once
+  // and the list follows when there is time (C5a).
+  const [typed, setQuery] = useState('');
+  const query = useDeferredValue(typed);
+  // The "Open now" switch, and how many times its list was worked out again by
+  // a tap on "2 more" (B3c).
+  const [openChip, setOpenChip] = useState(false);
+  const [openAgain, setOpenAgain] = useState(0);
   const [userLocation, setUserLocation] = useState(KC_CENTER);
   // Where distances are measured from. 'unknown' until the visitor answers —
   // and while it is unknown we show no distances at all rather than quietly
@@ -118,11 +220,21 @@ function PublicApp() {
   const [origin, setOrigin] = useState({ kind: 'unknown' });
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  // Counts up when a failed fix should open the ZIP form (LocationBar's askZip).
+  const [askZip, setAskZip] = useState(0);
   const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
   // The open sheet, by id, with the copy it was opened from (see detailResource).
   const [detail, setDetail] = useState(null);
+  // Back for sheets (D1a, historySheet.js): each layer that opens pushes one
+  // history entry, and every way of closing one goes back through it. This
+  // only says what a closed layer means here.
+  const sheets = useHistorySheet((layer) => {
+    if (layer === 'detail') setDetail(null);
+    else if (layer === 'takeaway') setShowTakeaway(false);
+    else if (layer === 'map') setPhoneView('list');
+  });
   const postsRef = useRef(null);
   const eventsRef = useRef(null);
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
@@ -160,34 +272,59 @@ function PublicApp() {
   }, [list.rows]);
   resourcesLoaded.current = list.rows != null;
 
+  // The browser's own word on the connection, and the line it and the list's
+  // requests together put in the count's slot (serverList.js).
+  const online = useOnline();
+  const line = useListLine(list, !online);
+
   const zipCentroids = useMemo(() => buildZipCentroids(resources), [resources]);
 
   // Every answer to "where from?" takes a number, and the latest wins: a GPS
   // fix can take eight seconds, and the visitor may have chosen Skip or a ZIP
   // by then.
   const locationChoice = useRef(0);
+  // A device's fix that came after the visitor had started to use the list
+  // (C5a): { at, origin }, kept until they tap "Show nearest first". Only
+  // while the list is what they see; the map and the events take it at once.
+  const [lateFix, setLateFix] = useState(null);
+  const listOnScreen = useRef(false);
+  listOnScreen.current = resourcesLoaded.current && activeTab === 'map' && !onMap;
+  const takeFix = ({ at, origin: from }) => {
+    setLateFix(null);
+    setUserLocation(at);
+    setOrigin(from);
+  };
+  useEffect(() => {
+    if (lateFix && (activeTab !== 'map' || onMap)) takeFix(lateFix);
+  }, [lateFix, activeTab, onMap]);
   const newLocationChoice = () => {
     locationChoice.current += 1;
     setLocating(false);
     setZipCheck(null);
+    setLateFix(null);
     return locationChoice.current;
   };
 
   const useDeviceLocation = () => {
     if (!navigator.geolocation) {
       setLocationError('This browser cannot share a location. Try a ZIP instead.');
+      setAskZip((n) => n + 1);
       return;
     }
     const asked = newLocationChoice();
+    const touchedAt = visitorTouches();
     setLocating(true);
     setLocationError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         // A fix that arrives after Skip or a ZIP changes nothing.
         if (asked !== locationChoice.current) return;
-        setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        // `rough`: good enough to sort by, not to call a place a short walk.
-        setOrigin(pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true });
+        const fix = {
+          at: { latitude: pos.coords.latitude, longitude: pos.coords.longitude },
+          // `rough`: good enough to sort by, not to call a place a short walk.
+          origin: pos.coords.accuracy <= PRECISE_METERS ? { kind: 'device' } : { kind: 'device', rough: true }
+        };
+        if (listOnScreen.current && visitorTouches() !== touchedAt) setLateFix(fix); else takeFix(fix);
         setLocating(false);
         // Only the nearest ZIP leaves the browser, never the fix itself.
         track('location', { label: 'device', area: nearestZip(zipCentroids, pos.coords.latitude, pos.coords.longitude) });
@@ -195,7 +332,8 @@ function PublicApp() {
       () => {
         if (asked !== locationChoice.current) return;
         setLocating(false);
-        setLocationError('Location unavailable. Enter a ZIP, or skip.');
+        setLocationError('Location unavailable. Enter a ZIP, or go back to skip.');
+        setAskZip((n) => n + 1);
       },
       { timeout: 8000 }
     );
@@ -239,7 +377,7 @@ function PublicApp() {
           settle({ latitude: table[zip][0], longitude: table[zip][1] });
         } else {
           setZipCheck(null);
-          setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or skip.`);
+          setLocationError(`No resources listed in ${zip} yet. Try a nearby ZIP, or go back to skip.`);
         }
       },
       (error) => {
@@ -292,30 +430,112 @@ function PublicApp() {
   // The records' words are split once, when they load, not on every keystroke.
   const search = useMemo(() => createSearch(resources), [resources]);
 
-  // The search looks inside the category and radius in force: its closest
-  // matches are the closest among the places those leave.
-  const found = useMemo(() => {
-    const rows = withDistance
-      .filter((r) => {
-        if (category !== 'all' && r.type !== category) return false;
-        // No origin means no honest radius: show everything rather than trim
-        // the list against a point the visitor never chose.
-        if (showDistance && r.distanceMiles != null && r.distanceMiles > radius) return false;
-        // No coordinates, only a ZIP: drop it when it is clearly out of reach,
-        // and never call it near. 99 % of mapped places lie within 3.3 miles
-        // of their ZIP's centre, so the ZIP gets the radius plus this much.
-        if (showDistance && r.zipMiles != null && r.zipMiles > radius + ZIP_SLACK_MI) return false;
-        return true;
-      })
-      .sort(inOrder);
-    return search.run(query, rows);
-  }, [withDistance, category, radius, query, showDistance, inOrder, search]);
-  const filtered = found.rows;
   // While a search is on, the badges read a searched service's own hours.
   const asked = useMemo(() => (query.trim() ? { search, text: query } : null), [search, query]);
 
+  // "Open now": the chip, or words in the search that ask for it.
+  const openWords = useMemo(
+    () => Boolean(query.trim()) && search.openNow(query.trim().toLowerCase()),
+    [search, query]
+  );
+  const openNowOn = openChip || openWords;
+
+  // The search looks inside the category and radius in force: its closest
+  // matches are the closest among the places those leave.
+  const scoped = useMemo(
+    () => within(withDistance, { category, radius, showDistance }),
+    [withDistance, category, radius, showDistance]
+  );
+
+  // The order (B3f): nearest first from a real origin; without one, open
+  // places first, then call-first, then closed by when they open (order.js).
+  // It is worked out here and nowhere else, with the clock as it stands at
+  // that moment: when the places load, or the category, radius, search, the
+  // switch or the location changes, or "2 more" is tapped. A minute ticking
+  // changes the badges but never the order, so a card can't move under a finger.
+  const ordered = useMemo(
+    () => (showDistance
+      ? [...scoped].sort(inOrder)
+      : orderByOpen(scoped, currentClock(), asked)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the switch and the tap re-ask on purpose
+    [scoped, showDistance, inOrder, asked, openNowOn, openAgain]
+  );
+  const found = useMemo(() => search.run(query, ordered), [search, query, ordered]);
+  const filtered = found.rows;
+
+  // Which places "Open now" keeps is worked out here and nowhere else, at the
+  // same moments (openNow.js).
+  const openSplit = useMemo(
+    () => (openNowOn ? { ...splitOpenNow(filtered, currentClock(), asked), again: openAgain } : null),
+    [openNowOn, filtered, asked, openAgain]
+  );
+  const visible = openSplit ? keptRows(openSplit) : filtered;
+  const openCounts = useOpenCounts(openSplit, asked);
+
+  // Nothing to walk to under the filters: the radius to widen to, or that the
+  // origin is somewhere the directory doesn't cover (empty.js has the rules).
+  // Worked out only when the list has no full match to walk to. With the
+  // switch on, a wider radius is offered with the number of places the switch
+  // would show there, so the button never promises closed places.
+  const outside = useMemo(() => showDistance && outsideArea(withDistance), [withDistance, showDistance]);
+  const offer = useMemo(() => {
+    if (!showDistance || outside) return null;
+    if (!found.closest && found.rows.some(isPlace)) return null;
+    return widerOffer(radius, (mi) => {
+      const answer = search.run(query, within(withDistance, { category, radius: mi, showDistance }));
+      if (!openNowOn) return answer;
+      const clock = currentClock();
+      return { ...answer, rows: answer.rows.filter((row) => keeps(row, clock, asked)) };
+    });
+  }, [showDistance, outside, found, radius, search, query, withDistance, category, openNowOn, asked]);
+  const lead = leadFor({
+    showDistance, outside, category, radius, query, rows: filtered, closest: found.closest, offer
+  });
+  // Nothing shown, no phone line either: one sentence says so, over what is
+  // call-first and the button for the closed ones. B3a's lines, higher in the
+  // order of what stands at the start of a list, take its place when they apply.
+  const nothingOpen = Boolean(openSplit) && !lead && filtered.length > 0 && openSplit.shown.length === 0;
+
+  // From a location the list stays closest first, and when the three closest
+  // places are closed one row above the cards says so and offers the switch
+  // (B3f). Worked out when the order is (found changes only then), not on the
+  // clock's tick. Shelter has its own row to stand there (B3h), a typed
+  // search's closest matches are not "the closest places", and B3a's lines
+  // take the place when they apply.
+  const closestClosed = useMemo(
+    () => showDistance && !openNowOn && category !== 'shelter' && !found.closest &&
+      closestAreClosed(found.rows, currentClock(), asked),
+    [showDistance, openNowOn, category, found, asked]
+  );
+
+  // No place to walk into reads open (B3g): one line says so and opens who to
+  // call now. Worked out at the moments the order is (never on the clock's
+  // tick); useNightStale says only that a place has opened since. B3a's
+  // lines stand above it, and B3c's and B3f's sentences can't meet it: theirs
+  // need the switch on, or a place that is open.
+  const hasLead = Boolean(lead);
+
+  // Under Shelter the list starts with one row of two phone links (B3h): the
+  // hotline that finds beds, which the chip never lists, and 211. It stands
+  // above every line and sentence, at any hour.
+  const bed = useMemo(
+    () => (category === 'shelter' ? bedLinks(resources) : []),
+    [category, resources]
+  );
+  const night = useMemo(
+    () => (openNowOn || hasLead ? null : nightLine(
+      { rows: filtered, category, radius, showDistance, query },
+      currentClock(),
+      asked
+    )),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- "Update the list" re-asks on purpose
+    [openNowOn, hasLead, filtered, category, radius, showDistance, query, asked, openAgain]
+  );
+  const nightStale = useNightStale(night, asked);
+
   // Closest matches are not what was asked for: the usage record says 0
   // found, so the admin's list of missing words keeps filling.
+  // (before the "Open now" switch: "food open now" at night did find food.)
   shownCount.current = found.closest ? 0 : filtered.length;
 
   // Search is reported once typing has stopped, not per keystroke, with how
@@ -373,24 +593,327 @@ function PublicApp() {
     window.addEventListener('touchend', stop);
   };
 
+  // The visitor chose Skip, or "Show all places" under the outside-the-area line.
+  const skipLocation = () => {
+    newLocationChoice();
+    setOrigin({ kind: 'skipped' });
+    setLocationError('');
+    track('location', { label: 'skipped' });
+  };
+
+  // "Enter a ZIP" under the outside-the-area line: back to the question, with
+  // the ZIP form open and the cursor in it (LocationBar's askZip).
+  const enterZip = () => {
+    newLocationChoice();
+    setOrigin({ kind: 'unknown' });
+    setLocationError('');
+    setAskZip((n) => n + 1);
+  };
+
+  // The button that was pressed leaves the page with the answer, and focus
+  // with it: a keyboard goes on from the search box. A phone is left alone,
+  // so its keyboard doesn't open for nothing.
+  const searchRef = useRef(null);
+  const keepFocus = () => { if (!isPhone() && searchRef.current) searchRef.current.focus(); };
+
+  // Every filter back to how the page starts. The location stays.
+  const clearFilters = () => {
+    setCategory('all');
+    setRadius(DEFAULT_RADIUS);
+    setQuery('');
+    setOpenChip(false);
+    keepFocus();
+  };
+
+  // A tap on the switch while it is on, whether the chip or typed words turned
+  // it on, takes both away and leaves the rest of the search ("food open now"
+  // is "food"). While off it turns on, and the tap is counted like a category.
+  const toggleOpenNow = () => {
+    if (openNowOn) {
+      setOpenChip(false);
+      if (found.openNow) setQuery(withoutOpenNow(typed, search));
+    } else {
+      setOpenChip(true);
+      track('category', { label: 'open_now' });
+    }
+  };
+
+  // The button for the closed ones turns the switch off the same way. The
+  // button leaves with the tap, so focus goes to the list instead of the page.
+  const listRef = useRef(null);
+  const switchRef = useRef(null);
+  const showClosed = () => {
+    toggleOpenNow();
+    if (listRef.current) listRef.current.focus({ preventScroll: true });
+  };
+
+  // "Show open now" in the row over the cards: the switch goes on and focus
+  // goes to it, because the row leaves with the tap.
+  const showOpenNow = () => {
+    toggleOpenNow();
+    if (switchRef.current) switchRef.current.focus({ preventScroll: true });
+  };
+
+  // "2 more": places have opened since the list was worked out. The count's
+  // button leaves with the tap, so focus goes to the count.
+  const countRef = useRef(null);
+  const showOpened = () => {
+    setOpenAgain((n) => n + 1);
+    if (countRef.current) countRef.current.focus({ preventScroll: true });
+  };
+
+  // "Update the list": a place has opened since the line was worked out. The
+  // button leaves with the tap (the line goes), so focus goes to the list.
+  const updateNight = () => {
+    setOpenAgain((n) => n + 1);
+    if (listRef.current) listRef.current.focus({ preventScroll: true });
+  };
+
+  // "Show nearest first": the fix that came while the visitor was reading. The
+  // button leaves with the tap, so focus goes to the count.
+  const showNearest = () => {
+    takeFix(lateFix);
+    if (countRef.current) countRef.current.focus({ preventScroll: true });
+  };
+
+  const showOffer = () => {
+    if (offer) setRadius(offer.radius);
+    keepFocus();
+  };
+
   // Search leads: it is the highest-intent control, and it used to sit third,
   // below two rows of filters. The chips wrap rather than scroll — five of the
   // nine categories, Crisis among them, used to be off-screen at every width.
+  // With the switch on the count says only what we know: the shown cards that
+  // read open this minute, never the call-first ones.
+  const countText = !list.rows ? '' : openSplit ? `${openCounts.open} open now` : `${filtered.length} found`;
+
+  // The Map side counts the places it draws, with the category named so a
+  // short map isn't read as the whole city: "14 Food", "12 Food open now".
+  // The places with no coordinates are left to the button over the map.
+  // With "Open now" on the map draws what is open, which is what its count
+  // says; the call-first places stay on the list (the computers' map keeps
+  // drawing every kept place, as before).
+  const mapRows = openSplit ? openSplit.shown : visible;
+  const mapped = useMemo(
+    () => mapRows.filter((r) => r.latitude != null && r.longitude != null),
+    [mapRows]
+  );
+  const unmapped = mapRows.length - mapped.length;
+  const categoryWord = category === 'all'
+    ? 'places'
+    : (CATEGORIES.find((c) => c.key === category) || { label: 'places' }).label;
+  const mapCountText = !list.rows ? '' : `${mapped.length} ${categoryWord}${openNowOn ? ' open now' : ''}`;
+  const saidCount = onMap ? mapCountText : countText;
+
+  // Tapping Map keeps where the list was scrolled to, and List puts it back
+  // (the list is hidden, not unmounted, but a hidden list can't hold a scroll).
+  const columnRef = useRef(null);
+  const listScroll = useRef(0);
+  const showMapSide = () => {
+    if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
+    // The map opens on its own view; a card opened on the list long ago must
+    // not fly it somewhere and open a popup.
+    setSelectedResource(null);
+    // Not while a close is still going back through history: the tap is lost,
+    // as a double tap on Done is.
+    if (!sheets.open('map')) return;
+    track('tab', { label: 'map_view' });
+    setPhoneView('map');
+  };
+  // Every way off the Map side (List, "See the list", a tab tap, the screen
+  // turning wide) goes back through the entry Map pushed; `then` runs once
+  // history has settled. The card is the pin preview (C4a, not built yet).
+  const leaveMap = (then) => sheets.close(['card', 'map'], then);
+  const showListSide = () => leaveMap();
+  // "See the list" leaves with the tap; focus goes to the half it opens.
+  const listHalfRef = useRef(null);
+  const seeList = () => {
+    showListSide();
+    if (listHalfRef.current) listHalfRef.current.focus({ preventScroll: true });
+  };
+  // Another question, another list: it is drawn from its first 40 cards
+  // (listWindow.js) and seen from its top. Otherwise the old offset would be
+  // clamped to the shorter list's end, past the first matches. On phones the
+  // column scrolls, head and all; in the split layout the list itself does.
+  const split = mapMode === 'split' && !narrow;
+  const scrollerRef = split ? listRef : columnRef;
+  const resetKey = [
+    category, radius, query, openNowOn,
+    showDistance ? `${origin.kind} ${userLocation.latitude} ${userLocation.longitude}` : ''
+  ].join('|');
+  const lastQuestion = useRef(resetKey);
+  useLayoutEffect(() => {
+    if (lastQuestion.current === resetKey) return;
+    lastQuestion.current = resetKey;
+    listScroll.current = 0;
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [resetKey, scrollerRef]);
+
+  useLayoutEffect(() => {
+    if (!onMap && columnRef.current) columnRef.current.scrollTop = listScroll.current;
+  }, [onMap]);
+  // A tablet turned across the line comes back to the list, from either side.
+  // With a place's details open the map stays under them, because someone is
+  // reading them; it closes with them (closeDetail).
+  useEffect(() => {
+    if (narrow) return;
+    listScroll.current = 0;
+    if (phoneView === 'map' && !detail && !showTakeaway) leaveMap();
+    // leaveMap only reads the controller, which never changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [narrow, phoneView, detail, showTakeaway]);
+
+  // Whether the slot holds a line of its own words (offline, a failed or slow
+  // request, a held-back answer). On a narrow screen these run long and take a
+  // row under the view row; "N more" is short and stays beside the switch.
+  const slotLine = Boolean(list.update || line);
+
+  // No number while the list is on its way (that is not 0), and the slot keeps
+  // its size either way. A screen reader hears it from the status line beside
+  // it, once typing has stopped. On the Map side it holds the map's count.
+  const countSlot = (
+    <>
+      <span
+        className={
+          `found-count${!onMap && (slotLine || lateFix || openCounts.more > 0) ? ' found-count-line' : ''}` +
+          `${!onMap && slotLine ? ' found-count-long' : ''}`
+        }
+        role="status"
+        ref={countRef}
+        tabIndex={-1}
+      >
+        {onMap ? (
+          <span aria-hidden="true">{mapCountText}</span>
+        ) : list.update ? (
+          // The server has answered but the page is held still under a
+          // finger: the line becomes this button (A4d).
+          <span className="found-line">
+            <button className="location-link" type="button" onClick={list.showUpdate}>Show the updated list</button>
+          </span>
+        ) : line ? (
+          <span className="found-line">
+            <span>{line}</span>{' '}
+            <button className="location-link" type="button" onClick={list.retry} disabled={list.loading && list.problem === 'failed'}>
+              {list.loading && list.problem === 'failed' ? 'Trying…' : 'Retry'}
+            </button>
+          </span>
+        ) : lateFix ? (
+          // The visitor was already using the list when their location came:
+          // no card moves until they tap this.
+          <span className="found-line">
+            <button className="location-link" type="button" onClick={showNearest}>Show nearest first</button>
+          </span>
+        ) : openCounts.more > 0 ? (
+          // Places have opened since the list was worked out. The button
+          // takes the count's own slot, so nothing moves until it is tapped.
+          <span className="found-line">
+            <button
+              className="location-link"
+              type="button"
+              aria-label={`${openCounts.more} more open`}
+              onClick={showOpened}
+            >
+              {openCounts.more} more
+            </button>
+          </span>
+        ) : openSplit && list.rows ? (
+          // "now" goes first when a narrow phone is short of room (App.css).
+          <span aria-hidden="true">{openCounts.open} open<span className="count-now"> now</span></span>
+        ) : <span aria-hidden="true">{countText}</span>}
+      </span>
+      <CountStatus text={saidCount} />
+    </>
+  );
+
+  // Ticked items if any were ticked. Unticked, a short list prints as it
+  // stands and a long one hits a warning first: printing 114 entries is real
+  // money at a coin-operated library printer. On a phone the words are short
+  // ("Take list", "Take 2") with a list icon, because most phones have no
+  // printer and the page offers text; the name still starts with the words
+  // on screen.
+  const ticked = selectedForPrint.size;
+  const openTakeaway = () => { if (sheets.open('takeaway')) setShowTakeaway(true); };
+  const takeButton = narrow ? (
+    <button
+      className="takeaway-button takeaway-short"
+      aria-label={ticked > 0 ? `Take ${ticked} with me` : 'Take list with me'}
+      onClick={openTakeaway}
+    >
+      <Icon name="list" size={14} />
+      <span>{ticked > 0 ? `Take ${ticked}` : 'Take list'}</span>
+    </button>
+  ) : (
+    <button className="takeaway-button" onClick={openTakeaway}>
+      <Icon name="print" size={13} />
+      {ticked > 0
+        ? ` Take ${ticked} with me`
+        : visible.length <= PRINT_WITHOUT_TICKS_MAX
+          ? ` Take these ${visible.length} with me`
+          : ' Take a list with me'}
+    </button>
+  );
+
+  // The head's last row on a narrow screen, where the minimap was: the
+  // switch, the count, and (on the list side, where things can be ticked) the
+  // takeaway button.
+  const viewRow = (
+    <div className={`view-row${onMap ? ' view-row-map' : ''}`}>
+      <div className="view-switch" role="group" aria-label="View">
+        <button
+          type="button"
+          className={`view-half${onMap ? '' : ' view-half-on'}`}
+          aria-pressed={!onMap}
+          ref={listHalfRef}
+          onClick={showListSide}
+        >
+          List
+        </button>
+        <button
+          type="button"
+          className={`view-half${onMap ? ' view-half-on' : ''}`}
+          aria-pressed={onMap}
+          onClick={showMapSide}
+        >
+          Map
+        </button>
+      </div>
+      {countSlot}
+      {!onMap && takeButton}
+    </div>
+  );
+
   const findControls = (
-    <div className="find-controls">
+    <div className={`find-controls${onMap ? ' find-controls-away' : ''}`}>
       <div className="search-row">
         <Icon name="search" size={14} className="search-glyph" />
         <input
           className="search-input"
           type="search"
           placeholder="Search name, service, or ZIP"
-          value={query}
+          value={typed}
+          ref={searchRef}
           onChange={(e) => setQuery(e.target.value)}
+          // On a phone Enter means "done typing": the keyboard closes and the
+          // first result isn't left under it.
+          onKeyDown={(e) => { if (e.key === 'Enter' && isPhone()) e.currentTarget.blur(); }}
         />
       </div>
       <Call911 kind={found.call911} />
 
       <div className="chip-row">
+        {/* A switch, not a tenth category: it combines with the category, the
+            radius and the search, so it looks different (clock, square corners,
+            grey until on) and is first, before All. */}
+        <button
+          type="button"
+          className={`chip chip-switch${openNowOn ? ' chip-switch-on' : ''}`}
+          aria-pressed={openNowOn}
+          ref={switchRef}
+          onClick={toggleOpenNow}
+        >
+          <Icon name="clock" size={13} /> Open now
+        </button>
         <button
           className={`chip ${category === 'all' ? 'chip-active' : ''}`}
           onClick={() => pickCategory('all')}
@@ -409,35 +932,24 @@ function PublicApp() {
         ))}
       </div>
 
-      {/* A radius is meaningless without an origin, so it only appears once
-          there is one. */}
       <div className="radius-row">
-        {showDistance && (
-          <>
-            <span className="radius-label">Within</span>
-            <div className="radius-pills">
-              {RADII.map((mi) => (
-                <button
-                  key={mi}
-                  className={`radius-pill ${radius === mi ? 'radius-active' : ''}`}
-                  onClick={() => setRadius(mi)}
-                >
-                  {mi} mi
-                </button>
-              ))}
-            </div>
-          </>
-        )}
         {/* Settled, this is a short label and rides on the same line as the
             count. Unanswered, it is a question with three buttons and wraps
             onto its own. */}
         <LocationBar
           origin={origin}
+          // A radius is meaningless without an origin, so the choice only
+          // stands in the settled row when distances exist (B4c).
+          radius={showDistance ? radius : null}
+          onRadius={setRadius}
           busy={locating}
           error={locationError}
-          onUseDevice={useDeviceLocation}
+          // With a fix already in hand, asking again is asking for it.
+          onUseDevice={lateFix ? showNearest : useDeviceLocation}
           onUseZip={useZip}
-          onCancelZip={newLocationChoice}
+          askZip={askZip}
+          // Back leaves the form, and the sentence about the ZIP with it.
+          onCancelZip={() => { newLocationChoice(); setLocationError(''); }}
           checking={zipCheck ? zipCheck.zip : null}
           checkProblem={
             !zipCheck ? null
@@ -453,37 +965,27 @@ function PublicApp() {
             if (zipCheck.step === 'failed') setZipCheck({ ...zipCheck, step: 'list', retried: true });
             else list.retry();
           }}
-          onSkip={() => {
-            newLocationChoice();
-            setOrigin({ kind: 'skipped' });
-            setLocationError('');
-            track('location', { label: 'skipped' });
-          }}
+          onSkip={skipLocation}
           onReset={() => { newLocationChoice(); setOrigin({ kind: 'unknown' }); setLocationError(''); }}
         />
 
-        <span className="found-count">
-          {filtered.length} found
-        </span>
-
-        {/* Ticked items if any were ticked. Unticked, a short list prints as
-            it stands and a long one hits a warning first — printing 114
-            entries is real money at a coin-operated library printer. */}
-        <button className="takeaway-button" onClick={() => setShowTakeaway(true)}>
-          <Icon name="print" size={13} />
-          {selectedForPrint.size > 0
-            ? ` Take ${selectedForPrint.size} with me`
-            : filtered.length <= PRINT_WITHOUT_TICKS_MAX
-              ? ` Take these ${filtered.length} with me`
-              : ' Take a list with me'}
-        </button>
+        {!narrow && countSlot}
+        {!narrow && takeButton}
       </div>
     </div>
   );
 
   const changeTab = (tab) => {
-    if (tab !== activeTab) track('tab', { label: tab });
-    setActiveTab(tab);
+    const go = () => {
+      if (tab !== activeTab) track('tab', { label: tab });
+      // A column that is built anew starts at the top.
+      listScroll.current = 0;
+      setActiveTab(tab);
+    };
+    // Leaving the Map side by another tab closes it first, so no hidden layer
+    // keeps an entry; the tab switches once history has settled. Back itself
+    // never switches tabs.
+    if (tab !== activeTab && phoneView === 'map') leaveMap(go); else go();
   };
 
   const pickCategory = (key) => {
@@ -497,9 +999,15 @@ function PublicApp() {
   };
 
   const showDetail = (resource) => {
-    if (resource && resource.id != null) track('detail', { label: String(resource.id) });
-    setDetail(resource ? { id: resource.id, copy: resource } : null);
+    if (!resource) { closeDetail(); return; }
+    if (!sheets.open('detail')) return;
+    if (resource.id != null) track('detail', { label: String(resource.id) });
+    setDetail({ id: resource.id, copy: resource });
   };
+
+  // Done, Escape and a scrim click. With the screen turned wide over an open
+  // map, the map goes in the same routine.
+  const closeDetail = () => sheets.close(!narrow && phoneView === 'map' ? ['detail', 'card', 'map'] : ['detail']);
 
   // The sheet reads its place from the list as it is now, not as it was when
   // tapped: a GPS fix or a ZIP that arrives while it is open changes the
@@ -531,9 +1039,29 @@ function PublicApp() {
       )
   ) : (
     <>
+      <BedRow links={bed} />
+      <ListLead
+        lead={lead}
+        onOffer={showOffer}
+        onClear={clearFilters}
+        onShowAll={skipLocation}
+        onEnterZip={enterZip}
+      />
       <SearchNotes found={found} />
       <ResourceList
-        resources={filtered}
+        resources={openSplit ? openSplit.shown : filtered}
+        callFirst={openSplit ? openSplit.callFirst : null}
+        closedCount={openSplit ? openSplit.hidden.length : 0}
+        nothingOpen={nothingOpen}
+        closestClosed={closestClosed && !lead}
+        night={night}
+        nightStale={nightStale}
+        onNightUpdate={updateNight}
+        onShowOpen={showOpenNow}
+        onShowClosed={showClosed}
+        listRef={listRef}
+        resetKey={resetKey}
+        scrollerRef={scrollerRef}
         onSelectResource={selectResource}
         selectedResource={selectedResource}
         onShowDetail={showDetail}
@@ -545,23 +1073,27 @@ function PublicApp() {
     </>
   );
 
-  const renderMap = (compact) => (
-    <MapView
-      resources={filtered}
-      userLocation={userLocation}
-      showDistance={showDistance}
-      radiusMiles={radius}
-      selectedResource={selectedResource}
-      onResourceSelect={selectResource}
-      onShowDetail={showDetail}
-      theme={theme}
-      compact={compact}
-    />
+  // Map tiles come from another site and the service worker doesn't keep
+  // them, so offline the map is grey. One plain line says why; the list is
+  // all there is to use. The map itself is its own file (LazyMap.js): it is
+  // asked for when this is first drawn, so on a phone only once Map is tapped.
+  const renderMap = (compact, rows = visible) => (
+    <>
+      <LazyMap
+        words={narrow}
+        resources={rows}
+        userLocation={userLocation}
+        showDistance={showDistance}
+        radiusMiles={radius}
+        selectedResource={selectedResource}
+        onResourceSelect={selectResource}
+        onShowDetail={showDetail}
+        theme={theme}
+        compact={compact}
+      />
+      {!online && <p className="map-offline">Map needs a connection. The list still works.</p>}
+    </>
   );
-
-  // Above the list when its last request failed and rows are on screen:
-  // "Couldn't refresh · saved 2 hours ago", with Retry.
-  const listNotice = list.rows ? <ListNotice list={list} /> : null;
 
   if (showTakeaway) {
     // Every tick goes along, whatever the filters show now: a Food place
@@ -569,7 +1101,7 @@ function PublicApp() {
     // the button is the count on the page.
     const picked = selectedForPrint.size > 0
       ? withDistance.filter((r) => selectedForPrint.has(r.id)).sort(inOrder)
-      : filtered;
+      : visible;
     printCount.current = picked.length;
     return (
       <TakeawayView
@@ -577,7 +1109,7 @@ function PublicApp() {
         ticked={selectedForPrint.size > 0}
         crisisLines={crisisLines(resources)}
         origin={origin}
-        onBack={() => setShowTakeaway(false)}
+        onBack={() => sheets.close(['takeaway'])}
       />
     );
   }
@@ -597,9 +1129,8 @@ function PublicApp() {
           in, these numbers are on screen. */}
       <CrisisStrip resources={resources} />
 
-      {activeTab === 'map' && mapMode === 'mini' && (
-        <main className="find-column">
-          {listNotice}
+      {activeTab === 'map' && (mapMode === 'mini' || narrow) && (
+        <main className={`find-column${onMap ? ' find-column-map' : ''}`} ref={columnRef}>
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -607,22 +1138,37 @@ function PublicApp() {
               orientation map is for. Below 900px this stacks and scrolls. */}
           <div className="find-head">
             {findControls}
-            <div className="minimap">
-              {renderMap(true)}
-              <button className="map-mode-toggle" onClick={() => setMapMode('split')}>
-                <Icon name="expand" size={14} /> Expand map
-              </button>
-            </div>
+            {narrow ? viewRow : (
+              <div className="minimap">
+                {renderMap(true)}
+                <button className="map-mode-toggle" onClick={() => setMapMode('split')}>
+                  <Icon name="expand" size={14} /> Expand map
+                </button>
+              </div>
+            )}
           </div>
-          {resourceList}
+          {narrow ? (
+            <>
+              {/* Hidden, not unmounted: its cards, ticks and place in the
+                  list stay as they were. */}
+              <div className="phone-list" hidden={onMap}>{resourceList}</div>
+              {onMap && (
+                <div className="phone-map">
+                  {renderMap(false, mapRows)}
+                  {list.rows && (
+                    <MapGap unmapped={unmapped} drawn={mapped.length} onList={seeList} />
+                  )}
+                </div>
+              )}
+            </>
+          ) : resourceList}
         </main>
       )}
 
-      {activeTab === 'map' && mapMode === 'split' && (
+      {activeTab === 'map' && split && (
         <div className="main-container">
           <div className="sidebar" style={{ width: sidebarWidth }}>
-            {listNotice}
-            {findControls}
+              {findControls}
             {resourceList}
           </div>
           <div
@@ -658,6 +1204,11 @@ function PublicApp() {
 
       {activeTab === 'community' && (
         <main className="find-column">
+          {!online && (
+            <div className="list-notice" role="status">
+              <span>Offline · events and posts may be out of date</span>
+            </div>
+          )}
           <div className="segmented">
             <button
               className={communityView === 'events' ? 'active' : ''}
@@ -703,7 +1254,7 @@ function PublicApp() {
       <BottomNav activeTab={activeTab} onTabChange={changeTab} />
 
       {detailResource && (
-        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={() => setDetail(null)} />
+        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={closeDetail} />
       )}
     </div>
     </SearchContext.Provider>

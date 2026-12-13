@@ -1,6 +1,6 @@
 """A1: open status. The rules are unit-tested (client/src/lib.test.js); these
 checks prove the badge on screen follows them, in a browser set to another zone."""
-from harness import check, card
+from harness import check, card, find_card, show_all
 
 SWOPE = 'Swope Health'
 
@@ -14,9 +14,11 @@ def badge_in_kc_time(h):
     # 20:00 UTC on Monday 14 December 2026 is 14:00 in Kansas City.
     with h.session(fixture=True, tz='UTC', clock='2026-12-14T20:00:00+00:00') as s:
         page = s.open()
+        find_card(page, SWOPE, 'swope')
         assert badge(page, SWOPE) == 'Open now', badge(page, SWOPE)
     with h.session(fixture=True, tz='UTC', clock='2026-12-14T18:30:00+00:00') as s:
         page = s.open()
+        find_card(page, SWOPE, 'swope')
         text = badge(page, SWOPE)
         assert text.startswith('Closed'), text
 
@@ -26,6 +28,7 @@ def one_status_everywhere(h):
     # Monday 10:00 in Kansas City. A desktop, so the split map and its popups exist.
     with h.session(fixture=True, phone=False, clock='2026-12-14T16:00:00+00:00') as s:
         page = s.open()
+        find_card(page, SWOPE, 'swope')
         on_card = badge(page, SWOPE)
         assert on_card == 'Open now', on_card
         card(page, SWOPE).get_by_role('button', name='Details').click()
@@ -79,6 +82,7 @@ def badge_follows_the_clock(h):
     # Monday 11:58 in Kansas City: Swope closes for lunch at 12:00.
     with h.session(fixture=True, running_clock='2026-12-14T17:58:00+00:00') as s:
         page = s.open()
+        find_card(page, SWOPE, 'swope')
         assert badge(page, SWOPE) == 'Closing soon', badge(page, SWOPE)
         page.clock.fast_forward('03:00')
         page.wait_for_function(
@@ -114,6 +118,7 @@ def opens_fits_a_small_phone(h):
       return out;}"""
     with h.session(fixture=True, viewport=(320, 568), clock='2026-12-21T04:00:00+00:00') as s:
         page = s.open()
+        show_all(page)
         got = page.evaluate(measure)
         assert got['closed'] >= 100 and got['opens'] >= 60 and got['changed'] > got['opens'], got
         assert got['unsaid'] == 0, got
@@ -124,4 +129,5 @@ def opens_fits_a_small_phone(h):
     # At 390 px the word is drawn.
     with h.session(fixture=True, clock='2026-12-21T04:00:00+00:00') as s:
         page = s.open()
+        find_card(page, SWOPE, 'swope')
         assert badge(page, SWOPE) == 'Closed · opens Mon 8:30 am', badge(page, SWOPE)

@@ -7,6 +7,38 @@ import { kcDayNumber, kcZone } from './hours';
 
 export const KC_CENTER = { latitude: 39.0997, longitude: -94.5786 };
 
+// Basemap tiles. They live here, not in MapView.js, so the page can read them
+// without pulling the map library into the file every visitor downloads (B6).
+// CARTO's public endpoint now stamps "API KEY REQUIRED" across every tile, so
+// a key is required for the styled light/dark pair. Set
+// REACT_APP_MAP_TILES_KEY (Stadia) in .env and both themes get their proper
+// style; without one we fall back to plain OpenStreetMap, which needs no key
+// but has no dark variant — hence the CSS filter in App.css that darkens it.
+const TILE_KEY = process.env.REACT_APP_MAP_TILES_KEY;
+
+const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIB =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+// Attribution is a licence condition, not decoration. Stadia require all three
+// credits on their standard styles — theirs, OpenMapTiles, and OpenStreetMap:
+// https://docs.stadiamaps.com/attribution/
+const STADIA_ATTRIB =
+  '&copy; <a href="https://stadiamaps.com/attribution/">Stadia Maps</a> ' +
+  '&copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' +
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+export const TILES = TILE_KEY
+  ? {
+      dark: `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
+      light: `https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png?api_key=${TILE_KEY}`,
+      attribution: STADIA_ATTRIB
+    }
+  : { dark: OSM_URL, light: OSM_URL, attribution: OSM_ATTRIB };
+
+/** True when we're on unstyled OSM and the dark theme needs a CSS assist. */
+export const tilesNeedDarkFilter = !TILE_KEY;
+
 export const CATEGORIES = [
   { key: 'food',     label: 'Food',     color: '#E8842C' },
   { key: 'shelter',  label: 'Shelter',  color: '#4A80E8' },
@@ -37,6 +69,11 @@ export const offersLine = (r) => {
   const services = (r.services || '').split(';').map((s) => s.trim()).filter(Boolean);
   return services.length > 0 ? services.join(', ') : categoryOf(r.type).label;
 };
+
+/** The address on one line, as the takeaway writes it, or '' when the record has none. */
+export const addressLine = (r) => (r.address
+  ? `${[r.address, r.city, r.state].filter(Boolean).join(', ')}${r.zip_code ? ` ${r.zip_code}` : ''}`
+  : '');
 
 /**
  * Who a place serves or what to bring, for the line on its card, or '' when
@@ -250,11 +287,15 @@ export const POST_CATEGORIES = {
   need:    { label: 'Need',    icon: 'need',      color: '#8E5FBF' }
 };
 
-/** "4 days ago" style relative time for post metadata. */
-export const relativeTime = (dateString) => {
+/**
+ * "4 days ago" style relative time for post metadata. `now` is the moment to
+ * measure to: the shared clock's last reading (clock.js), so a line that shows
+ * the age changes its words only when that clock ticks.
+ */
+export const relativeTime = (dateString, now = Date.now()) => {
   const then = new Date(dateString).getTime();
   if (Number.isNaN(then)) return '';
-  const mins = Math.round((Date.now() - then) / 60000);
+  const mins = Math.round((now - then) / 60000);
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins} min ago`;
   const hours = Math.round(mins / 60);

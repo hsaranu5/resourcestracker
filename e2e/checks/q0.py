@@ -1,24 +1,26 @@
 """Q0: the study's baselines (S3, S7). Each is flipped to its target by the
 item that fixes it: cards above the fold by B4, tab scroll by C1, Back by D1a."""
 import json
-from harness import check, ncards, pause, BASELINE, BASE_URL
+from harness import check, nall, ncards, pause, BASELINE, BASE_URL
 
 
-@check('Q0 cold load shows the list (at least 200 cards)')
+@check('Q0 cold load shows the list (at least 200 places, the first 40 or more drawn)')
 def cold_load(h):
     with h.session() as s:
         page = s.open()
-        n = ncards(page)
-        assert n >= 200, f'{n} cards'
+        drawn, n = ncards(page), nall(page)
+        assert drawn >= 40 and n >= 200, f'{drawn} cards drawn, {n} in all'
 
 
-@check('Q0 baseline: no card above the fold at 390x664')
+@check('Q0 baseline: with the minimap gone (B3d) the first card starts above the bottom nav at 390x664')
 def none_above_fold(h):
     with h.session() as s:
         page = s.open()
         above = page.evaluate("""()=>{const nav=document.querySelector('.bottom-nav').getBoundingClientRect().top;
             return [...document.querySelectorAll('.resource-item')].filter(e=>e.getBoundingClientRect().top<nav).length}""")
-        assert above == 0, f'{above} cards start above the bottom nav (B4 flips this check)'
+        # Before B3d the minimap and the head left none (0); B4 and B4c tighten the head further.
+        assert above >= 1, f'{above} cards start above the bottom nav'
+        print(f'Q0 cards starting above the bottom nav at 390x664: {above}')
 
 
 @check('Q0 baseline: tab switch loses the list scroll (3000 -> 0)')
@@ -38,16 +40,18 @@ def tab_switch_scroll(h):
         assert after == 0, f'scrollTop {after} (C1 flips this check)'
 
 
-@check('Q0 baseline: Back from a detail leaves the site')
+@check('Q0 baseline: Back from a detail closes the sheet and stays on the site (was: leaves it; D1a flipped this)')
 def back_leaves(h):
     with h.session() as s:
         page = s.open()
         page.locator('.resource-item .card-actions button.action').first.tap()
         page.wait_for_selector('.sheet-overlay')
         page.go_back()
+        page.wait_for_selector('.sheet-overlay', state='detached')
+        assert page.url.startswith(BASE_URL), f'landed on {page.url}'
+        page.go_back()
         pause(page, 0.5)
-        assert page.url == 'about:blank', f'landed on {page.url} (D1a flips this check)'
-        assert not page.url.startswith(BASE_URL)
+        assert page.url == 'about:blank', f'a second Back landed on {page.url}'
 
 
 @check('Q0 baseline.json holds mainJs, mainCss and firstVisitBytes')

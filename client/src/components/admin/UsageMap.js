@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Tooltip } from 'react-leaflet';
-import { TILES } from '../MapView';
+import 'leaflet/dist/leaflet.css';
+import { TILES } from '../../lib';
 // ZIP → [lat, lon]: 275 US Census 2024 ZCTA centroids within 60 mi of downtown
 // KC (public domain). Imported only here, and UsagePage loads this file lazily,
 // so none of it ships in the public bundle.

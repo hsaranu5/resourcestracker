@@ -7,10 +7,12 @@ const session = (device, ...events) => ({
   events: events.map(([kind, label]) => ({ kind, label }))
 });
 
-test('pin is a kind the log accepts, beside the fourteen it had', () => {
+test('pin, copy and report are kinds the log accepts, beside the fourteen it had', () => {
   assert.ok(KINDS.has('pin'));
+  assert.ok(KINDS.has('copy'));
+  assert.ok(KINDS.has('report'));
   assert.ok(KINDS.has('open'));
-  assert.strictEqual(KINDS.size, 15);
+  assert.strictEqual(KINDS.size, 17);
   assert.deepStrictEqual([...FUNNEL_KINDS].sort(), ['call', 'detail', 'directions', 'open', 'pin']);
 });
 

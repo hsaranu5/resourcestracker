@@ -14,6 +14,9 @@
   --muted: #6b7280;
   --accent: #3b6fd4;
   --open: #1e8e3e;
+  --open-text: #186a30;
+  --closing-text: #8f4506;
+  --warn-text: #a82a2a;
   --pill: #ffffff;
   --sheet-scrim: rgba(0, 0, 0, 0.35);
 }
@@ -29,6 +32,9 @@
   --muted: #9aa0a6;
   --accent: #4a80e8;
   --open: #34a853;
+  --open-text: #58c47a;
+  --closing-text: #e8842c;
+  --warn-text: #e06666;
   --pill: #3a4250;
   --sheet-scrim: rgba(0, 0, 0, 0.6);
 }
@@ -40,6 +46,7 @@ body {
 
 .App {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -166,12 +173,59 @@ body {
    directly. leaflet.css is imported after this file, so an unqualified
    selector loses to its own rule on equal specificity — both of these are
    scoped to beat it. */
-[data-theme] .leaflet-container {
+[data-theme] .leaflet-container,
+[data-theme] .map-holder {
   background: #e9ebf0;
 }
 
-[data-theme='dark'] .leaflet-container {
+[data-theme='dark'] .leaflet-container,
+[data-theme='dark'] .map-holder {
   background: #11151a;
+}
+
+/* B6: the box the map will fill while its file comes (or when it can't).
+   Placed over the whole of its parent, as the map is, and the map's own
+   colour, so the map landing moves nothing and flashes nothing. The words sit
+   in the upper part: on a phone the map's one button ("See the list") can
+   stand in the middle. */
+.map-holder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22% 16px 0;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.map-holder-words {
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.map-holder-words p {
+  margin: 0 0 10px;
+}
+
+.map-holder-button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* ---------- Header ---------- */
@@ -302,6 +356,227 @@ body {
   font-size: 13px;
 }
 
+/* "Open now" is a switch, not another category: a clock and square corners,
+   the other chips' grey while off (an accent outline would read as already on,
+   beside the filled All), filled with the accent colour when on. It is 44 px
+   tall to tap; the negative margins take back the 11 px it has over the other
+   chips (33 px), which hang into the gaps around them, so the head is no
+   taller. Fitting in the first row with All, Food and Shelter at 360 px is why
+   its sides are tight on a phone. */
+.chip-switch {
+  border-radius: 8px;
+  min-height: 44px;
+  margin: -5.5px 0;
+}
+
+@media (max-width: 390px) {
+  .chip.chip-switch {
+    padding-left: 8px;
+    padding-right: 8px;
+    gap: 4px;
+  }
+}
+
+/* At 360 px the clock is what keeps the first row from holding All, Food and
+   Shelter beside the switch, so it goes there, as the other icons do under it. */
+@media (max-width: 360px) {
+  .chip-switch svg {
+    display: none;
+  }
+}
+
+.chip-switch-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.found-count:focus,
+.resource-list:focus {
+  outline: none;
+}
+
+.open-none {
+  margin: 12px 0 8px;
+}
+
+/* B3f: one row, never taller than 48 px: the sentence and a 44 px button. */
+.closest-closed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  margin: 4px 0 8px;
+}
+
+.closest-closed-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.closest-closed .list-lead-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* B3g: the line at night. One button (or, with nobody to call, one sentence),
+   at least 48 px tall: the sentence over the action. The action is the bold
+   one in the accent colour, so a scanning eye lands on it first. */
+.night-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 4px 0 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: left;
+}
+
+button.night-line {
+  cursor: pointer;
+}
+
+.night-line-plain {
+  padding: 5px 2px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.night-action {
+  position: relative;
+  padding-right: 18px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.night-chevron {
+  position: absolute;
+  right: 2px;
+  top: 5px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.night-line[aria-expanded="true"] .night-chevron {
+  top: 8px;
+  transform: rotate(-135deg);
+}
+
+.list-group-head.night-head {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* B3h: under Shelter, one row of two phone links, 44 px tall: the hotline
+   that finds a bed (wider) and 211. Quiet on purpose, the same card look as
+   the rows around it; the number is the bold line and the one in the accent
+   colour, so a scanning eye lands on what to dial. */
+.bed-row {
+  display: flex;
+  gap: 8px;
+  margin: 4px 14px 2px;
+}
+
+.bed-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bed-hotline {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bed-any {
+  flex: 0 0 auto;
+}
+
+/* Alone, a link takes the whole row. */
+.bed-link:only-child {
+  flex: 1 1 auto;
+}
+
+.bed-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+/* "For a bed: Homeless hotline" and "No answer? 24/7" side by side need 330 px
+   at 13 px; a 360 px phone has 324, so under 390 the label is 12 px and the
+   padding 10, which leaves 20 px to spare (never a cut word). */
+@media (max-width: 389px) {
+  .bed-link {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .bed-label {
+    font-size: 12px;
+  }
+}
+
+/* Under 360 px the left link drops "For a bed: " out of sight, not out of the
+   page, so a screen reader still says it. */
+@media (max-width: 359px) {
+  .bed-prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.bed-number {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.bed-link:hover {
+  background: var(--card-hover);
+}
+
+.show-closed,
+.show-more {
+  display: block;
+  margin: 16px auto;
+}
+
 /* ---------- Radius row ---------- */
 .radius-row {
   display: flex;
@@ -310,36 +585,37 @@ body {
   gap: 10px;
   padding: 8px 14px;
   flex-shrink: 0;
+  /* The hidden status line (.count-status) is placed against this row, not
+     the page: against the page its spot could add to the page's height. */
+  position: relative;
 }
 
-.radius-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.radius-pills {
-  display: flex;
-  background: var(--card);
+/* How far to look: one native select, first in the settled row. 44 px tall,
+   16 px text (Safari on iPhone zooms in on anything smaller), the same pill
+   shape and card colour as the old row of buttons it replaces. The arrow is
+   drawn with two gradients in --muted so it follows the theme. */
+.radius-select {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 28px 0 14px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px;
-  gap: 2px;
-}
-
-.radius-pill {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.radius-active {
-  background: var(--pill);
+  background-color: var(--card);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 14px top 19px, right 9px top 19px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
 }
 
 .found-count {
@@ -347,6 +623,80 @@ body {
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
+  /* Its own width and height: "0 found" and "267 found", or nothing while the
+     list loads, can't move the buttons beside it. Two lines high (14 px each),
+     because the offline line may wrap at 360 px; every row it sits in already
+     holds something that tall (the location label, the print button), so the
+     reserve adds nothing to the page. */
+  box-sizing: border-box;
+  min-width: 72px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  line-height: 14px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Offline · list loaded 2 hours ago  Retry": the line takes the count's
+   place and grows into the free space of its row, wrapping inside its two
+   lines. If less than 140 px is left it drops to the print button's row,
+   which is as tall, so nothing under it moves. */
+.found-count-line {
+  flex: 1 1 140px;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  font-size: 12px;
+  min-width: 140px;
+}
+
+.found-line {
+  color: var(--text);
+}
+
+/* Retry sits at the end of the words, so a wrapped line keeps it on the second
+   line. A 44 px tall slot would move the page, so the button's tap area hangs
+   out above and below its own line instead: the rows around the slot are 10 px
+   away, and nothing else is tappable beside it. */
+.found-line .location-link {
+  position: relative;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 14px;
+  padding: 0 4px;
+}
+
+.found-line .location-link::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: -15px;
+  bottom: -15px;
+}
+
+/* One plain line over the map while offline (its tiles come from another
+   site). It doesn't take taps: the pins and the zoom buttons stay under it. */
+.map-offline {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  max-width: 80%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
 }
 
 /* ---------- Search ---------- */
@@ -373,8 +723,10 @@ body {
   border: none;
   outline: none;
   color: var(--text);
-  font-size: 14px;
-  padding: 11px 0;
+  /* 16 px, so Safari on iPhone doesn't zoom in on a tap; 10 px above and
+     below keep the box as tall as 14 px text with 11 did. */
+  font-size: 16px;
+  padding: 10px 0;
 }
 
 .search-input::placeholder {
@@ -471,12 +823,12 @@ body {
 
 .badge-open {
   background: rgba(52, 168, 83, 0.18);
-  color: #58c47a;
+  color: var(--open-text);
 }
 
 .badge-closing {
   background: rgba(232, 132, 44, 0.18);
-  color: #e8842c;
+  color: var(--closing-text);
 }
 
 .badge-closed {
@@ -492,7 +844,7 @@ body {
 /* The warning on a place nobody has confirmed with the provider. */
 .badge-warn {
   background: rgba(214, 69, 69, 0.16);
-  color: #e06666;
+  color: var(--warn-text);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -904,7 +1256,9 @@ body {
 
 /* ---------- Where distances come from ---------- */
 /* Lives inside .radius-row: settled it is one short label beside the count,
-   unanswered it wraps to a full line of its own. */
+   unanswered it takes a full line of its own: the question over one row of
+   controls, the same two lines for the three asking states (the question,
+   the ZIP box open, "Locating..."), so opening the form moves nothing under it. */
 .location-bar {
   display: flex;
   flex-wrap: wrap;
@@ -913,9 +1267,78 @@ body {
   font-size: 13px;
 }
 
+.location-asking {
+  flex: 1 1 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.location-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Too short a screen to spare the line: the group's aria-label still asks it. */
+@media (max-height: 599px) {
+  .location-ask {
+    display: none;
+  }
+}
+
+/* One row whatever the width: the select, the pin, the words and "Change". */
 .location-bar-settled {
   color: var(--muted);
   gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.location-bar-settled .radius-select {
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+
+/* The words give way before anything else does: at normal sizes they are
+   one line, with larger text "Near 64127" may take two, so "Change" never
+   leaves the row or the screen (B4b). */
+.location-bar-settled > span {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.location-bar-settled .location-link {
+  flex-shrink: 0;
+}
+
+/* "Within 25 mi", "Near 64127" and "Change" need 292 px at 320 wide, and
+   the pin is only a picture of the words beside it. */
+@media (max-width: 359px) {
+  .location-bar-settled > svg {
+    display: none;
+  }
+}
+
+/* The row is 44 px tall with the select in it. Without one ("No distances")
+   it is only as tall as its words, and "Change" takes its 44 px from the room
+   around the row, as "Retry" does in the count's line. */
+.location-bar-settled .location-link {
+  position: relative;
+  white-space: nowrap;
+}
+
+.location-bar-settled .radius-select ~ .location-link {
+  min-height: 44px;
+}
+
+.location-bar-settled .location-link::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: -8px;
+  bottom: -8px;
 }
 
 .location-ask {
@@ -923,7 +1346,7 @@ body {
 }
 
 .location-primary {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border: none;
   border-radius: 999px;
@@ -941,7 +1364,7 @@ body {
 }
 
 .location-secondary {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -950,6 +1373,23 @@ body {
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
+  cursor: pointer;
+}
+
+/* "Enter a ZIP", "Skip" and "Back": answers to the question that are not the
+   one we want most, so they read as links and leave "Use my location" alone
+   filled. Still 44 px tall to tap. */
+.location-textlink {
+  min-height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -966,11 +1406,13 @@ body {
 
 .location-zip {
   width: 92px;
+  min-height: 44px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
   color: var(--text);
-  font-size: 15px;
+  /* 16 px: Safari on iPhone zooms the page in when a field under it is tapped. */
+  font-size: 16px;
   padding: 8px 10px;
 }
 
@@ -995,6 +1437,56 @@ body {
   margin: 20px 2px 10px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+}
+
+/* C5c: a group behind one button, after the first 40 places. The same row as
+   the night line's, in sentence case: it is something to press, not a label. */
+.list-group-head.group-fold-head {
+  margin: 10px 0 8px;
+  padding-top: 0;
+  border-top: 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.group-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-fold:hover {
+  background: var(--card-hover);
+}
+
+.group-chevron {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: rotate(45deg);
+}
+
+.group-fold[aria-expanded="true"] .group-chevron {
+  margin-top: 4px;
+  transform: rotate(-135deg);
 }
 
 .badge-phone {
@@ -1142,13 +1634,15 @@ body {
   align-items: center;
   gap: 3px;
   margin-left: 6px;
-  color: #e06666;
+  color: var(--warn-text);
   font-size: 11px;
   font-weight: 700;
 }
 
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
+/* One class more than Leaflet's own stylesheet, which is read after this one
+   and would keep the popup white (and its grey words unreadable) in the dark. */
+.leaflet-popup .leaflet-popup-content-wrapper,
+.leaflet-popup .leaflet-popup-tip {
   background: var(--card);
   color: var(--text);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
@@ -1322,6 +1816,48 @@ body {
 
 .empty-state p {
   margin: 10px 0;
+}
+
+/* The top of the list when the filters leave nothing to walk to: a sentence
+   and the buttons that fix it. Over the empty state's own centring. */
+.list-lead {
+  margin: 12px 14px 0;
+  padding: 0;
+  text-align: left;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.list-lead-text {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.list-lead-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list-lead-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.list-lead-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
 }
 
 /* ---------- A list that couldn't be refreshed, or couldn't be loaded ---------- */
@@ -1667,6 +2203,42 @@ body {
   opacity: 0.85;
 }
 
+/* "Something wrong here?": the last line of the details, quiet until asked. */
+.report {
+  margin-top: 8px;
+}
+
+.report-open {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.report-status {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.report-status:not(:empty) {
+  padding: 12px 0;
+}
+
+.report-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  scroll-margin-bottom: 20px;
+}
+
 /* The bus costs money again: said under Directions, before the route opens. */
 .sheet-fare {
   margin: 0 0 8px;
@@ -1764,13 +2336,15 @@ body {
     display: none;
   }
 
-  .header-action-label {
-    display: none;
+  /* "Start over" keeps its words on a phone: a bare refresh icon did not say
+     it wipes what the browser saved. The theme button stays an icon. */
+  .header-right {
+    gap: 8px;
   }
 
-  .header-action {
-    width: 44px;
-    padding: 0;
+  .header-action:not(.header-action-icon) {
+    padding: 0 11px;
+    gap: 6px;
   }
 
   .find-column {
@@ -1907,6 +2481,22 @@ body {
   }
 }
 
+/* Under 390 px the chips give up 2 px a side, so ten of them stay in three
+   rows at 375 and 360 (B4). */
+@media (max-width: 389px) {
+  .chip {
+    padding: 8px 9px;
+  }
+}
+
+/* The title and "Start over" share 292 px at 320: a little less padding. */
+@media (max-width: 359px) {
+  .header-action:not(.header-action-icon) {
+    padding: 0 9px;
+    gap: 5px;
+  }
+}
+
 @media (max-width: 359px) {
   .crisis-strip {
     padding: 7px 8px;
@@ -1948,6 +2538,241 @@ body {
   color: #fff;
 }
 
+/* ---------- List | Map on narrow screens (B3d) ----------
+   Below 900 px the minimap is gone. The head's last row holds a two-way
+   switch, the count and the takeaway button; the Map side hides everything
+   above that row and gives the map the rest of the screen. */
+.view-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  padding: 2px 14px 0;
+}
+
+/* A calm choice between two halves, not a second filled button: the chosen
+   half is a pale tint with its words in the text colour and a 3 px accent
+   line under them. It never shrinks. */
+.view-switch {
+  display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.view-half {
+  flex-shrink: 0;
+  min-width: 60px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 -3px 0 transparent;
+}
+
+.view-half + .view-half {
+  border-left: 1px solid var(--border);
+}
+
+.view-half-on {
+  background: var(--card-hover);
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.view-row .found-count {
+  flex: 1 1 auto;
+  min-width: 72px;
+  margin-left: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* "N more" and "Show nearest first" keep their place beside the switch. The
+   basis is the slot's least width, not its words: at 360 px the second wraps
+   inside the two lines instead of pushing the takeaway button, and the cards,
+   a row down. */
+.view-row .found-count-line {
+  flex: 1 1 72px;
+  min-width: 72px;
+  font-size: 13px;
+}
+
+.view-row .found-line .location-link {
+  text-align: left;
+}
+
+/* An offline or failed-request line runs long: it takes the row under the
+   switch and the takeaway button, as wide as the page, in its two lines. */
+.view-row .found-count-long {
+  flex: 1 1 100%;
+  order: 3;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.view-row .takeaway-button {
+  flex-shrink: 0;
+  margin-left: auto;
+  min-height: 44px;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.view-row-map {
+  padding-bottom: 6px;
+}
+
+.find-controls-away {
+  display: none;
+}
+
+/* The Map side: nothing scrolls, the map takes what the head leaves, down to
+   the bottom nav (or the screen's bottom where there is none). */
+.find-column.find-column-map {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.find-column-map .find-head {
+  flex-shrink: 0;
+  padding-bottom: 0;
+}
+
+.phone-map {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.phone-map > .leaflet-container {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Over the map's bottom edge, above the attribution (which stays readable). */
+.map-gap {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  z-index: 1001;
+  min-height: 44px;
+  max-width: calc(100% - 20px);
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+/* Nothing to draw: the one thing on the map, in the middle of it. */
+.map-gap-alone {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+@media (max-width: 768px) {
+  /* The nav is fixed and 61 px tall (60 and its top border) plus the home bar. */
+  .find-column.find-column-map {
+    padding-bottom: calc(61px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Narrow phones save width in the gaps and the halves' padding; the switch
+   itself never shrinks. */
+@media (max-width: 389px) {
+  .view-row {
+    column-gap: 8px;
+  }
+
+  .view-half {
+    padding: 0 9px;
+  }
+}
+
+@media (max-width: 359px) {
+  .view-row {
+    column-gap: 6px;
+  }
+
+  /* "Take list" drops its icon and "138 open now" reads "138 open", under a
+     switch that already says "Open now". */
+  .takeaway-short svg,
+  .count-now {
+    display: none;
+  }
+}
+
+/* Call, Directions and Details in a map popup, side by side. */
+.popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.leaflet-popup .popup-actions .popup-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* On a phone the map is as short as the screen leaves it, so a long popup
+   scrolls its words (never its buttons) inside what the map has room for. */
+@media (max-width: 900px) {
+  .leaflet-popup .popup-actions .popup-action {
+    min-height: 44px;
+  }
+
+  .popup-info {
+    max-height: max(120px, calc(100vh - 360px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .popup-cluster-list {
+    max-height: max(140px, calc(100vh - 360px));
+  }
+
+  .popup-cluster-list .popup-info {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 .takeaway {
   min-height: 100vh;
   background: var(--bg);
@@ -1966,6 +2791,42 @@ body {
 .takeaway-hint {
   color: var(--muted);
   font-size: 13px;
+}
+
+/* What "Copy as text" says, on a row of its own under the buttons. Empty, it
+   stays in the page for screen readers and gives its row gap back. */
+.takeaway-copied {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.takeaway-copied:empty {
+  margin-top: -12px;
+}
+
+.takeaway-byhand {
+  order: 1;
+  flex-basis: 100%;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.takeaway-byhand textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.45;
 }
 
 .takeaway-page {
@@ -2119,6 +2980,8 @@ body {
   /* Ink and coin-operated printers: black on white, no chrome, nothing that
      only reads in colour. */
   .takeaway-bar,
+  .takeaway-copy,
+  .bed-row,
   .crisis-strip,
   .header,
   .bottom-nav {
@@ -2225,4 +3088,143 @@ body {
 
 .admin-app .header-action {
   text-decoration: none;
+}
+
+/* ---------- Short screens: under 600 px tall (B4c) ----------
+   An iPhone in a Safari tab shows about 375x553 of page, and the bars above
+   and below the list take 49 px each instead of 65 and 59: a 2 px edge round
+   44 px targets (the header's buttons, the crisis numbers) is enough. The
+   view row gets a little air under it, so the first card does not touch the
+   switch. The same two rules are in public/index.html for the numbers
+   painted before the app starts. Last in the file so it wins over the
+   per-width padding above. */
+@media (max-height: 599px) {
+  .header,
+  .crisis-strip {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .view-row {
+    margin-bottom: 4px;
+  }
+
+  /* The badge above the name, by CSS alone: the DOM still reads the name
+     first, so a screen reader says it before the badge. The card becomes a
+     column for that; its rows keep their order and their own spacing. */
+  .resource-item {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .resource-item .badge-row {
+    order: -1;
+    margin: 0 0 10px;
+  }
+}
+
+/* ---------- A phone on its side (B4b) ----------
+   667x375 and 740x360 have room for neither the List/Map switch nor a card
+   with a header over a crisis strip over a 61 px nav. So the header and the
+   strip share one 49 px row (two columns of a grid on .App: the header as
+   wide as its words, the strip the rest), and each nav button puts its icon
+   beside its word (45 px, not 61). The 480 px floor keeps this off an upright
+   phone whose page shrank to about 360x320 for the keyboard: there the row
+   would run past the screen's edge. 844x390 has no bottom nav (it stops at
+   768 px) and needs no rule. The first two rules are also in public/index.html
+   for the numbers painted before the app starts. */
+@media (min-width: 480px) and (max-width: 768px) and (max-height: 480px) and (orientation: landscape) {
+  .App {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .App > * {
+    grid-column: 1 / -1;
+  }
+
+  .App > .header {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .App > .crisis-strip {
+    grid-column: 2;
+    grid-row: 1;
+    padding-left: 6px;
+    padding-right: 8px;
+  }
+
+  /* The title and "Start over" stand side by side with no room to share
+     out, so 6 px keeps them apart. */
+  .header {
+    padding-left: 10px;
+    padding-right: 6px;
+    column-gap: 6px;
+  }
+
+  /* The row holds at 640 px wide (a common Android phone on its side);
+     under about 633 px the four numbers wrap to a second line, as they do
+     stacked, and nothing is cut. */
+  .crisis-more {
+    padding: 0 6px;
+  }
+
+  /* "N more" opened: the list is a panel over the page from the row's foot
+     to the nav, as wide as the screen and scrolling in itself, so it does not
+     push the head and the cards 190 px down (a short screen has none to
+     spare). The "Hide" button stays in the row above it. */
+  .App {
+    position: relative;
+  }
+
+  .crisis-all {
+    position: absolute;
+    left: 0;
+    right: 0;
+    margin: 3px 0 0;
+    padding: 0 14px 8px;
+    max-height: calc(100vh - 106px);
+    max-height: calc(100dvh - 106px);
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
+    z-index: 1100;
+  }
+
+  .find-column {
+    padding-bottom: 60px;
+  }
+
+  .find-column.find-column-map {
+    padding-bottom: calc(45px + env(safe-area-inset-bottom));
+  }
+
+  .bottom-nav button {
+    flex-direction: row;
+    min-height: 44px;
+    gap: 8px;
+  }
+}
+
+/* ---------- Larger text (B4b) ----------
+   The type is in px, so only a phone's own text-size setting (or zoom) makes
+   it bigger. Checked by multiplying every font size by 1.3 (e2e/checks/b4b.py).
+   At 320 px wide the title and the "Start over" button no longer fit side by
+   side, and the button's two lines touched the title: the button goes to a
+   row of its own. Unchanged at every size where they fit. The search box's
+   hint is cut at the box's end with an ellipsis, not mid-letter. */
+.header {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.header-right {
+  margin-left: auto;
+}
+
+.search-input {
+  min-width: 0;
+  text-overflow: ellipsis;
 }

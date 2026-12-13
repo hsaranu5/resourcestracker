@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { openStatus, organizationLine, offersLine, confirmNote, TRANSIT_NOTICE } from '../lib';
+import { openStatus, organizationLine, offersLine, confirmNote, addressLine, TRANSIT_NOTICE } from '../lib';
 import { printedLines, callOrText } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
+import { HOURS_CHANGE } from '../takeawayText';
+import CopyList from './CopyList';
 
 // How many Letter pages a list of n places prints on, with the half-inch
 // margins App.css sets: about four entries to a page, and the crisis footer
@@ -49,6 +51,8 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
       <div className="takeaway">
         <div className="takeaway-bar">
           <button className="location-secondary" onClick={onBack}>← Back to the list</button>
+          {/* The warning is about paper; text costs nothing. */}
+          <CopyList resources={resources} crisisLines={crisisLines} />
         </div>
         <div className="takeaway-page">
           <h1>That would print everything</h1>
@@ -93,6 +97,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
         >
           Print this page
         </button>
+        <CopyList resources={resources} crisisLines={crisisLines} />
         <span className="takeaway-hint">Or take a photo of the screen.</span>
       </div>
 
@@ -122,14 +127,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
                   {organizationLine(r) && <p className="takeaway-org">{organizationLine(r)}</p>}
                   <p className="takeaway-offers">{offersLine(r)}</p>
                   {r.phone && <p className="takeaway-phone">{r.phone}</p>}
-                  {r.address && (
-                    <p>
-                      {r.address}
-                      {r.city ? `, ${r.city}` : ''}
-                      {r.state ? `, ${r.state}` : ''}
-                      {r.zip_code ? ` ${r.zip_code}` : ''}
-                    </p>
-                  )}
+                  {r.address && <p>{addressLine(r)}</p>}
                   {!r.address && <p className="takeaway-note">Phone or text only — no walk-in location.</p>}
                   {r.hours && <p>Hours: {r.hours}</p>}
                   <StatusLine resource={r} />
@@ -166,9 +164,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
             })}
           </ul>
           <p className="takeaway-note">{TRANSIT_NOTICE}</p>
-          <p className="takeaway-note">
-            Hours change. If a number is listed, call before you travel.
-          </p>
+          <p className="takeaway-note">{HOURS_CHANGE}</p>
         </section>
       </div>
     </div>

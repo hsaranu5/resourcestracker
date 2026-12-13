@@ -20,7 +20,8 @@ const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`
 const KIND_LABELS = {
   visit: 'Visits', tab: 'Tab changes', category: 'Category filters', search: 'Searches', open: 'Resources selected',
   detail: 'Details opened', pin: 'Map pins tapped', call: 'Calls', directions: 'Directions', website: 'Website visits', crisis: 'Crisis line calls',
-  event_call: 'Event calls', event_directions: 'Event directions', print: 'Printouts', location: 'Location answers'
+  event_call: 'Event calls', event_directions: 'Event directions', print: 'Printouts', copy: 'Lists copied', location: 'Location answers',
+  report: 'Reports of something wrong'
 };
 
 const Tile = ({ label, value, note }) => (
@@ -155,6 +156,7 @@ const PinFunnel = ({ n, m }) => (
 );
 
 const plain = (rows) => rows.map((r) => ({ key: r.label, name: r.label, values: [r.n] }));
+const REASONS = { closed: 'It was closed', phone: 'The phone number is wrong', moved: 'It moved or is gone' };
 const resourceName = (r) => r.name || `Resource #${r.id} (removed)`;
 
 /**
@@ -266,6 +268,15 @@ const UsagePage = ({ onExpired }) => {
           </Suspense>
 
           <div className="adm-rank-grid">
+            <Ranked
+              title="Reported as wrong"
+              note="From &quot;Something wrong here?&quot; in a place's details, newest first. Some will be mistaken: check before changing a listing."
+              heads={['Place', 'Visits', 'Last']}
+              rows={(data.reports || []).map((r) => ({
+                key: `${r.id}:${r.reason}`, name: resourceName(r), sub: REASONS[r.reason] || r.reason, values: [r.n, shortDay(r.last)]
+              }))}
+              empty="Nothing reported"
+            />
             <Ranked title="Categories" note="Filter chips tapped" heads={['Category', 'Taps']} rows={plain(data.categories)} />
             <Ranked
               title="Resources opened"

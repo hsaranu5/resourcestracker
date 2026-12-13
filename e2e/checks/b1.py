@@ -1,7 +1,7 @@
 """Group B, first paint: grey rows while a list loads (B1a), and the crisis
 numbers that stand before anything has loaded (B1b to B1h)."""
 import re
-from harness import check, ncards, pause, rect, FIXTURE
+from harness import check, nall, ncards, pause, rect, FIXTURE
 
 RESOURCES = re.compile(r'/api/resources(\?|$)')
 COMMUNITY = re.compile(r'/api/community/(events|posts)(\?|$)')
@@ -33,7 +33,9 @@ def visible_text(page):
 @check('B1a a list delayed 3 s shows grey rows as tall as a real card, and never "No resources match"', live=False)
 def skeleton_rows(h):
     for phone, size in ((True, (390, 664)), (False, (1280, 800))):
-        with h.session(phone=phone, viewport=size) as s:
+        # A fixed time: which 40 cards are drawn first, and so whether a plain
+        # one is among them, follows what is open now.
+        with h.session(phone=phone, viewport=size, clock='2026-12-14T16:00:00+00:00') as s:
             held = hold(s, RESOURCES)
             page = s.open(wait='.skeleton-row')
             seen = []
@@ -294,7 +296,7 @@ def early_request_fails(h):
         assert len(seen) == 1 and 'No resources match' not in page.locator('body').inner_text()
         page.locator('.list-error').get_by_role('button', name='Retry').tap()
         page.wait_for_selector('.resource-item', timeout=15000)
-        assert ncards(page) == 267 and len(seen) == 2, (ncards(page), seen)
+        assert nall(page) == 267 and len(seen) == 2, (ncards(page), seen)
 
 
 @check('B1f with JavaScript off the page shows the three numbers and the 211 sentence', live=False)

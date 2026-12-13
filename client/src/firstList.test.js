@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import axios from 'axios';
 import App from './App';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -30,7 +31,7 @@ test("the first load takes the page's own request and sends none", async () => {
   window.firstList = Promise.resolve(fixture);
   const { container } = render(<App />);
   await settle();
-  expect(container.querySelectorAll('.resource-item').length).toBe(267);
+  expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
   expect(listRequests()).toBe(0);
   // Used once: it is gone, so nothing later can be handed an old answer.
   expect(window.firstList).toBeNull();
@@ -39,7 +40,7 @@ test("the first load takes the page's own request and sends none", async () => {
 test('without one (an old browser, a test, /admin) the app asks itself', async () => {
   const { container } = render(<App />);
   await settle();
-  expect(container.querySelectorAll('.resource-item').length).toBe(267);
+  expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
   expect(listRequests()).toBe(1);
 });
 
@@ -55,5 +56,5 @@ test("when the page's request fails the app shows its own error, and Retry sends
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await settle();
   expect(listRequests()).toBe(1);
-  expect(container.querySelectorAll('.resource-item').length).toBe(267);
+  expect(showAll(container).querySelectorAll('.resource-item').length).toBe(267);
 });

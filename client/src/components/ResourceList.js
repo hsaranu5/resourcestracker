@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../icons';
 import {
   categoryOf, googleMapsUrl, organizationLine, eligibilityNote, confirmNote, isFindable, addressesInHours, telHref
@@ -7,6 +7,10 @@ import { useOpenStatus } from '../clock';
 import { textAction } from '../crisis';
 import { isPhone } from '../device';
 import { track } from '../usage';
+import { OUTSIDE, offerLabel } from '../empty';
+import { NOTHING_OPEN, closedLabel } from '../openNow';
+import { STEP, useListWindow, moreLabel } from '../listWindow';
+import { BED_HEAD, ANSWERING_HEAD, SEE_WHO, OPENED_LEAD, OPENED_ACTION } from '../night';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
 const OPENS = /(?:· |: )opens /;
@@ -50,6 +54,65 @@ export const VerifiedWarning = ({ resource, className = 'badge badge-warn' }) =>
 /** Nowhere to walk in: a phone or text line, useful from anywhere, or a place that gives its address by phone. */
 export const isPhoneOnly = (r) => !isFindable(r);
 
+/**
+ * Under Shelter (B3h): one row of two phone links above everything, the
+ * hotline that finds a bed and 211 for when it doesn't answer (bed.js). The
+ * numbers are text, so a library computer can read them off.
+ */
+export const BedRow = ({ links }) => {
+  if (!links || links.length === 0) return null;
+  return (
+    <div className="bed-row" role="group" aria-label="Call for a shelter bed">
+      {links.map((link) => (
+        <a
+          key={link.key}
+          className={`bed-link bed-${link.key}`}
+          href={link.href}
+          onClick={() => track('call', { label: String(link.id) })}
+        >
+          <span className="bed-label">
+            {link.prefix && <span className="bed-prefix">{link.prefix}</span>}
+            {link.label}
+          </span>{' '}
+          <span className="bed-number">{link.number}</span>
+        </a>
+      ))}
+    </div>
+  );
+};
+
+/**
+ * What stands at the top of the list when the filters leave nothing to walk
+ * to (empty.js leadFor): the sentence, the wider radius that has a match, and
+ * Clear filters; or, outside the area, "Show all places" and "Enter a ZIP".
+ * Phone lines follow it, because they answer from anywhere. With nothing at
+ * all left it is the empty state.
+ */
+export const ListLead = ({ lead, onOffer, onClear, onShowAll, onEnterZip }) => {
+  if (!lead) return null;
+  return (
+    <div className={`list-lead ${lead.empty ? 'empty-state' : ''}`}>
+      {lead.kind === 'outside' && <p className="list-lead-text">{OUTSIDE}</p>}
+      {lead.kind === 'none' && <p className="list-lead-text">{lead.sentence}</p>}
+      <div className="list-lead-buttons">
+        {lead.kind === 'outside' ? (
+          <>
+            <button className="list-lead-button list-lead-primary" onClick={onShowAll}>Show all places</button>
+            <button className="list-lead-button" onClick={onEnterZip}>Enter a ZIP</button>
+          </>
+        ) : (
+          <>
+            {lead.offer && (
+              <button className="list-lead-button list-lead-primary" onClick={onOffer}>{offerLabel(lead.offer)}</button>
+            )}
+            {lead.kind === 'none' && <button className="list-lead-button" onClick={onClear}>Clear filters</button>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ResourceList = ({
   resources,
   onSelectResource,
@@ -58,26 +121,31 @@ const ResourceList = ({
   showDistance = true,
   selectedForPrint,
   onTogglePrint,
-  askCost
+  askCost,
+  // With "Open now" on (B3c): `resources` are the shown places; these are the
+  // call-first ones (null with the switch off), how many closed ones are
+  // hidden, and what the first sentence and the last button do.
+  callFirst = null,
+  closedCount = 0,
+  nothingOpen = false,
+  // With a location set and the three closest places closed (B3f): the row
+  // above the cards, and what its button does.
+  closestClosed = false,
+  // With no walk-in place open (B3g): the line, its cards, whether a place has
+  // opened since it was worked out, and what the tap on that does.
+  night = null,
+  nightStale = false,
+  onNightUpdate,
+  onShowOpen,
+  onShowClosed,
+  listRef,
+  // The cards are drawn 40 at a time (C5a, listWindow.js): the question they
+  // answer (another one starts at 40 again) and the box that scrolls them.
+  resetKey = '',
+  scrollerRef = null
 }) => {
   const itemRefs = useRef({});
-
-  // Tapping a pin on the map brings its card into view here — the mirror of
-  // a list click flying the map to the pin.
-  useEffect(() => {
-    if (selectedResource?.id != null) {
-      itemRefs.current[selectedResource.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [selectedResource]);
-
-  if (resources.length === 0) {
-    return (
-      <div className="empty-state">
-        <p>No resources match</p>
-        <p style={{ fontSize: '12px' }}>Try a wider radius or another category.</p>
-      </div>
-    );
-  }
+  const [nightOpen, setNightOpen] = useState(false);
 
   // Phone and text lines have no distance, so a distance-sorted list dumps
   // them at the bottom looking like the least relevant results. They are not —
@@ -85,7 +153,67 @@ const ResourceList = ({
   // A walk-in place whose coordinates we lack is not one of them: it stays in
   // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
-  const phoneOnly = resources.filter(isPhoneOnly);
+  const { count, left, buttonRef, grow, reach } = useListWindow({ total: placed.length, resetKey, scrollerRef });
+  const later = callFirst || [];
+  // The call-first group holds both kinds, places you can go to first.
+  const laterPlaced = later.filter((r) => !isPhoneOnly(r));
+  const laterPhone = later.filter(isPhoneOnly);
+
+  // With more places than the first 40, the two groups stand right after those
+  // 40 as buttons that open them in place (C5c): after the whole list they
+  // would move away with every 40 cards that load. With fewer they are drawn
+  // open, as there a closed one could hide every match. Another question
+  // closes them again.
+  const folded = placed.length > STEP;
+  const [unfolded, setUnfolded] = useState({ key: resetKey });
+  if (unfolded.key !== resetKey) setUnfolded({ key: resetKey });
+  const isUnfolded = (group) => unfolded.key === resetKey && Boolean(unfolded[group]);
+  const toggleGroup = (group) => setUnfolded((was) => ({ ...was, [group]: !was[group] }));
+
+  // Tapping a pin on the map brings its card into view here — the mirror of
+  // a list click flying the map to the pin. A card past the drawn ones, or in
+  // a folded group (the small map draws the call-first places too), is drawn
+  // first, and scrolled to once it is there.
+  const wanted = useRef(null);
+  useEffect(() => { wanted.current = selectedResource?.id ?? null; }, [selectedResource]);
+  useEffect(() => {
+    const id = wanted.current;
+    if (id == null) return;
+    const el = itemRefs.current[id];
+    const index = el ? -1 : placed.findIndex((r) => r.id === id);
+    if (index >= count) { reach(index); return; }
+    if (!el && folded && !isUnfolded('later') && later.some((r) => r.id === id)) { toggleGroup('later'); return; }
+    wanted.current = null;
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are only looked through, at a tap or a step
+  }, [selectedResource, count, unfolded]);
+
+  // The button's press draws cards where the button was, so a keyboard goes on
+  // from the first of them.
+  const firstNew = useRef(null);
+  const showMore = () => {
+    firstNew.current = placed[count] ? placed[count].id : null;
+    grow();
+  };
+  useLayoutEffect(() => {
+    const el = firstNew.current == null ? null : itemRefs.current[firstNew.current];
+    firstNew.current = null;
+    const control = el && el.querySelector('input, a, button');
+    if (control) control.focus({ preventScroll: true });
+  }, [count]);
+
+  // The line leaves with its filters; when it comes back it starts closed.
+  useEffect(() => { if (!night) setNightOpen(false); }, [night]);
+
+  // Nothing at all: the lead above the list (ListLead) says why and what to do.
+  if (resources.length === 0 && later.length === 0 && closedCount === 0) return null;
+
+  // The cards the night line has opened move up under it, they are not shown
+  // twice: the phone-only block below leaves them out.
+  const moved = night && nightOpen
+    ? new Set([...night.bed, ...night.answering].map((r) => r.id))
+    : null;
+  const phoneOnly = resources.filter((r) => isPhoneOnly(r) && !(moved && moved.has(r.id)));
 
   const card = (resource) => {
     const cat = categoryOf(resource.type);
@@ -220,17 +348,93 @@ const ResourceList = ({
     );
   };
 
-  return (
-    <div className="resource-list">
-      {placed.map(card)}
+  // A group's heading over its cards, or (folded) the heading as a button.
+  const group = (name, title, rows) => {
+    if (rows.length === 0) return null;
+    const words = `${title} (${rows.length})`;
+    if (!folded) return <><h2 className="list-group-head">{words}</h2>{rows.map(card)}</>;
+    const open = isUnfolded(name);
+    return (
+      <>
+        <h2 className="list-group-head group-fold-head">
+          <button
+            type="button"
+            className="group-fold"
+            aria-expanded={open}
+            aria-controls={`group-${name}`}
+            onClick={() => toggleGroup(name)}
+          >
+            {words}
+            <span className="group-chevron" aria-hidden="true" />
+          </button>
+        </h2>
+        {open && <div id={`group-${name}`}>{rows.map(card)}</div>}
+      </>
+    );
+  };
 
-      {phoneOnly.length > 0 && (
+  return (
+    <div className="resource-list" ref={listRef} tabIndex={listRef ? -1 : undefined}>
+      {night && (
         <>
-          <h2 className="list-group-head">
-            Call or text — no walk-in location ({phoneOnly.length})
-          </h2>
-          {phoneOnly.map(card)}
+          {nightStale ? (
+            <button type="button" className="night-line" onClick={onNightUpdate}>
+              <span className="night-sentence">{OPENED_LEAD}</span>{' '}
+              <strong className="night-action">{OPENED_ACTION}</strong>
+            </button>
+          ) : night.count > 0 ? (
+            <button
+              type="button"
+              className="night-line"
+              aria-expanded={nightOpen}
+              aria-controls="night-cards"
+              onClick={() => setNightOpen((open) => !open)}
+            >
+              <span className="night-sentence">{night.sentence}</span>{' '}
+              <strong className="night-action">
+                {SEE_WHO} ({night.count})
+                <span className="night-chevron" aria-hidden="true" />
+              </strong>
+            </button>
+          ) : (
+            <p className="night-line night-line-plain">{night.sentence}</p>
+          )}
+          {nightOpen && night.count > 0 && (
+            <div id="night-cards">
+              {night.bed.length > 0 && <h2 className="list-group-head night-head">{BED_HEAD}</h2>}
+              {night.bed.map(card)}
+              {night.answering.length > 0 && <h2 className="list-group-head night-head">{ANSWERING_HEAD}</h2>}
+              {night.answering.map(card)}
+            </div>
+          )}
         </>
+      )}
+      {closestClosed && (
+        <div className="closest-closed">
+          <p className="closest-closed-text">The 3 closest are closed.</p>
+          <button type="button" className="list-lead-button" onClick={onShowOpen}>Show open now</button>
+        </div>
+      )}
+      {nothingOpen && <p className="list-lead-text open-none">{NOTHING_OPEN}</p>}
+      {placed.slice(0, STEP).map(card)}
+      {group('phone', 'Call or text — no walk-in location', phoneOnly)}
+      {group('later', 'Check first: may be open, or by appointment', [...laterPlaced, ...laterPhone])}
+      {folded && count > STEP && (
+        <>
+          {(phoneOnly.length > 0 || later.length > 0) && <h2 className="list-group-head more-places">More places</h2>}
+          {placed.slice(STEP, count).map(card)}
+        </>
+      )}
+      {left > 0 && (
+        <button className="list-lead-button show-more" type="button" ref={buttonRef} onClick={showMore}>
+          {moreLabel(left)}
+        </button>
+      )}
+
+      {closedCount > 0 && (
+        <button className="list-lead-button show-closed" type="button" onClick={onShowClosed}>
+          {closedLabel(closedCount)}
+        </button>
       )}
     </div>
   );

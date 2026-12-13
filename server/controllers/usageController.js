@@ -13,13 +13,18 @@
  * helps the community.
  *
  * ingest must never get in the visitor's way: bad input is dropped, failures
- * are swallowed, and the reply is always 204.
+ * are swallowed, and the reply is 204.
+ *
+ * One exception: "Something wrong here?" thanks the visitor only for a report
+ * that was kept, so a batch holding a `report` gets 201 once a report row is
+ * stored and 503 in every other case (nothing valid sent, over the limit, the
+ * insert failed). A report never changes what visitors see.
  */
 
 const crypto = require('crypto');
 const db = require('../database');
 const rateLimited = require('../rateLimit');
-const { KINDS, FUNNEL_KINDS, pinFunnel } = require('../usageFunnel');
+const { KINDS, FUNNEL_KINDS, isReport, pinFunnel } = require('../usageFunnel');
 const DEVICES = new Set(['mobile', 'tablet', 'desktop']);
 
 const MAX_EVENTS = 25;
@@ -32,6 +37,7 @@ const TZ = 'America/Chicago';
 const MAX_RANGE_DAYS = 400;
 const DEFAULT_RANGE_DAYS = 30;
 const TOP = 25;
+const REPORTS_TOP = 100; // each one is something to check, so more than a ranking shows
 const EXPORT_LIMIT = 200000;
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
@@ -58,6 +64,9 @@ const clean = (raw, geo) => {
   // someone's own, not something to keep.
   if (raw.kind === 'search' && label && (/@/.test(label) || (label.match(/\d/g) || []).length >= 7)) label = null;
 
+  const ref = text(raw.ref, 100);
+  if (raw.kind === 'report' && !isReport(label, ref)) return null;
+
   const n = Number.isInteger(raw.n) && raw.n >= 0 && raw.n <= 100000 ? raw.n : null;
   const device = DEVICES.has(raw.device) ? raw.device : null;
   const src = text(raw.src, 40);
@@ -70,25 +79,28 @@ const clean = (raw, geo) => {
     geo.city,
     device,
     src && /^[\w.~-]+$/.test(src) ? src.toLowerCase() : null,
-    text(raw.ref, 100)
+    ref
   ];
 };
 
 /** POST /api/usage   body: { sid, events: [{ kind, label, n, area, device, src, ref }] } */
 const ingest = async (req, res) => {
+  const body = req.body || {};
+  const events = Array.isArray(body.events) ? body.events : [];
+  // Only a report waits for an answer that means something (see the top).
+  const dropped = events.some((e) => e && e.kind === 'report') ? 503 : 204;
   try {
-    const body = req.body || {};
     const sid = typeof body.sid === 'string' && /^[\w-]{8,64}$/.test(body.sid) ? body.sid : null;
-    if (!sid || !Array.isArray(body.events)) return res.status(204).end();
+    if (!sid) return res.status(dropped).end();
 
     const geo = {
       city: text(decodeHeader(req.get('x-vercel-ip-city')), 80),
       area: zipOf(req.get('x-vercel-ip-postal-code'))
     };
-    const rows = body.events.slice(0, MAX_EVENTS).map((e) => clean(e, geo)).filter(Boolean);
-    if (rows.length === 0) return res.status(204).end();
+    const rows = events.slice(0, MAX_EVENTS).map((e) => clean(e, geo)).filter(Boolean);
+    if (rows.length === 0) return res.status(dropped).end();
 
-    if (await rateLimited(`usage:${sha256(String(req.ip))}`, RATE_MAX, RATE_WINDOW_MS)) return res.status(204).end();
+    if (await rateLimited(`usage:${sha256(String(req.ip))}`, RATE_MAX, RATE_WINDOW_MS)) return res.status(dropped).end();
 
     // One statement for the whole batch. 9 columns per row (at defaults to now()).
     const values = rows.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
@@ -96,10 +108,11 @@ const ingest = async (req, res) => {
       `INSERT INTO usage_events (sid, kind, label, n, area, city, device, src, ref) VALUES ${values}`,
       rows.flatMap((r) => [sid, ...r])
     );
+    return res.status(rows.some(([kind]) => kind === 'report') ? 201 : dropped).end();
   } catch (err) {
     console.error('Usage ingest failed:', err.message);
+    return res.status(dropped).end();
   }
-  return res.status(204).end();
 };
 
 // --- Reports ---------------------------------------------------------------
@@ -162,7 +175,7 @@ const summary = async (req, res) => {
   try {
     const [
       [totals], daily, kinds, tabs, categories, opened, acted, searches, zeroSearches,
-      areas, areaMap, cities, devices, sources, referrers, hours, sessionRows
+      areas, areaMap, cities, devices, sources, referrers, hours, reports, sessionRows
     ] = await Promise.all([
       q(`SELECT count(*) FILTER (WHERE e.kind = 'visit') AS visits,
                 count(DISTINCT e.sid) AS sessions,
@@ -209,6 +222,15 @@ const summary = async (req, res) => {
       bySessions('ref', 'visit'),
       q(`SELECT extract(hour FROM e.at AT TIME ZONE '${TZ}')::int AS hour, count(*) AS visits
            FROM usage_events e WHERE ${IN_RANGE} AND e.kind = 'visit' GROUP BY 1 ORDER BY 1`),
+      // "Something wrong here?": how many visits said the same of a place, and
+      // the last day one did, newest first. Never the session ids themselves.
+      q(`SELECT e.label AS id, r.name, e.ref AS reason, count(DISTINCT e.sid) AS n,
+                to_char(max(e.at) AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS last
+           FROM usage_events e
+           LEFT JOIN resources r ON r.id::text = e.label
+          WHERE ${IN_RANGE} AND e.kind = 'report'
+          GROUP BY e.label, r.name, e.ref
+          ORDER BY max(e.at) DESC, e.label, e.ref LIMIT ${REPORTS_TOP}`),
       // One row per session for the phone map test (usageFunnel.js): its
       // device, which only the visit row carries, and which places it opened,
       // pinned or acted on. Order inside a session is not used. The kinds are
@@ -249,6 +271,7 @@ const summary = async (req, res) => {
       devices,
       sources,
       referrers,
+      reports,
       // n: phone sessions that opened a place; m: those that went from a map
       // pin to details, a call or directions on the same place.
       pinFunnel: pinFunnel(sessionRows),

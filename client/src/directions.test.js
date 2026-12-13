@@ -13,6 +13,7 @@ import EventsList from './components/EventsList';
 import { PopupResource } from './components/MapView';
 import { isFindable, googleMapsUrl, addressesInHours, buildZipCentroids, learnServices } from './lib';
 import fixture from './__fixtures__/resources.live.json';
+import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -65,7 +66,7 @@ describe('Directions', () => {
       if (isFindable(r)) expect(url).toContain('travelmode=transit');
       else expect([r.name, url]).toEqual([r.name, null]);
     }
-    const container = list(fixture);
+    const container = showAll(list(fixture));
     const links = mapLinks(container);
     expect(links.length).toBe(fixture.filter(isFindable).length - 1); // Divine Mercy has two addresses
     for (const a of links) expect(a.getAttribute('href')).toContain('travelmode=transit');
@@ -198,7 +199,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     }));
   });
 
-  const names = (container) => [...container.querySelectorAll('.resource-item h3')].map((h) => h.textContent);
+  const names = (container) => [...showAll(container).querySelectorAll('.resource-item h3')].map((h) => h.textContent);
   const found = (container) => Number(/(\d+) found/.exec(container.querySelector('.found-count').textContent)[1]);
 
   const withZip = async (zip) => {
@@ -207,7 +208,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enter a ZIP' }));
     fireEvent.change(view.container.querySelector('#zip-input'), { target: { value: zip } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this ZIP' }));
-    fireEvent.click(screen.getByRole('button', { name: '1 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '1' } });
     return view.container;
   };
 
@@ -220,7 +221,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     const view = render(<App />);
     await screen.findByText('267 found');
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Use my location' })); });
-    fireEvent.click(screen.getByRole('button', { name: '1 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '1' } });
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: original });
     return view.container;
   };
@@ -258,7 +259,7 @@ describe('the radius, for a place known only by its ZIP', () => {
     // so the three stand alone above the phone lines.
     expect(check()).toBe(-1);
     // At 3 miles there are places with a distance, and the three come after the last of them.
-    fireEvent.click(screen.getByRole('button', { name: '3 mi' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'How far to look' }), { target: { value: '3' } });
     expect(check()).toBeGreaterThanOrEqual(3);
   });
 

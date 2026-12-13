@@ -104,7 +104,10 @@ class Session:
                 body=json.dumps({'count': len(posts), 'posts': posts})))
 
         self.page = self.ctx.new_page()
-        self.page.on('console', lambda m: self.console_errors.append(m.text) if m.type == 'error' else None)
+        # The usage POST is aborted above, and Chromium logs that as an error: it
+        # is ours, not the page's. Any other failed request still counts.
+        self.page.on('console', lambda m: self.console_errors.append(f"{m.text} {m.location.get('url', '')}".strip())
+                     if m.type == 'error' and '/api/usage' not in m.location.get('url', '') else None)
         self.page.on('pageerror', lambda e: self.console_errors.append(str(e)))
         if clock:
             # Date only: timers keep running, so the app behaves as usual.
@@ -190,6 +193,42 @@ def card(page, name):
     """Locator for the card whose title is exactly `name`."""
     return page.locator('.resource-item').filter(
         has=page.locator('h3', has_text=re.compile('^' + re.escape(name) + '$')))
+
+
+def search(page, text):
+    """Type into the search box and wait for the list, which follows the box (C5a)."""
+    page.locator('.search-input').fill(text)
+    page.wait_for_timeout(300)
+
+
+def find_card(page, name, words=None):
+    """The card named `name`, reached through the search box: the list draws 40
+    places at a time (C5a), so a place past them isn't in the page. Asserts it
+    is there, so a check for something missing from a card can't pass without it."""
+    search(page, words or name)
+    found = card(page, name)
+    assert found.count() == 1, f'{name}: {found.count()} cards'
+    return found
+
+
+def show_all(page):
+    """Draw every place (C5a): press "Show N more places" until it is gone, and
+    open the groups that stand folded after the first 40 (C5c). The
+    press is made in the page: a tap or a scroll would count as the visitor
+    using the list, which holds updates back (A4d, C5a)."""
+    for _ in range(40):
+        if not page.evaluate("(() => { const b = document.querySelector('.show-more'); if (b) b.click(); return Boolean(b); })()"):
+            page.evaluate("document.querySelectorAll('.group-fold[aria-expanded=\"false\"]').forEach(b => b.click())")
+            page.wait_for_timeout(20)
+            return
+        page.wait_for_timeout(20)
+    raise AssertionError('"Show more places" never went away')
+
+
+def nall(page):
+    """How many cards the whole list has, drawn or not."""
+    show_all(page)
+    return ncards(page)
 
 
 def set_zip(page, zip_code='64127'):
