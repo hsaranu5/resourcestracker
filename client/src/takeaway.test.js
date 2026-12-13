@@ -40,8 +40,9 @@ describe('every tick goes along', () => {
     const food = fixture.filter((r) => r.type === 'food').sort((a, b) => a.name.localeCompare(b.name))[0];
     const shelter = fixture.filter((r) => r.type === 'shelter').sort((a, b) => a.name.localeCompare(b.name))[0];
     tick(food.name);
+    expect(screen.getByRole('checkbox', { name: `Added: ${food.name}, on the printed list` }).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Shelter' }));
-    expect(screen.queryByRole('checkbox', { name: `Add ${food.name} to the printed list` })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: `Added: ${food.name}, on the printed list` })).toBeNull();
     tick(shelter.name);
     // A search that matches neither changes nothing either.
     fireEvent.change(container.querySelector('.search-input, input[type="search"], .search input'), { target: { value: 'zzzz' } });
@@ -51,6 +52,20 @@ describe('every tick goes along', () => {
     const names = [...container.querySelectorAll('.takeaway-list li h2')].map((h) => h.textContent);
     expect(names).toEqual([food.name, shelter.name].sort((a, b) => a.localeCompare(b)));
     expect(container.querySelector('.takeaway-head').textContent).toContain('2 places');
+  });
+
+  test('a click on the word under the box ticks the place, and neither picks the card nor opens it', async () => {
+    const { container } = render(<App />);
+    await screen.findByText('267 found');
+    const card = container.querySelector('.resource-item');
+    fireEvent.click(card.querySelector('.card-tick-word'));
+    expect(card.querySelector('.print-check').checked).toBe(true);
+    expect(card.querySelector('.card-tick-word').textContent).toBe('Added');
+    expect(container.querySelector('.resource-item.selected')).toBeNull();
+    expect(document.querySelector('.sheet')).toBeNull();
+    fireEvent.click(card.querySelector('.card-tick-word'));
+    expect(card.querySelector('.print-check').checked).toBe(false);
+    expect(card.querySelector('.card-tick-word').textContent).toBe('Add');
   });
 
   test('with nothing ticked the takeaway is what the list shows', async () => {

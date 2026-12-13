@@ -32,6 +32,9 @@ const bringIntoView = (el, box, atOnce) => {
   el.scrollIntoView({ behavior: far ? 'auto' : 'smooth', block: 'nearest' });
 };
 
+// A tick's name starts with the word under its box (D2b).
+const tickName = (name, ticked) => (ticked ? `Added: ${name}, on the printed list` : `Add ${name} to the printed list`);
+
 const zipOf = (r) => (r.zip_code || '').trim().slice(0, 5);
 
 /**
@@ -294,6 +297,7 @@ const ResourceList = ({
     // Hours that name a second address: one Directions link would send some
     // visitors to the wrong one. The sheet has a link for each.
     const twoAddresses = Boolean(addressesInHours(resource));
+    const ticked = Boolean(selectedForPrint?.has(resource.id));
     const tel = telHref(resource.phone);
     // A crisis line that takes texts. Safe Place has no number to call: its
     // link says what to send, so the record's own "Text 4HELP" line goes. The
@@ -310,15 +314,19 @@ const ResourceList = ({
         onClick={() => onSelectResource(resource)}
       >
         <div className="resource-top">
+          {/* The box with its word under it. A tap anywhere on the 44 px label
+              ticks the place and leaves the card alone (D2b). */}
           {onTogglePrint && (
-            <input
-              type="checkbox"
-              className="print-check"
-              checked={!!selectedForPrint?.has(resource.id)}
-              onClick={(e) => e.stopPropagation()}
-              onChange={() => onTogglePrint(resource.id)}
-              aria-label={`Add ${resource.name} to the printed list`}
-            />
+            <label className="card-tick" onClick={(e) => e.stopPropagation()}>
+              <input
+                type="checkbox"
+                className="print-check"
+                checked={ticked}
+                onChange={() => onTogglePrint(resource.id)}
+                aria-label={tickName(resource.name, ticked)}
+              />
+              <span className="card-tick-word" aria-hidden="true">{ticked ? 'Added' : 'Add'}</span>
+            </label>
           )}
           <span className="resource-icon" style={{ background: cat.color }}>
             <Icon name={cat.key} size={17} />

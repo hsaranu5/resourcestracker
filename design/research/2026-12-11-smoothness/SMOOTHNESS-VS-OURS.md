@@ -1646,7 +1646,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] exactly one filled action renders: Call at 390×664 with a phone's user agent, Directions at 1280×800 with a desktop one, with or without touch
   - [ ] "Add to my list" in the sheet ticks the card behind it and the "Take" count goes up by one; unticking does the reverse
   - [ ] for the 988 Lifeline at 1280×800 with a desktop user agent, no filled action and no Directions render, and its number shows as large text
-- **D2b Tap targets** (`ResourceList.js:80-87,121-123`, `App.css:725,1422,1495-1499`).
+- **D2b Tap targets** (`ResourceList.js:80-87,121-123`, `App.css:725,1422,1495-1499`). As built: the tick is a 44 × 44 px `<label>` that takes only the bare box's old 20 px column; the rest hangs into the card's padding and the gap before the icon, so the name keeps its width. The word is 11 px, muted as "Add" and in the text color as "Added". The card's actions and `.takeaway-button` are 44 px high; the crisis links, `.crisis-more` and the sheet's actions were there already (B1h, B4, D2). The sweep of every other public target, on a phone and a computer (the question, the ZIP form, the list, the crisis list, details, the report, the takeaway, the map and Community), found nothing to fix. Tests: one more in `takeaway.test.js`, `e2e/checks/d2b.py` (three).
 
   **Build.**
   - Primary actions reach 44 × 44 px: detail actions, the list card's three actions, and `.takeaway-button` (34 px today, `App.css:1499`).
