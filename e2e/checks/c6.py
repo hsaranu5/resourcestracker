@@ -14,6 +14,7 @@ def pin_tap_sends_pin(h):
         spot = page.evaluate("""()=>{
           const box=document.querySelector('.phone-map .leaflet-container').getBoundingClientRect();
           for(const m of document.querySelectorAll('.phone-map .leaflet-marker-icon')){
+            if(/^\\d+ places/.test(m.title)) continue; // one place's pin (C4d, C4e)
             const r=m.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;
             if(x>box.x+20&&x<box.right-20&&y>box.y+20&&y<box.bottom-20&&document.elementFromPoint(x,y)?.closest('.leaflet-marker-icon')) return {x,y};
           }

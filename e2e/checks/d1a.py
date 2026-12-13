@@ -131,7 +131,7 @@ def takeaway_back(h):
         leaves(page)
 
 
-@check('D1a at 390x664 Map -> Back returns to the list at its saved spot with the URL unchanged, Forward does not reopen it, the Map tap is counted once, and one more Back leaves the page; Map -> pin -> Back does the same', live=False)
+@check('D1a at 390x664 Map -> Back returns to the list at its saved spot with the URL unchanged, Forward does not reopen it, the Map tap is counted once, and one more Back leaves the page; Map -> pin -> Back closes the card, and the next Back does the same', live=False)
 def map_back(h):
     with h.session(phone=True, fixture=True, viewport=VIEW_SIZE, clock=MON_1000) as s:
         page = s.open()
@@ -172,8 +172,11 @@ def map_back(h):
         pin = page.evaluate(FREE_PIN)
         assert pin, 'no free pin'
         page.touchscreen.tap(pin['x'], pin['y'])
-        page.wait_for_selector('.leaflet-popup .popup-action')
-        assert state(page) == '{"sheet":"map"}'         # the popup has no entry of its own yet
+        page.wait_for_selector('.pin-card')
+        assert state(page) == '{"sheet":"card"}'        # an entry of its own (D1c)
+        page.go_back()
+        assert gone(page, '.pin-card') == '{"sheet":"map"}'
+        assert page.locator('.phone-map').count() == 1
         page.go_back()
         assert gone(page, '.phone-map') == 'null'
         same_page(page, url)

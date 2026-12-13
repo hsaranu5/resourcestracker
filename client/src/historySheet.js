@@ -21,8 +21,12 @@
  *  - On load, a sheet entry (a reload with a sheet open) is marked plain, so
  *    the page's first entry is always plain and the loop never leaves the site.
  *
- * The layers have an order. `card` is the pin preview card (C4a, D1c) and is
- * listed so the rules already hold for it; nothing opens it yet.
+ *  - One layer can hand its entry to another (D3, "Show on map" in a place's
+ *    details): the entry's state is replaced, so Back never meets the first
+ *    one again.
+ *
+ * The layers have an order. `card` is the pin preview card on a phone's map
+ * (C4a, D1c): Back closes it before the map.
  */
 import { useEffect, useRef } from 'react';
 
@@ -119,19 +123,38 @@ export const createSheetHistory = ({ win = window, closeLayer }) => {
   };
 
   // Opens a layer: pushes its entry (rule 1), or replaces the current entry
-  // when that is a sheet entry with nothing open on it (rule 9). Returns false
+  // when that is a sheet entry whose own layer is not open (rule 9: one left by
+  // a reload, or by a Forward, with or without the map open). Returns false
   // when it was not opened (a close is in flight): the caller then opens
   // nothing.
   const openLayer = (layer) => {
     if (!LAYERS[layer] || removing) return false;
     if (open.has(layer)) return true;            // already up: nothing to add
+    const here = canPush && started ? layerOf(history.state) : null;
+    const stale = here && !open.has(here);
     open.add(layer);
     if (!canPush || !started) return true;
     try {
-      if (open.size === 1 && layerOf(history.state)) history.replaceState({ sheet: layer }, '');
+      if (stale) history.replaceState({ sheet: layer }, '');
       else history.pushState({ sheet: layer }, '');
       entry.add(layer);
     } catch (e) { /* no entry for this one: it closes without a step back */ }
+    return true;
+  };
+
+  // `from` goes and `to` stands on its entry, with no step through history.
+  // False when nothing changed (a close is in flight, `from` is not open or
+  // `to` is).
+  const swap = (from, to) => {
+    if (!LAYERS[to] || removing || !open.has(from) || open.has(to)) return false;
+    const owned = entry.has(from);
+    dropLayer(from);
+    open.add(to);
+    if (!owned) return true;
+    try {
+      history.replaceState({ sheet: to }, '');
+      entry.add(to);
+    } catch (e) { /* as in openLayer */ }
     return true;
   };
 
@@ -160,6 +183,7 @@ export const createSheetHistory = ({ win = window, closeLayer }) => {
     start,
     stop,
     open: openLayer,
+    swap,
     close: closeLayers,
     isOpen: (layer) => open.has(layer),
     busy: () => Boolean(removing)

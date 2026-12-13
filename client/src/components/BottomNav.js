@@ -14,8 +14,9 @@ const TABS = [
   { key: 'community', label: 'Community', icon: 'calendar' }
 ];
 
-const BottomNav = ({ activeTab, onTabChange }) => (
-  <nav className="bottom-nav" aria-label="Sections">
+// `away`: the list's own bar stands in its place (ListBar.js).
+const BottomNav = ({ ref, away, activeTab, onTabChange, onBlur }) => (
+  <nav className={`bottom-nav${away ? ' bottom-nav-away' : ''}`} aria-label="Sections" ref={ref} onBlur={onBlur}>
     {TABS.map((tab) => (
       <button
         key={tab.key}

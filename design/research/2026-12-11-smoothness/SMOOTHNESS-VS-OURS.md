@@ -1401,7 +1401,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with `sessionStorage` throwing, a report is still posted and thanked; with a mocked 503, a mocked 204 and a request that never answers, the row says it didn't go through and never thanks; `node --test`: a failing insert gives 503 for a report and 204 for a `visit`
 
 **Group C — nothing resets behind your back**
-- **C1 Keep tabs mounted** (`App.js:436-496,511-515`, `EventsList.js:34-35`, `CommunityPosts.js`).
+- **C1 Keep tabs mounted** (`App.js:436-496,511-515`, `EventsList.js:34-35`, `CommunityPosts.js`). As built: `useServerList` takes `shown`; it asks only while its list is on screen and again each time it comes back, and an answer that was held back goes in while the list is away. App keeps each tab's scroll itself, because not every browser keeps it under `display: none`, and re-reads the shared clock as Community shows, so a post that expired while the device slept is gone at once. `MapView` measures itself again when shown (`invalidateSize`).
 
   **Build.**
   - Mount Community on its first visit, then keep both tabs mounted and hide the inactive one with a class that sets `display: none !important` (the `hidden` attribute loses to `.main-container { display: flex }`, `App.css:123-124`).
@@ -1423,7 +1423,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with fake time and a mocked posts response, a post expiring at 12:00 shows at 11:59, and after switching to Events, setting 12:01 and returning to Posts it is gone and one new `/community/posts` request was sent
   - [ ] with that refetch failing, it is gone too
   - [ ] with an event downtown and one in Olathe shown on the first visit, leave Community, make `/api/community/events` answer 500 and come back: both events are there under "Couldn't refresh · loaded"; with the request never answering they are there after 5 s too
-- **C2 Map keeps its view** (`App.js:243-259,436-479`, `MapView.js:88-94,201-210`).
+- **C2 Map keeps its view** (`App.js:243-259,436-479`, `MapView.js:88-94,201-210`). As built: App owns one ref, `mapKeep` (`{ view, flown }`), and `MoveMap` in `MapView.js` does every move and writes the view on `moveend`. The list is rebuilt with the same number of cards and the same groups open (`listKept`), so a card past the first 40 is there to go back to. Two things beyond the spec: a pin's position array stays the same object between renders, and an open popup stops panning the map once the map has moved for any other reason (`PopupsLeaveTheView`), because react-leaflet updates an open popup on every render and Leaflet then pans it back into view; before this a wider radius undid the visitor's drag. The checks run on a running clock, because under a fixed one Leaflet's glides never end.
 
   **Build.**
   - Save centre and zoom on `moveend` into a ref in App, not state, so a pan re-renders nothing outside the map (state would re-render all 224–267 cards on every pan: the same full-list re-render that cost 87–131 ms on filter and ZIP changes in S3 §H); pass the ref's value as the initial view when the map mounts, so the desktop's Mini↔split, the phone's List/Map switch and tab switches restore the view.
@@ -1444,7 +1444,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with a downtown Food card selected, a device fix in Olathe (Playwright `setGeolocation` 38.8814, −94.8191, then "Use my location") leaves the map centred within 1 km of that fix 1 s later (today it returns downtown), and if the card is no longer listed no card is outlined
   - [ ] with an origin set and a selected card still listed, pan the map 200 px, then widen the radius, and separately choose All: each time the map centre stays where the pan left it (± 1 px)
   - Note: baseline: today it flies back to the card
-- **C2b You are here, and a quieter map** (`MapView.js:194,201-210`, `App.js:243-259`, `App.css`). After C2.
+- **C2b You are here, and a quieter map** (`MapView.js:194,201-210`, `App.js:243-259`, `App.css`). After C2. As built: a rough device fix is named "Roughly here", as the location row says it; the button moves focus to the map, because it leaves with the press; the map is measured again by a `ResizeObserver` on its own box rather than by the divider's handler, so anything that changes its size counts; App passes the map `useSteady` handlers and a memoized `visible`.
 
   **Build.**
   - On every screen, desktop's maps included, a small dot marks the location the visitor gave, named "You are here" or "ZIP 64127" (a `divIcon` that takes no taps and no Tab stop); with none there is no dot, because downtown is only a starting view.
@@ -1458,7 +1458,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] a desktop 200 px divider drag still leaves 0 blank tiles (baseline 0, S3 §F)
   - [ ] with ZIP 64127 the Map side holds one `.origin-dot` named "ZIP 64127", within 2 px of that ZIP's centre on the map, with device location one named "You are here", and after Skip none; a tap on a pin under the dot still selects the pin
   - [ ] C2's checks still pass
-- **C3 Takeaway as overlay** (`App.js:406-420`, `TakeawayView.js`, `App.css:1622-1655`).
+- **C3 Takeaway as overlay** (`App.js:406-420`, `TakeawayView.js`, `App.css:1622-1655`). As built: Escape closes the takeaway too, as it does the details; the list's scroll is put back by hand on closing, because printing hides the page and not every browser keeps a hidden list's scroll; on paper the whole app beneath computes `display: none`, so its parts take no room rather than each computing `none` themselves, and the check looks for that; `estimatePages` did come in under for long texts, so it now lays the entries out by text length: against `page.pdf()` over 156 sets of 1 to 40 fixture places it was never under, exact for 151 and one page over for 5.
 
   **Build.**
   - The app stays mounted under the takeaway; print CSS hides everything but the takeaway.
@@ -1476,7 +1476,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with 12 places ticked, `page.pdf()` contains all 12 names and has at least `estimatePages(12) − 1` pages (not cut to the first page)
   - [ ] for the 12 fixture places with the longest printed text (name, address, hours, eligibility), the PDF has no more pages than the estimate the takeaway shows, because the estimate exists to stop someone paying for more pages than it said (`TakeawayView.js:4-10`)
   - [ ] if it does, C3 changes `estimatePages` to weigh each entry by its text length until both cases pass
-- **C4a Phone pin preview on the map** (`App.js:457-479`, `App.css:1346+`, `MapView.js:113-153,201-210`).
+- **C4a Phone pin preview on the map** (`App.js:457-479`, `App.css:1346+`, `MapView.js:113-153,201-210`). As built: the card is `components/PinCard.js`, drawn by App over the map and above its attribution, and it is simply the picked place while the Map side shows, so a pin tap never touches the list; `ClearOfCard` in `MapView.js` reads the card's own box, pans only as far as the pin needs, and does it again when the phone turns; "Back to me" steps aside with the "aren't on the map" button, because on a phone on its side it would lie under the card; a place with two addresses in its hours gets "Two addresses: see details" in place of Directions; leaving by List or Back drops the pick, so the list is found where it was, and only "Show in list" brings a place up. No popup can open at 900 px and under any more, so their rules there are gone. Until C4d a pin for several places shows the first one, so this run is not to be published without it.
 
   **Build.**
   - On the Map side of B3d's switch, a pin tap shows that place's preview card in a strip at the bottom of the screen, above the bottom nav where there is one (≤ 768 px, `App.css:1359,1433`); the list isn't scrolled.
@@ -1504,7 +1504,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] (j) a drag on the map pans it
   - [ ] (l) at 667×375 the card and the selected marker are both fully visible above the bottom nav and don't overlap
   - [ ] (k) `document.activeElement` is the card's heading after a pin tap, the pin after ×, and the listed card's Details after "Show in list", never `body`
-- **C4c Phone bottom bar** (`App.js:335-342`, `App.css:1495-1535`).
+- **C4c Phone bottom bar** (`App.js:335-342`, `App.css:1495-1535`). As built: the bar and the bottom nav are one component, `components/ListBar.js`, which keeps its own state, so the swap never draws the list again in the middle of a scroll; an IntersectionObserver watches the head, and App has it measure once more right after it puts a scroll back, so the nav isn't painted first. A browser without the observer keeps the nav. Only a keyboard's focus holds the nav; a tap on Find leaves focus there too and must not. The focus goes on to the head's takeaway button when someone scrolls up with it in the bar, and closing the takeaway gives it back to the bar's "Take N" when the bar is up. On a phone on its side the bar is 45 px tall, as the nav is, also at 844×390 where there is no nav.
 
   **Build.**
   - At ≤ 900 px a bar fixed at the screen's bottom appears on the list when `.find-head` has scrolled fully out of view; where there is a bottom nav (≤ 768 px) the bar takes its place at the same height, instead of two stacked bars taking 120 px of a small screen.
@@ -1532,7 +1532,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] every bar button is ≥ 44 px tall
   - [ ] at 360×560 scrolled to scrollTop 3000, at least 350 px of list shows (98, S17, to the nav's top at 499: 401 px) between the crisis strip's bottom and the bar's top
   - [ ] with print media emulated, the bar computes `display: none`
-- **C4d Shared-address rows in the preview** (`MapView.js:201-210`, the C4a card, `App.css`).
+- **C4d Shared-address rows in the preview** (`MapView.js:201-210`, the C4a card, `App.css`). As built: the rows are `components/PinPlaces.js`, in the box C4a's card then fills; the heading (the pin's own name, "4 places at 717 E 31st Street") stays and the rows scroll under it; closing works as C4a's card does, and a tap on the same pin lists the rows again. A filter that leaves fewer than two of them closes the rows, because the pin is then another one. Phones only: a computer's popup already lists every service, and §6 counts phones only, so its pins still record the first place.
 
   **Build.** When a pin stands for several services at one address (today a tap selects only the first, `MapView.js:208`), the card lists each one as a row (name + status, A7b's while a search is on), capped at 40 % of the viewport height and scrolling inside. A tap on such a pin, or on one of C4e's groups, records nothing, because no place has been chosen yet; the row tap shows that service in the card and records `pin` with its id, so §6 joins the later `detail` / `call` / `directions` to the right place.
 
@@ -1541,7 +1541,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] the pin tap itself sends no `pin`, and tapping the second row shows its name and sends `pin` with its id in the `/api/usage` payload
   - [ ] with more rows than fit, the card's height is ≤ 40 % of the viewport and its list scrolls
   - [ ] C4a's checks still pass
-- **C4e Group pins that would overlap** (`MapView.js:38-77,167-225`, `client/src/lib.js`, `client/src/lib.test.js`).
+- **C4e Group pins that would overlap** (`MapView.js:38-77,167-225`, `client/src/lib.js`, `client/src/lib.test.js`). As built: the tests are in `pinGroups.test.js`; the pins' key and place go by the lowest id, and their places keep the list's order. The map's closest zoom is 18, where two addresses on E 31st Street still share a pin, which lists its rows as "5 places close together". A group tap records nothing on a computer either, and its popup lists every place.
 
   **Build.**
   - A pure `groupPins(spots, project, gap = 40)` takes the spots in id order and adds each to the first group whose first pin is less than 40 px away both across and down at the current zoom (the larger of the two distances, because markers are 32 px squares: two pins 30 px apart each way are 42 px apart in a straight line and still overlap), or starts a group there.
@@ -1569,7 +1569,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] a pan changes no marker
   - [ ] every marker has a non-empty accessible name
   - Note: Earlier pin checks (C4a, C4d, C2) tap markers that hold one address.
-- **C5b Jump to a far card** (`ResourceList.js`, `App.js`, `App.css:65-68`).
+- **C5b Jump to a far card** (`ResourceList.js`, `App.js`, `App.css:65-68`). As built: `listWindow.js` holds a window of three numbers, `start`, `end` and `groupsAt`, the place of C5c's two groups, which stays put while the window grows at either end; a list of 40 or fewer is always drawn whole, and one that gets shorter under the same question never leaves an empty window. A jump is one window of 40, from 10 before the card (the first 30 cards are reached from the first). The sticky head's height depends on its width and on what it says, so `scroll-margin-top` is set on the card at the time of the scroll, from the head as it stands, not in `App.css`. "Show earlier places" is the same quiet button as "Show 40 more places" (44 px); after a press the focus goes on from the card it stood over. App now keeps the first card in view by its id, not by its number, so the layout switch redraws only the 40 around it; a card in an opened group is found again with the 40 before the groups. Tests: `client/src/listWindow.test.js`, `e2e/checks/c5b.py` (a pin tap to its far card in view: 53 ms at 4x CPU; the card under the button moves 0.5 px in Chromium and in WebKit); C5a's far-pin check now asks for at most 41 cards, where it asked for all those before.
 
   **Build.**
   - When a pin tap on desktop, or "Show in list" on any screen (C4a's card on phones), or C2's return to the same card after "Expand map" and "Back to list", targets a card outside the current window, render a 40-card window that starts 10 cards before the target, with a "Show earlier places" button at the top, instead of rendering every card from the first to the target.
@@ -1586,7 +1586,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] at 1280×800, with 120 cards shown and the 90th the first in view, "Expand map" and then "Back to list" each keep that card first in view, with at most 41 cards in the DOM
 
 **Group D — Back does what people expect**
-- **D1c Back on the phone's map** (`App.js`, `MapView.js`).
+- **D1c Back on the phone's map** (`App.js`, `historySheet.js`). As built: a pin tap on a phone's map (or the pin for several places of C4d) calls `sheets.open('card')`; another pin, or a row, swaps what the card shows and adds no entry. The close button, Escape, a tap on the empty map and a tap on a group (C4e) all call `sheets.close(['card'])`, so the card is gone a moment after the tap, as the details are, and the focus still goes back to the pin. Closing the layer clears the picked place and the rows, except while "Show in list" is bringing the place up. Rule 9 is a little wider than written above: opening a layer replaces the current entry whenever that entry's own layer is not open, not only when nothing at all is open; without it, pin, Back, Forward, pin left a dead card entry between the card and the map. A filter or a new list that takes the card's place away closes the layer too, so no Back press is dead; not while its details are being read, then it goes after them. `MapView.js` was not touched. Tests: `historySheet.test.js` (three new), `pinCard.test.js` (four new, two that now wait for the close), `e2e/checks/d1c.py` (six checks for the sequences below); `d1a.py`'s map check now expects the card's own step.
 
   **Build.** After D1a and C5b. Wire the pin card (C4a) into D1a's hook as the last layer, by the rules written there: the card closes first, then the map, and leaving the Map side by tapping Community or by rotating past 900 px closes both.
 
@@ -1607,7 +1607,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] at every step of these sequences, `history.state` holds no place id or name
   - [ ] D1a's checks still pass
   - [ ] at 820×1180, Map → pin → Details → resize to 1180×820: the details stay open; Done closes them with the split layout showing, and one Back leaves the page
-- **D1b Remember the ZIP, category and radius for the tab** (`App.js:66-69,134`, `LocationBar.js`).
+- **D1b Remember the ZIP, category and radius for the tab** (`tabKeep.js`, `App.js`, `LocationBar.js`). As built: two `sessionStorage` keys, `kc_find` (category, radius, the "Open now" switch and a ZIP with its coordinates; only what differs from a fresh page, and no key when nothing does) and `kc_ticks` (ids, read and written on phones only). Both are read back field by field and anything this file didn't write is dropped. "Skip" isn't kept either, so the question shows again. When the list first arrives, a kept tick whose place has left it since is dropped, or "Take 2" would count a place the takeaway can't show. A ZIP kept from before a reload doesn't move the focus to "Change", as one just entered does. "Start over" already cleared `sessionStorage`. Tests: `tabKeep.test.js` (eight), `e2e/checks/d1b.py` (six checks for the list below); the unit tests clear `sessionStorage` after each test.
 
   **Build.**
   - The category, radius and "Open now" go in `sessionStorage` too ("Open now" when the chip was tapped, not when it was typed; worked out again at load, with the time then); the search text doesn't (decision under §2, stage 2).
@@ -1628,7 +1628,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] with ZIP 64127 set (the radius control shows only once there is an origin, `App.js:296-299`), choose Food, "Open now" and radius 5, type "shelter", reload → ZIP 64127, Food, "Open now" and 5 are restored and the search box is empty
   - [ ] with a phone's user agent, tick 2 places, reload → "Take 2" and both places are in the takeaway, and after "Start over" none is
   - [ ] at 1280×800 with a desktop user agent, with and without touch, tick 2, reload → nothing is ticked and `sessionStorage` holds no place id
-- **D2 Dialog semantics and one main action** (`ResourceDetail.js:49-58,103-114`, `App.css:53-55,385-389`).
+- **D2 Dialog semantics and one main action** (`ResourceDetail.js:49-58,103-114`, `App.css:53-55,385-389`). As built: `dialogFocus.js` holds the takeaway's focus rules and both dialogs use it; focus starts on the place's name, and the button that was pressed is handed to `showDetail`, because Safari gives a pressed button no focus to read back. The sheet is drawn outside `.App`, which is `inert` while it is open. The scroll lock is the class `App-held`, with the scroll bar's room kept so nothing shifts. On a phone Directions stays as a second, outlined action. Two addresses are two outlined links, because which is right depends on the day. The number is said once: the "Phone" row under Details shows only a number that can't be dialled. "Done" is 44 px, and the section titles are `h3`. Baseline, on the D1b build at 390×664: three PageDowns and the wheel moved the list from 221 to 1721 px, and after "Done" nothing had the focus. Today at 1280×800 the list scrolls in `.find-column`, and in `.resource-list` only beside the expanded map; the check covers all three layouts. Tests: `detailSheet.test.js` (nine), `e2e/checks/d2.py` (six).
 
   **Build.**
   - `role=dialog aria-modal`, focus into the sheet and back to the button that opened it, and scroll lock on whichever element scrolls the list (`overflow: hidden` while the sheet is open): `.find-column` in the mini layout (`App.css:53-55`) and `.resource-list` in the split layout (`App.css:385-389`, S3 §F); a lock on `body` would do nothing.
@@ -1646,7 +1646,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] exactly one filled action renders: Call at 390×664 with a phone's user agent, Directions at 1280×800 with a desktop one, with or without touch
   - [ ] "Add to my list" in the sheet ticks the card behind it and the "Take" count goes up by one; unticking does the reverse
   - [ ] for the 988 Lifeline at 1280×800 with a desktop user agent, no filled action and no Directions render, and its number shows as large text
-- **D2b Tap targets** (`ResourceList.js:80-87,121-123`, `App.css:725,1422,1495-1499`).
+- **D2b Tap targets** (`ResourceList.js:80-87,121-123`, `App.css:725,1422,1495-1499`). As built: the tick is a 44 × 44 px `<label>` that takes only the bare box's old 20 px column; the rest hangs into the card's padding and the gap before the icon, so the name keeps its width. The word is 11 px, muted as "Add" and in the text color as "Added". The card's actions and `.takeaway-button` are 44 px high; the crisis links, `.crisis-more` and the sheet's actions were there already (B1h, B4, D2). The sweep of every other public target, on a phone and a computer (the question, the ZIP form, the list, the crisis list, details, the report, the takeaway, the map and Community), found nothing to fix. Tests: one more in `takeaway.test.js`, `e2e/checks/d2b.py` (three).
 
   **Build.**
   - Primary actions reach 44 × 44 px: detail actions, the list card's three actions, and `.takeaway-button` (34 px today, `App.css:1499`).
@@ -1659,7 +1659,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
 
   **Check:** a tap on a tick label ticks the place, changes "Add" to "Added" and opens no detail sheet; at 390×664, every detail action, each card action, `.takeaway-button`, each tick label, each `.crisis-line`, every link in the opened `.crisis-all` and `.crisis-more` has a bounding box ≥ 44 × 44 px, and a sweep of every other visible public button, link and input finds none under 24 × 24 px without that spacing; B1d's check on the opened crisis list and B4's check still pass.
 
-- **D3 Card tap opens the place on phones** (`ResourceList.js:76,80-87,121-123`, `App.js:357-364`).
+- **D3 Card tap opens the place on phones** (`ResourceList.js:76,80-87,121-123`, `App.js:357-364`). As built: a tap on the card anywhere but its buttons opens the details on a phone or tablet (≤ 900 px) and the focus goes back to the card's Details button. "Show on map" hands the details' history entry to the map (`swap` in `historySheet.js`) and opens the place's card above it; the map is built at the place, zoom 14 or the kept zoom if that is closer, and steps clear of the card without a slide, so the pin stands in the clear part of the map rather than at its exact centre. The button is also left out for a place the list no longer holds. With "Open now" on, the map leaves out the places to call first; one that "Show on map" brought there is drawn while its card is up, and the count stays the same.
 
   **Build.**
   - At ≤ 900 px a tap on the card body opens the detail sheet, recording `open` and `detail` as select and Details do today.
@@ -1679,7 +1679,7 @@ Why some checks measure element positions instead of CLS: the QA script's CLS co
   - [ ] D1a's Back check passes for a sheet opened this way
 
 **Group E — motion, small and optional for the user**
-- **E1 Motion tokens** (`App.css`, `ResourceList.js:48`, `MapView.js:49,92,105-113,182`).
+- **E1 Motion tokens** (`App.css`, `ResourceList.js:48`, `MapView.js:49,92,105-113,182`). As built: `client/src/motion.js` has `calm()`, which reads the device's "less motion" setting at each move; `moveMap` in `MapView.js` carries the page's own map moves, and `StandStill` does the same for Leaflet's own (`panBy`, for popups and the arrow keys, and `panInside`, which a pin asks for when it gets the focus; the browser check found that one). A map reads the setting for its zoom, fades and drag inertia once, as it is built. The picked pin is marked with the class C4a already had, `marker-picked`, set on that marker's own element, so `iconCache` needed no selected variant; its `.marker-dot` grows from 32 to 40 px, now on computers' maps too. A press uses `scale`, not `transform`, because some buttons stand in their place by a `transform`. **The size caps below are missed, and were before this run:** script 550,342 B against 528,135 (+22,207 B), style 63,228 B against 45,440 (+17,788 B). What holds, and what the check asserts: the script is below Q0's 558,802 B, and a first phone visit transfers 306,833 B against Q0's 373,700 B (140,050 B of it the service worker's), which includes 147,793 B of map tiles that a phone no longer asks for before Map is tapped. The caps are left as written, for the owner to decide.
 
   **Build.**
   - `--dur-fast 120ms`, `--dur 200ms`, one ease-out curve, on `transform` and `opacity` only: the sheet slides up and the scrim fades; chips and buttons get an `:active` press; the selected card gets an outline, and the selected pin swaps to a larger marker (a selected variant of the existing `divIcon`, `MapView.js:49`, with the selected state in its `iconCache` key, `MapView.js:41-57`: the cache shares one icon per type and count, so a class on the shared icon would enlarge every pin of that type; S1 §4), made larger by scaling the inner `.marker-dot`, never the `divIcon` element itself, which Leaflet positions with its own `transform`.

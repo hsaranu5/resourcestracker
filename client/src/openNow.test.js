@@ -313,7 +313,7 @@ describe('the switch', () => {
     expect(names(c)).toEqual(['Open Door']);
     expect(c.querySelector('.takeaway-button').textContent).toContain('Take 1 with me');
     fireEvent.click(lastButton(c));
-    expect(screen.getByLabelText('Add Shut Door to the printed list').checked).toBe(true);
+    expect(screen.getByLabelText('Added: Shut Door, on the printed list').checked).toBe(true);
   });
 
   test('"Clear filters" turns the switch off', async () => {

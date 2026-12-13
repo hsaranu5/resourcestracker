@@ -27,7 +27,14 @@ beforeAll(() => learnServices(fixture));
 const list = (resources, props = {}) => render(
   <ResourceList resources={resources} onSelectResource={() => {}} onShowDetail={() => {}} showDistance={false} {...props} />
 ).container;
-const sheet = (resource) => render(<ResourceDetail resource={resource} onClose={() => {}} />).container;
+// A copy, with the sheet itself taken down: each keeps the focus inside itself
+// (D2), so two at once, which the app never shows, would pull it back and forth.
+const sheet = (resource) => {
+  const view = render(<ResourceDetail resource={resource} onClose={() => {}} />);
+  const read = view.container.cloneNode(true);
+  view.unmount();
+  return read;
+};
 const popup = (resource) => render(<PopupResource resource={resource} />).container;
 const printout = (resource) => render(
   <TakeawayView resources={[resource]} crisisLines={[]} origin={{ kind: 'skipped' }} onBack={() => {}} ticked />

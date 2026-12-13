@@ -89,8 +89,12 @@ const EMPTY = { rows: null, from: null, at: null, problem: null, loading: true, 
  *
  * `fetcher(signal)` resolves to the array. It must keep its identity between
  * renders (useCallback or module scope), or every render asks again.
+ *
+ * `shown` is false while the list is mounted but hidden (C1). It asks nothing
+ * then, and asks again, quietly, each time it comes on screen: what was loaded
+ * shows at once, and stays if that request fails or hangs.
  */
-export const useServerList = (key, fetcher) => {
+export const useServerList = (key, fetcher, shown = true) => {
   const [state, setState] = useState(EMPTY);
   const now = useRef(state);
   now.current = state;
@@ -182,12 +186,6 @@ export const useServerList = (key, fetcher) => {
     );
   }, [key, fetcher, drop, showSaved]);
 
-  useEffect(() => {
-    load();
-    // A request still out when the list leaves the screen answers nobody.
-    return drop;
-  }, [load, drop]);
-
   const retry = useCallback(() => load(true), [load]);
   const showUpdate = useCallback(() => {
     if (!held.current) return;
@@ -195,6 +193,23 @@ export const useServerList = (key, fetcher) => {
     held.current = null;
     set({ rows, from: 'server', at, problem: null, loading: false, update: null });
   }, []);
+
+  useEffect(() => {
+    if (!shown) return undefined;
+    // Nobody is reading it yet, so only what they touch from here on holds an
+    // answer back.
+    shownAt.current = touches;
+    load();
+    return () => {
+      // A request still out when the list leaves the screen answers nobody,
+      // and its "Still loading" goes with it. An answer held back goes in now:
+      // nothing moves in front of anyone.
+      drop();
+      showUpdate();
+      const { problem } = now.current;
+      if (problem === 'slow' || problem === 'long') set({ ...now.current, problem: null });
+    };
+  }, [load, drop, showUpdate, shown]);
 
   return { ...state, retry, showUpdate };
 };

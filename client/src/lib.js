@@ -359,3 +359,50 @@ export const eventTimeRange = (startsAt, endsAt) => {
   const fmt = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...kcZone });
   return endsAt ? `${fmt(startsAt)} – ${fmt(endsAt)}` : fmt(startsAt);
 };
+
+// What a pin is called: the name a screen reader says for it and the tooltip
+// a mouse shows (MapView.js: Leaflet puts a marker's `title` on its icon). Without it a
+// pin is a bare drawing with the role of a button. It heads
+// the rows of a pin for several too (PinPlaces.js).
+export const pinTitle = (members) => {
+  if (members.length === 1) return members[0].name || 'A place';
+  const streets = members.map((m) => (m.address || '').split(',')[0].trim());
+  const street = streets[0];
+  // Pins too near each other to part, at the map's closest (C4e).
+  if (street && streets.some((s) => s && s !== street)) return `${members.length} places close together`;
+  return street ? `${members.length} places at ${street}` : `${members.length} places at one address`;
+};
+
+// Where a place lies on the whole world's map at a zoom, in pixels: the Web
+// Mercator sum Leaflet does, here so that grouping needs no map.
+export const mercator = (zoom) => {
+  const size = 256 * 2 ** zoom;
+  return ({ lat, lng }) => {
+    const sin = Math.sin((lat * Math.PI) / 180);
+    return {
+      x: size * (lng / 360 + 0.5),
+      y: size * (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI))
+    };
+  };
+};
+
+// Pins are 32 px squares, so two need this much between their middles, across
+// or down, to be told apart by a finger.
+const PIN_GAP = 40;
+
+/**
+ * The spots ({ id, lat, lng }, one per address) as the pins to draw (C4e): each goes to the first
+ * group whose first spot is nearer than `gap` both across and down, or starts
+ * one. Taken in id order, so the same places make the same groups whatever the
+ * list's order. Returns arrays of spots; the pin stands on the first, so no two
+ * pins overlap.
+ */
+export const groupPins = (spots, project, gap = PIN_GAP) => {
+  const groups = [];
+  for (const spot of [...spots].sort((a, b) => a.id - b.id)) {
+    const { x, y } = project(spot);
+    const near = groups.find((g) => Math.abs(g.x - x) < gap && Math.abs(g.y - y) < gap);
+    if (near) near.spots.push(spot); else groups.push({ x, y, spots: [spot] });
+  }
+  return groups.map((g) => g.spots);
+};

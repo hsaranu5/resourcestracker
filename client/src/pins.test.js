@@ -3,11 +3,12 @@
  * map starts with a way past its pins.
  */
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import axios from 'axios';
 import App from './App';
-import { pinTitle } from './components/MapView';
+import { pinTitle } from './lib';
 import fixture from './__fixtures__/resources.live.json';
+import { map } from './testMocks';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
 jest.mock('react-leaflet', () => require('./testMocks').reactLeaflet);
@@ -45,17 +46,19 @@ describe('pinTitle', () => {
 describe('the minimap', () => {
   test('every pin has a name, and Tab skips them all', async () => {
     await start();
+    act(() => map.closer());
     expect(pins().length).toBeGreaterThan(150);
     for (const pin of pins()) {
       expect(pin.getAttribute('title')).toBeTruthy();
       expect(pin.getAttribute('data-keyboard')).toBe('false');
     }
-    expect(pins().some((pin) => /^\d+ places at 717 E 31st Street$/.test(pin.getAttribute('title')))).toBe(true);
+    expect(pins().some((pin) => /^\d+ places close together$/.test(pin.getAttribute('title')))).toBe(true);
     expect(screen.queryByText('Skip the map')).toBeNull();
   });
 
   test('after a filter change every pin still has one, and it is the pin\'s own', async () => {
     const container = await start();
+    act(() => map.closer());
     fireEvent.click([...container.querySelectorAll('.chip-row button')].find((b) => /Food/.test(b.textContent)));
     const food = fixture.filter((r) => r.type === 'food' && r.latitude != null);
     expect(pins().length).toBeGreaterThan(10);
@@ -73,6 +76,7 @@ describe('the expanded map', () => {
   test('its pins take the keyboard, each with a name', async () => {
     await start();
     fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
+    act(() => map.closer());
     expect(pins().length).toBeGreaterThan(150);
     for (const pin of pins()) {
       expect(pin.getAttribute('title')).toBeTruthy();

@@ -258,7 +258,7 @@ def sixteen_px(h):
             sweep('zip form')
             new_z = state(page)['head']
             # The same page with the two fields back at their old sizes.
-            page.add_style_tag(content=OLD_SIZES)
+            old = page.add_style_tag(content=OLD_SIZES)
             page.wait_for_timeout(200)
             assert page.locator('#zip-input').evaluate('e => getComputedStyle(e).fontSize') == '15px'
             old_z = state(page)['head']
@@ -270,7 +270,9 @@ def sixteen_px(h):
             assert abs(new_z - old_z) <= 1, (size, 'zip form', new_z, old_z)
             # The search box and the ZIP box are both on the page and counted.
             assert 'input.search-input' in seen and 'input#zip-input' in seen, seen
-            # Community: whatever it holds, events and posts.
+            # Community: whatever it holds, events and posts. Find stays in the
+            # page behind it (C1), so the old sizes go first.
+            old.evaluate('e => e.remove()')
             page.get_by_role('button', name='Community', exact=True).first.click()
             page.wait_for_timeout(300)
             sweep('community events')

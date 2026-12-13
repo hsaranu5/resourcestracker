@@ -190,6 +190,101 @@ describe('closing', () => {
     // The close ended on the first entry that is plain, popping the stale map entry too.
     expect(window.history.state).toBe(null);
   });
+
+  test('a card opened on a stale card entry, over the open map, takes that entry over', async () => {
+    make();
+    sheets.open('map');
+    sheets.open('card');
+    await back();                    // the card closes, the map stays
+    await forward();                 // the card's stale entry
+    expect(closed).toEqual(['card']);
+    const n = lengthNow();
+    sheets.open('card');
+    expect(lengthNow()).toBe(n);
+    expect(window.history.state).toEqual({ sheet: 'card' });
+    await back();
+    expect(closed).toEqual(['card', 'card']);
+    expect(window.history.state).toEqual({ sheet: 'map' });
+    await back();
+    expect(window.history.state).toBe(null);
+  });
+
+  test('details opened again on their own stale entry, over the card, do not stack', async () => {
+    make();
+    sheets.open('map');
+    sheets.open('card');
+    sheets.open('detail');
+    await back();
+    await forward();
+    const n = lengthNow();
+    sheets.open('detail');
+    expect(lengthNow()).toBe(n);
+    sheets.close(['detail']);
+    await wait(50);
+    expect(window.history.state).toEqual({ sheet: 'card' });
+    expect(sheets.isOpen('card') && sheets.isOpen('map')).toBe(true);
+  });
+
+  test('a card closed from a stale details entry steps back to the map, no further', async () => {
+    make();
+    sheets.open('map');
+    sheets.open('card');
+    sheets.open('detail');
+    await back();
+    await forward();
+    sheets.close(['card']);
+    await wait(80);
+    expect(closed).toEqual(['detail', 'card']);
+    expect(window.history.state).toEqual({ sheet: 'map' });
+    expect(sheets.isOpen('map')).toBe(true);
+  });
+});
+
+describe('one layer handing its entry to another (D3)', () => {
+  test('details become the map on the same entry; the card goes above it, and Back goes card, map, page', async () => {
+    make();
+    sheets.open('detail');
+    const n = lengthNow();
+    expect(sheets.swap('detail', 'map')).toBe(true);
+    expect(closed).toEqual(['detail']);
+    expect(lengthNow()).toBe(n);
+    expect(window.history.state).toEqual({ sheet: 'map' });
+    expect(sheets.isOpen('map')).toBe(true);
+    expect(sheets.isOpen('detail')).toBe(false);
+    expect(sheets.open('card')).toBe(true);
+    await back();
+    expect(closed).toEqual(['detail', 'card']);
+    expect(window.history.state).toEqual({ sheet: 'map' });
+    await back();
+    expect(closed).toEqual(['detail', 'card', 'map']);
+    expect(window.history.state).toBeNull();
+  });
+
+  test('changes nothing when the first is not open, the second already is, or a close is in flight', async () => {
+    make();
+    expect(sheets.swap('detail', 'map')).toBe(false);
+    sheets.open('map');
+    sheets.open('detail');
+    expect(sheets.swap('detail', 'map')).toBe(false);
+    expect(closed).toEqual([]);
+    const p = popped();
+    sheets.close('detail');
+    expect(sheets.swap('detail', 'takeaway')).toBe(false);
+    await p;
+    expect(closed).toEqual(['detail']);
+    expect(window.history.state).toEqual({ sheet: 'map' });
+  });
+
+  test('without entries it only swaps the layers', () => {
+    closed = [];
+    sheets = createSheetHistory({ closeLayer: (l) => closed.push(l) });   // not started
+    const n = lengthNow();
+    sheets.open('detail');
+    expect(sheets.swap('detail', 'map')).toBe(true);
+    expect(closed).toEqual(['detail']);
+    expect(lengthNow()).toBe(n);
+    expect(window.history.state).toBeNull();
+  });
 });
 
 describe('popstate', () => {

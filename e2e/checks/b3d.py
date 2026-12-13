@@ -1,7 +1,7 @@
 """B3d: the List | Map switch on phones. Rules and rendered text are unit-tested
 (client/src/phoneView.test.js); these check what only a browser knows: tiles,
-layout, scrolling, real taps. A check that opens a popup runs with no frozen
-clock, because Playwright's fixed time stops Leaflet's pan and flight."""
+layout, scrolling, real taps. A check that taps a pin runs with no frozen
+clock, because Playwright's fixed time stops Leaflet's pan."""
 import re
 from harness import check, rect, fixture
 from checks.b3 import skip, chip, MON_1000, SUN_2200
@@ -15,7 +15,7 @@ SIDEWAYS = """() => ({page: document.documentElement.scrollWidth - innerWidth,
 # A pin in the middle of the map that nothing lies over, and that stands alone.
 FREE_PIN = """() => { const m = document.querySelector('.phone-map').getBoundingClientRect();
   for (const e of document.querySelectorAll('.leaflet-marker-icon')) {
-    if (e.querySelector('.marker-count')) continue;
+    if (/^\\d+ places/.test(e.title)) continue;
     const b = e.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2;
     if (x > 80 && x < innerWidth - 80 && y > m.top + 150 && y < m.bottom - 150) {
       const t = document.elementFromPoint(x, y);
@@ -133,8 +133,8 @@ def tablet(h):
         assert rect(page, '.bottom-nav') is None or page.locator('.bottom-nav').is_hidden()
 
 
-@check('B3d at 390x664 a tap on a single place\'s pin opens a popup inside the map with its name, Call, Directions and Details, each 44 px tall; Call sends call with its id, and Details opens the sheet', live=False)
-def popup(h):
+@check('B3d at 390x664 a tap on a single place\'s pin shows its name, Call, Directions and Details inside the map, each 44 px tall (C4a: in the card, no popup); Call sends call with its id, and Details opens the sheet', live=False)
+def pin_buttons(h):
     with h.session(phone=True, fixture=True, viewport=(390, 664)) as s:
         page = s.open()
         skip(page)
@@ -144,19 +144,21 @@ def popup(h):
         places = [r for r in fixture() if r['name'] == pin['title'] and r.get('phone')]
         assert places, pin
         page.touchscreen.tap(pin['x'], pin['y'])
-        page.wait_for_selector('.leaflet-popup .popup-action')
-        page.wait_for_timeout(1500)
-        pop = rect(page, '.leaflet-popup-content-wrapper')
+        page.wait_for_selector('.pin-card')
+        page.wait_for_timeout(800)
+        card = rect(page, '.pin-card')
         mp = rect(page, '.phone-map')
-        assert mp['top'] - 1 <= pop['top'] and pop['bottom'] <= mp['bottom'] + 1 and 0 <= pop['left'] and pop['right'] <= 390, (pop, mp)
-        assert page.locator('.leaflet-popup h3').inner_text() == pin['title']
-        names = page.locator('.leaflet-popup .popup-action').all_inner_texts()
-        assert [n.strip() for n in names] == ['Call', 'Directions', 'Details'], names
-        for i in range(3):
-            assert abs(page.locator('.leaflet-popup .popup-action').nth(i).bounding_box()['height'] - 44) <= 1
-        page.locator('.popup-call').evaluate("e => e.addEventListener('click', ev => ev.preventDefault(), {once: true})")
-        page.locator('.popup-call').tap()
-        page.locator('.popup-details').tap()
+        assert mp['top'] - 1 <= card['top'] and card['bottom'] <= mp['bottom'] + 1 and 0 <= card['left'] and card['right'] <= 390, (card, mp)
+        assert page.locator('.leaflet-popup').count() == 0
+        assert page.locator('.pin-card h2').inner_text() == pin['title']
+        buttons = page.locator('.pin-card-action')
+        names = [n.strip() for n in buttons.all_inner_texts()]
+        assert names == ['Call', 'Directions', 'Details', 'Show in list'], names
+        for i in range(4):
+            assert abs(buttons.nth(i).bounding_box()['height'] - 44) <= 1
+        buttons.nth(0).evaluate("e => e.addEventListener('click', ev => ev.preventDefault(), {once: true})")
+        buttons.nth(0).tap()
+        buttons.nth(2).tap()
         page.wait_for_selector('.sheet')
         assert pin['title'] in page.locator('.sheet').inner_text()
         s.flush_usage()

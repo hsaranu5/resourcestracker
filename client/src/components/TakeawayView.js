@@ -1,18 +1,54 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { useDialogFocus } from '../dialogFocus';
 import { openStatus, organizationLine, offersLine, confirmNote, addressLine, TRANSIT_NOTICE } from '../lib';
 import { printedLines, callOrText } from '../crisis';
 import { refreshClock, usePrintStatus, useKcDate } from '../clock';
 import { HOURS_CHANGE } from '../takeawayText';
 import CopyList from './CopyList';
 
-// How many Letter pages a list of n places prints on, with the half-inch
-// margins App.css sets: about four entries to a page, and the crisis footer
-// takes the room of two. Measured with page.pdf() on the list of 2026-12-12,
-// over slices of it for 1 to 80 places: right for 1, 5 and 12 on every slice,
-// and elsewhere it leans to the high side, because the estimate exists to
-// stop someone feeding coins into a library printer. It came in one page
-// under on one slice in four at 13 and 25 places; hence "about".
-export const estimatePages = (n) => Math.ceil((n * 1.04 + 1.7) / 4);
+// How many Letter pages these places print on, with the half-inch margins
+// App.css sets. An entry is never split over two pages, so this lays them out
+// the way the printer does: each entry's height from its own lines (sizes and
+// gaps as in App.css, in px), the next page when one doesn't fit, and the
+// crisis footer last. A long text wraps, which is why a count of places alone
+// came in under (C3). Letters are taken a little wide, because the estimate
+// exists to stop someone feeding coins into a library printer: it may say a
+// page too many, not one too few. Against page.pdf() over 156 sets of 1 to 40
+// places it was never under, and one page over in 5 (e2e/checks/c3.py keeps
+// the twelve longest).
+const PAGE = 960;
+const ENTRY_WIDTH = 698;
+const HEAD = 78;
+const FOOTER = 330;
+const linesOf = (text, size) => Math.ceil((String(text).length * size * 0.53) / ENTRY_WIDTH);
+const textHeight = (text, size, lineHeight = 1.45) => (text ? linesOf(text, size) * size * lineHeight + 3 : 0);
+
+const entryHeight = (r) => {
+  const unconfirmed = confirmNote(r);
+  return 44 +                                         // its padding, rule and gap
+    textHeight(r.name, 17, 1.3) +
+    textHeight(organizationLine(r), 15) +
+    textHeight(offersLine(r), 15.5) +                 // bold runs wider
+    textHeight(r.phone, 20) +
+    textHeight(r.address ? addressLine(r) : 'Phone or text only', 15) +
+    textHeight(r.hours && `Hours: ${r.hours}`, 15) +
+    textHeight('Open now (as of printing)', 14) +
+    textHeight(r.eligibility && `Who it's for: ${r.eligibility}`, 15) +
+    textHeight(unconfirmed && unconfirmed.print, 15.5);
+};
+
+export const estimatePages = (resources) => {
+  let pages = 1;
+  let used = HEAD;
+  for (const height of [...resources.map(entryHeight), FOOTER]) {
+    if (used + height > PAGE) {
+      pages += 1;
+      used = 0;
+    }
+    used += height;
+  }
+  return pages;
+};
 
 // Below this, an unticked list is already narrow enough to print as it is.
 // Above it, printing everything is almost certainly not what was meant.
@@ -37,29 +73,58 @@ const StatusLine = ({ resource }) => {
   return status ? <p className="takeaway-note">{status} (as of printing)</p> : null;
 };
 
+/**
+ * The takeaway covers the page, which stays mounted beneath it (C3). Focus
+ * starts on its heading and stays inside (dialogFocus.js).
+ */
+const Overlay = ({ view, onBack, children }) => {
+  const box = useRef(null);
+
+  const toHeading = () => {
+    const heading = box.current && box.current.querySelector('h1');
+    if (heading) heading.focus({ preventScroll: true });
+  };
+
+  // Also when "Print all anyway" turns the warning into the list: the button
+  // is gone with the tap, and the list is read from its top.
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = 0;
+    toHeading();
+  }, [view]);
+
+  useDialogFocus(box, toHeading, onBack);
+
+  return (
+    <div className="takeaway" role="dialog" aria-modal="true" aria-labelledby="takeaway-title" ref={box}>
+      {children}
+    </div>
+  );
+};
+
 const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
   const [confirmed, setConfirmed] = useState(false);
   // Kansas City's date, from the same clock as the statuses under it: on a
   // computer set to UTC a Monday-evening printout must not be dated Tuesday.
   const printedOn = useKcDate();
+  const pages = estimatePages(resources);
 
   // Nothing ticked and a long list: almost certainly not what was meant, and
   // it is the visitor's coins in the printer. Say the page count out loud and
   // make them ask for it a second time.
   if (!ticked && !confirmed && resources.length > PRINT_WITHOUT_TICKS_MAX) {
     return (
-      <div className="takeaway">
+      <Overlay view="warning" onBack={onBack}>
         <div className="takeaway-bar">
           <button className="location-secondary" onClick={onBack}>← Back to the list</button>
           {/* The warning is about paper; text costs nothing. */}
           <CopyList resources={resources} crisisLines={crisisLines} />
         </div>
         <div className="takeaway-page">
-          <h1>That would print everything</h1>
+          <h1 id="takeaway-title" tabIndex={-1}>That would print everything</h1>
           <p className="takeaway-warnbox">
             You haven't ticked anything, so this would print all{' '}
             <strong>{resources.length} places</strong> — roughly{' '}
-            <strong>{estimatePages(resources.length)} pages</strong>.
+            <strong>{pages} pages</strong>.
           </p>
           <p>To get a shorter list:</p>
           <ul className="takeaway-tips">
@@ -77,14 +142,14 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
             </button>
           </div>
         </div>
-      </div>
+      </Overlay>
     );
   }
 
   const featured = printedLines(crisisLines);
 
   return (
-    <div className="takeaway">
+    <Overlay view="list" onBack={onBack}>
       <div className="takeaway-bar">
         <button className="location-secondary" onClick={onBack}>← Back to the list</button>
         <button
@@ -103,14 +168,13 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
 
       <div className="takeaway-page">
         <header className="takeaway-head">
-          <h1>CheckpointKC</h1>
+          <h1 id="takeaway-title" tabIndex={-1}>CheckpointKC</h1>
           <p>
             KC Resources ·{' '}
             {resources.length} {resources.length === 1 ? 'place' : 'places'} · {printedOn}
             {origin.kind === 'zip' && ` · near ${origin.zip}`}
             <span className="takeaway-pages">
-              {' '}· about {estimatePages(resources.length)}{' '}
-              {estimatePages(resources.length) === 1 ? 'page' : 'pages'}
+              {' '}· about {pages} {pages === 1 ? 'page' : 'pages'}
             </span>
           </p>
         </header>
@@ -167,7 +231,7 @@ const TakeawayView = ({ resources, crisisLines, origin, onBack, ticked }) => {
           <p className="takeaway-note">{HOURS_CHANGE}</p>
         </section>
       </div>
-    </div>
+    </Overlay>
   );
 };
 

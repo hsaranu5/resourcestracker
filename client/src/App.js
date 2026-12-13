@@ -2,10 +2,10 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import axios from 'axios';
 import './App.css';
 import Header from './components/Header';
-import BottomNav from './components/BottomNav';
+import ListBar from './components/ListBar';
 import LazyMap from './components/LazyMap';
 import { createSearch } from './search';
-import { SearchContext, currentClock } from './clock';
+import { SearchContext, currentClock, refreshClock } from './clock';
 import { nightLine, useNightStale } from './night';
 import { splitOpenNow, keptRows, keeps, useOpenCounts, withoutOpenNow } from './openNow';
 import { orderByOpen, closestAreClosed } from './order';
@@ -14,11 +14,14 @@ import { bedLinks } from './bed';
 import ResourceDetail from './components/ResourceDetail';
 import EventsList from './components/EventsList';
 import CommunityPosts from './components/CommunityPosts';
+import PinCard from './components/PinCard';
+import PinPlaces from './components/PinPlaces';
 import CrisisStrip from './components/CrisisStrip';
 import LocationBar from './components/LocationBar';
 import SkeletonList from './components/Skeleton';
 import TakeawayView, { PRINT_WITHOUT_TICKS_MAX } from './components/TakeawayView';
 import Icon from './icons';
+import { useSteady } from './steady';
 import { track, startUsage } from './usage';
 import { useServerList, useListLine, ListNotice, visitorTouches } from './serverList';
 import { useOnline } from './online';
@@ -28,6 +31,7 @@ import { loadZipTable } from './zipTable';
 import { loadChunk } from './loadChunk';
 import { crisisLines } from './crisis';
 import { isPhone } from './device';
+import { keptFind, keepFind, keptTicks, keepTicks } from './tabKeep';
 import {
   DEFAULT_RADIUS, within, outsideArea, widerOffer, leadFor, isPlace
 } from './empty';
@@ -184,6 +188,29 @@ const MapGap = ({ unmapped, drawn, onList }) => {
   );
 };
 
+// Where the cards start to show in the box that scrolls them: under the head
+// that stays at its top, when it has one.
+const viewTop = (box) => {
+  const head = box.querySelector('.find-head');
+  return (head || box).getBoundingClientRect()[head ? 'bottom' : 'top'];
+};
+
+// The id of the first card fully in view; null at the very top, or with no
+// cards. A list that starts at a later card (C5b) has no top to stay at.
+const firstInView = (box) => {
+  if (!box || (box.scrollTop < 1 && !box.querySelector('.show-earlier'))) return null;
+  const cards = [...box.querySelectorAll('.resource-item')];
+  if (cards.length === 0) return null;
+  const top = viewTop(box) - 1;
+  const card = cards.find((c) => c.getBoundingClientRect().top >= top) || cards[cards.length - 1];
+  return card.dataset.id;
+};
+
+const putFirst = (box, id) => {
+  const card = box && [...box.querySelectorAll('.resource-item')].find((c) => c.dataset.id === id);
+  if (card) box.scrollTop += card.getBoundingClientRect().top - viewTop(box);
+};
+
 function PublicApp() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -202,44 +229,68 @@ function PublicApp() {
   const [phoneView, setPhoneView] = useState('list');
   const onMap = narrow && phoneView === 'map';
   const [sidebarWidth, setSidebarWidth] = useState(420);
+  // Both tabs stay mounted once seen and the one left is hidden (C1), so each
+  // keeps its place. Community is first built when it is first opened: a
+  // visitor who stays on Find makes no request for it.
+  const [communityOpened, setCommunityOpened] = useState(false);
   const [communityView, setCommunityView] = useState('events');
-  const [category, setCategory] = useState('all');
-  const [radius, setRadius] = useState(DEFAULT_RADIUS);
+  // What this browser tab kept from before a reload (D1b, tabKeep.js).
+  const [kept] = useState(keptFind);
+  const [category, setCategory] = useState(kept.category);
+  const [radius, setRadius] = useState(kept.radius);
   // What the box holds, and what the list answers: the letters show at once
   // and the list follows when there is time (C5a).
   const [typed, setQuery] = useState('');
   const query = useDeferredValue(typed);
   // The "Open now" switch, and how many times its list was worked out again by
   // a tap on "2 more" (B3c).
-  const [openChip, setOpenChip] = useState(false);
+  const [openChip, setOpenChip] = useState(kept.openNow);
   const [openAgain, setOpenAgain] = useState(0);
-  const [userLocation, setUserLocation] = useState(KC_CENTER);
+  const [userLocation, setUserLocation] = useState(kept.at || KC_CENTER);
   // Where distances are measured from. 'unknown' until the visitor answers —
   // and while it is unknown we show no distances at all rather than quietly
   // measuring from downtown Kansas City and labelling it as theirs.
-  const [origin, setOrigin] = useState({ kind: 'unknown' });
+  const [origin, setOrigin] = useState(kept.zip ? { kind: 'zip', zip: kept.zip } : { kind: 'unknown' });
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   // Counts up when a failed fix should open the ZIP form (LocationBar's askZip).
   const [askZip, setAskZip] = useState(0);
-  const [selectedForPrint, setSelectedForPrint] = useState(() => new Set());
+  const [selectedForPrint, setSelectedForPrint] = useState(() => new Set(keptTicks()));
   const [showTakeaway, setShowTakeaway] = useState(false);
   const [selectedResource, setSelectedResource] = useState(null);
+  // The places of the pin for several just tapped on a phone's map, by id, until
+  // one of them is picked (C4d).
+  const [spotIds, setSpotIds] = useState(null);
+  // Where the map stands, for the next map built (MapView's MoveMap, C2).
+  const mapKeep = useRef({ view: null, flown: null });
   // The open sheet, by id, with the copy it was opened from (see detailResource).
   const [detail, setDetail] = useState(null);
+  const detailFrom = useRef(null);
   // Back for sheets (D1a, historySheet.js): each layer that opens pushes one
   // history entry, and every way of closing one goes back through it. This
   // only says what a closed layer means here.
+  // The place "Show in list" on the phone's map card is bringing up (C4a).
+  const askedFor = useRef(null);
   const sheets = useHistorySheet((layer) => {
     if (layer === 'detail') setDetail(null);
     else if (layer === 'takeaway') setShowTakeaway(false);
-    else if (layer === 'map') setPhoneView('list');
+    else {
+      // The pin's card, or the map and it. The list is found as it was left,
+      // unless "Show in list" asked for the place: a picked one would scroll to
+      // its card.
+      if (layer === 'map') setPhoneView('list');
+      setSpotIds(null);
+      if (askedFor.current == null) setSelectedResource(null);
+    }
   });
-  const postsRef = useRef(null);
-  const eventsRef = useRef(null);
   const resourcesLoaded = useRef(false); // 0 results before the catalogue arrives is not a finding
   const shownCount = useRef(0); // what the visitor can see, for the search report
   const printCount = useRef(0);
+
+  useEffect(() => {
+    keepFind({ category, radius, openNow: openChip, origin, at: userLocation });
+  }, [category, radius, openChip, origin, userLocation]);
+  useEffect(() => { keepTicks(selectedForPrint); }, [selectedForPrint]);
 
   // Private usage analytics (src/usage.js): invisible, and never throws.
   useEffect(() => { startUsage(); }, []);
@@ -271,6 +322,18 @@ function PublicApp() {
     return rows;
   }, [list.rows]);
   resourcesLoaded.current = list.rows != null;
+  // A kept tick whose place has left the list since would be counted by "Take
+  // 2" and be missing from the takeaway. Once, when the list first arrives.
+  const ticksChecked = useRef(false);
+  useEffect(() => {
+    if (!list.rows || ticksChecked.current) return;
+    ticksChecked.current = true;
+    const listed = new Set(list.rows.map((r) => r.id));
+    setSelectedForPrint((prev) => {
+      const still = [...prev].filter((id) => listed.has(id));
+      return still.length === prev.size ? prev : new Set(still);
+    });
+  }, [list.rows]);
 
   // The browser's own word on the connection, and the line it and the list's
   // requests together put in the count's slot (serverList.js).
@@ -469,8 +532,14 @@ function PublicApp() {
     () => (openNowOn ? { ...splitOpenNow(filtered, currentClock(), asked), again: openAgain } : null),
     [openNowOn, filtered, asked, openAgain]
   );
-  const visible = openSplit ? keptRows(openSplit) : filtered;
+  const visible = useMemo(() => (openSplit ? keptRows(openSplit) : filtered), [openSplit, filtered]);
   const openCounts = useOpenCounts(openSplit, asked);
+
+  // A card that has left the list isn't the picked one any more, on the map
+  // either: it must not come back outlined with another filter.
+  useEffect(() => {
+    if (selectedResource && !visible.some((r) => r.id === selectedResource.id)) setSelectedResource(null);
+  }, [visible, selectedResource]);
 
   // Nothing to walk to under the filters: the radius to widen to, or that the
   // origin is somewhere the directory doesn't cover (empty.js has the rules).
@@ -577,9 +646,17 @@ function PublicApp() {
   // primary control and this is an extra.
   const startDividerDrag = (event) => {
     event.preventDefault();
-    const move = (e) => {
-      const x = e.touches ? e.touches[0].clientX : e.clientX;
+    // Once a frame: a mouse reports more often than the screen is drawn, and
+    // each new width lays out every card again.
+    let x = null;
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
       setSidebarWidth(Math.min(Math.max(x, 320), window.innerWidth - 280));
+    };
+    const move = (e) => {
+      x = e.touches ? e.touches[0].clientX : e.clientX;
+      if (!frame) frame = window.requestAnimationFrame(draw);
     };
     const stop = () => {
       window.removeEventListener('mousemove', move);
@@ -706,24 +783,33 @@ function PublicApp() {
   const mapCountText = !list.rows ? '' : `${mapped.length} ${categoryWord}${openNowOn ? ' open now' : ''}`;
   const saidCount = onMap ? mapCountText : countText;
 
-  // Tapping Map keeps where the list was scrolled to, and List puts it back
-  // (the list is hidden, not unmounted, but a hidden list can't hold a scroll).
+  // Tapping Map or another tab keeps where the list was scrolled to, and
+  // coming back puts it there again (the list is hidden, not unmounted, but a
+  // hidden list can't hold a scroll in every browser).
   const columnRef = useRef(null);
   const listScroll = useRef(0);
+  // Where the list stood when "Search & filters" took it to the top (C4c), until
+  // it is scrolled again or asked something else.
+  const jumpedFrom = useRef(null);
+  const barRef = useRef(null);
   const showMapSide = () => {
     if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
     // The map opens on its own view; a card opened on the list long ago must
-    // not fly it somewhere and open a popup.
+    // not bring up its preview here.
     setSelectedResource(null);
+    setSpotIds(null);
+    askedFor.current = null;
     // Not while a close is still going back through history: the tap is lost,
     // as a double tap on Done is.
-    if (!sheets.open('map')) return;
+    if (!sheets.open('map')) return false;
     track('tab', { label: 'map_view' });
     setPhoneView('map');
+    return true;
   };
   // Every way off the Map side (List, "See the list", a tab tap, the screen
   // turning wide) goes back through the entry Map pushed; `then` runs once
-  // history has settled. The card is the pin preview (C4a, not built yet).
+  // history has settled. The card is the pin preview: it goes first, through an
+  // entry of its own (D1c).
   const leaveMap = (then) => sheets.close(['card', 'map'], then);
   const showListSide = () => leaveMap();
   // "See the list" leaves with the tap; focus goes to the half it opens.
@@ -731,6 +817,23 @@ function PublicApp() {
   const seeList = () => {
     showListSide();
     if (listHalfRef.current) listHalfRef.current.focus({ preventScroll: true });
+  };
+  // The bar's own buttons go with it, so each hands the focus on: to the search
+  // row, not the field, or a keyboard would come up over the chips.
+  const mapHalfRef = useRef(null);
+  const searchRowRef = useRef(null);
+  const mapFromBar = () => {
+    if (showMapSide() && mapHalfRef.current) mapHalfRef.current.focus({ preventScroll: true });
+  };
+  const showFilters = () => {
+    const column = columnRef.current;
+    if (!column) return;
+    jumpedFrom.current = column.scrollTop;
+    column.scrollTop = 0;
+    if (searchRowRef.current) searchRowRef.current.focus({ preventScroll: true });
+  };
+  const columnScrolled = () => {
+    if (columnRef.current && columnRef.current.scrollTop > 4) jumpedFrom.current = null;
   };
   // Another question, another list: it is drawn from its first 40 cards
   // (listWindow.js) and seen from its top. Otherwise the old offset would be
@@ -747,18 +850,71 @@ function PublicApp() {
     if (lastQuestion.current === resetKey) return;
     lastQuestion.current = resetKey;
     listScroll.current = 0;
+    jumpedFrom.current = null;
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }, [resetKey, scrollerRef]);
 
+  const listShown = activeTab === 'map' && !onMap;
   useLayoutEffect(() => {
-    if (!onMap && columnRef.current) columnRef.current.scrollTop = listScroll.current;
-  }, [onMap]);
+    if (listShown && scrollerRef.current) scrollerRef.current.scrollTop = listScroll.current;
+    if (listShown && barRef.current) barRef.current.look();
+    // only when the list comes back on screen, never because the layout changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listShown]);
+
+  // The takeaway covers the page, which stays as it was beneath (C3). When it
+  // closes, focus goes back to its button, the bar's when that is up (C4c). Printing hides the page, and a
+  // hidden list can't hold its scroll in every browser, so that is put back
+  // too, unless a turned tablet has drawn another list since.
+  const takeRef = useRef(null);
+  const takenFrom = useRef(null);
+  useLayoutEffect(() => {
+    if (showTakeaway || !takenFrom.current) return;
+    if (takenFrom.current === scrollerRef.current) scrollerRef.current.scrollTop = listScroll.current;
+    takenFrom.current = null;
+    if (barRef.current && barRef.current.focusTake()) return;
+    if (takeRef.current) takeRef.current.focus({ preventScroll: true });
+  }, [showTakeaway, scrollerRef]);
+
+  // "Expand map" and "Back to list" each build the other layout, with a list
+  // and a scroller of its own (C2). The cards are narrower there, so the place
+  // is kept by card, not by pixels: the first one fully in view goes to the top
+  // of the new list at once. A list at its top stays there. The pressed button
+  // is gone, so focus goes to the one that took its place.
+  const listKept = useRef({});
+  const switching = useRef(null);
+  const toggleRef = useRef(null);
+  const switchLayout = (mode) => {
+    const card = firstInView(scrollerRef.current);
+    switching.current = { card };
+    Object.assign(listKept.current, { moving: true, first: card });
+    setMapMode(mode);
+  };
+  useLayoutEffect(() => {
+    const was = switching.current;
+    switching.current = null;
+    if (!was) return;
+    if (was.card != null) putFirst(scrollerRef.current, was.card);
+    if (toggleRef.current) toggleRef.current.focus({ preventScroll: true });
+  }, [split, scrollerRef]);
+
+  // Community keeps its place the same way. What has ended or expired is gone
+  // the moment it is shown, not at the shared clock's next minute.
+  const communityRef = useRef(null);
+  const communityScroll = useRef(0);
+  const communityShown = activeTab === 'community';
+  useLayoutEffect(() => {
+    if (communityShown && communityRef.current) communityRef.current.scrollTop = communityScroll.current;
+  }, [communityShown]);
+  useLayoutEffect(() => {
+    if (communityShown) refreshClock();
+  }, [communityShown, communityView]);
+
   // A tablet turned across the line comes back to the list, from either side.
   // With a place's details open the map stays under them, because someone is
   // reading them; it closes with them (closeDetail).
   useEffect(() => {
     if (narrow) return;
-    listScroll.current = 0;
     if (phoneView === 'map' && !detail && !showTakeaway) leaveMap();
     // leaveMap only reads the controller, which never changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -833,9 +989,15 @@ function PublicApp() {
   // printer and the page offers text; the name still starts with the words
   // on screen.
   const ticked = selectedForPrint.size;
-  const openTakeaway = () => { if (sheets.open('takeaway')) setShowTakeaway(true); };
+  const openTakeaway = () => {
+    if (!sheets.open('takeaway')) return;
+    takenFrom.current = scrollerRef.current;
+    if (takenFrom.current) listScroll.current = takenFrom.current.scrollTop;
+    setShowTakeaway(true);
+  };
   const takeButton = narrow ? (
     <button
+      ref={takeRef}
       className="takeaway-button takeaway-short"
       aria-label={ticked > 0 ? `Take ${ticked} with me` : 'Take list with me'}
       onClick={openTakeaway}
@@ -844,7 +1006,7 @@ function PublicApp() {
       <span>{ticked > 0 ? `Take ${ticked}` : 'Take list'}</span>
     </button>
   ) : (
-    <button className="takeaway-button" onClick={openTakeaway}>
+    <button ref={takeRef} className="takeaway-button" onClick={openTakeaway}>
       <Icon name="print" size={13} />
       {ticked > 0
         ? ` Take ${ticked} with me`
@@ -873,6 +1035,7 @@ function PublicApp() {
           type="button"
           className={`view-half${onMap ? ' view-half-on' : ''}`}
           aria-pressed={onMap}
+          ref={mapHalfRef}
           onClick={showMapSide}
         >
           Map
@@ -885,12 +1048,13 @@ function PublicApp() {
 
   const findControls = (
     <div className={`find-controls${onMap ? ' find-controls-away' : ''}`}>
-      <div className="search-row">
+      <div className="search-row" role="group" aria-label="Search and filters" tabIndex={-1} ref={searchRowRef}>
         <Icon name="search" size={14} className="search-glyph" />
         <input
           className="search-input"
           type="search"
           placeholder="Search name, service, or ZIP"
+          autoComplete="off"
           value={typed}
           ref={searchRef}
           onChange={(e) => setQuery(e.target.value)}
@@ -975,17 +1139,28 @@ function PublicApp() {
     </div>
   );
 
+  // On a phone's map a picked place, or a pin for several, stands in the card,
+  // which is a layer of its own (D1c): opened with the first pin, swapped by the
+  // next, and closed by Back before the map is. The layer's close clears both.
+  const closeCard = () => sheets.close(['card']);
+
   const changeTab = (tab) => {
+    if (tab === activeTab) return;
+    // From the Map side the list's place was kept when Map was tapped.
+    if (listShown && scrollerRef.current) {
+      listScroll.current = jumpedFrom.current != null ? jumpedFrom.current : scrollerRef.current.scrollTop;
+      jumpedFrom.current = null;
+    }
+    if (communityShown && communityRef.current) communityScroll.current = communityRef.current.scrollTop;
     const go = () => {
-      if (tab !== activeTab) track('tab', { label: tab });
-      // A column that is built anew starts at the top.
-      listScroll.current = 0;
+      track('tab', { label: tab });
+      if (tab === 'community') setCommunityOpened(true);
       setActiveTab(tab);
     };
     // Leaving the Map side by another tab closes it first, so no hidden layer
     // keeps an entry; the tab switches once history has settled. Back itself
     // never switches tabs.
-    if (tab !== activeTab && phoneView === 'map') leaveMap(go); else go();
+    if (phoneView === 'map') leaveMap(go); else go();
   };
 
   const pickCategory = (key) => {
@@ -994,16 +1169,102 @@ function PublicApp() {
   };
 
   const selectResource = (resource) => {
+    if (onMap && !resource) { closeCard(); return; }
+    if (onMap && !sheets.open('card')) return;
     if (resource && resource.id != null) track('open', { label: String(resource.id) });
     setSelectedResource(resource);
+    setSpotIds(null);
   };
 
-  const showDetail = (resource) => {
+  // `from` is the button that was pressed. Not read from the focus: Safari
+  // gives none to a button that is clicked or tapped.
+  const showDetail = (resource, from) => {
     if (!resource) { closeDetail(); return; }
     if (!sheets.open('detail')) return;
     if (resource.id != null) track('detail', { label: String(resource.id) });
+    detailFrom.current = from || null;
     setDetail({ id: resource.id, copy: resource });
   };
+  // A tap on a card in the list. On a phone there is no map beside it to show
+  // what was picked, so the tap opens the place (D3); on a wide screen it picks
+  // the card.
+  const tapCard = (resource, button) => {
+    if (!narrow) { selectResource(resource); return; }
+    if (sheets.busy()) return;
+    if (resource.id != null) track('open', { label: String(resource.id) });
+    showDetail(resource, button);
+  };
+  // "Show on map" in a phone's details: the map takes over the details' entry
+  // and the place's card goes above it, so Back goes card, map, list. The map
+  // opens on the place (MapView's `start`), and the card takes the focus.
+  const showOnMap = (resource) => {
+    if (columnRef.current) listScroll.current = columnRef.current.scrollTop;
+    if (!sheets.swap('detail', 'map')) return;
+    detailFrom.current = null;
+    askedFor.current = null;
+    mapKeep.current.flown = null;
+    track('tab', { label: 'map_view' });
+    setPhoneView('map');
+    setSpotIds(null);
+    sheets.open('card');
+    setSelectedResource(resource);
+  };
+  // Closed, however it was: the focus goes back to that button. Only when
+  // nothing else has taken it, and not to one that has gone from the screen.
+  const detailOpen = detail != null;
+  useLayoutEffect(() => {
+    const from = detailFrom.current;
+    if (detailOpen || !from) return;
+    detailFrom.current = null;
+    const at = document.activeElement;
+    if (from.isConnected && (!at || at === document.body)) from.focus({ preventScroll: true });
+  }, [detailOpen]);
+
+  // The card of the pin tapped on a phone's map (C4a), read from the list as it
+  // is now, like the details below.
+  const pinCardRef = useRef(null);
+  const pinned = onMap && selectedResource
+    ? withDistance.find((r) => r.id === selectedResource.id) || selectedResource
+    : null;
+  // With "Open now" on, the map leaves out the places to call first. One that
+  // "Show on map" brought here is drawn all the same, while its card is up.
+  const drawn = useMemo(
+    () => (pinned && !mapRows.some((r) => r.id === pinned.id) ? [...mapRows, pinned] : mapRows),
+    [mapRows, pinned]
+  );
+  // Or the rows of a pin for several, as the map draws them now. A filter that
+  // leaves fewer than two has made it another pin, so they go with it.
+  const spot = useMemo(() => {
+    const rows = onMap && spotIds ? mapRows.filter((r) => spotIds.includes(r.id)) : [];
+    return rows.length > 1 ? rows : null;
+  }, [onMap, spotIds, mapRows]);
+  useEffect(() => { if (spotIds && !spot) setSpotIds(null); }, [spotIds, spot]);
+  // A filter or a new list can take the card away with no one closing it; its
+  // entry then goes too, or the next Back would do nothing. Not from under the
+  // details: someone is reading them, and it goes once they close.
+  const cardGone = onMap && !detail && !pinned && !spot;
+  useEffect(() => {
+    if (cardGone && sheets.isOpen('card')) sheets.close(['card']);
+  }, [cardGone, sheets]);
+  const selectSpot = (places) => {
+    if (!sheets.open('card')) return;
+    setSelectedResource(null);
+    setSpotIds(places.map((r) => r.id));
+  };
+  // The row is the pin tap: until it, no place had been chosen.
+  const pickRow = (resource) => {
+    if (resource.id != null) track('pin', { label: String(resource.id) });
+    selectResource(resource);
+  };
+  const showInList = (resource) => {
+    askedFor.current = resource.id;
+    if (!leaveMap()) askedFor.current = null;
+  };
+
+  // For the map, which compares them (MapView is a memo).
+  const pickOnMap = useSteady(selectResource);
+  const spotOnMap = useSteady(selectSpot);
+  const detailOnMap = useSteady(showDetail);
 
   // Done, Escape and a scrim click. With the screen turned wide over an open
   // map, the map goes in the same routine.
@@ -1013,9 +1274,13 @@ function PublicApp() {
   // tapped: a GPS fix or a ZIP that arrives while it is open changes the
   // distance and the Directions on it. The copy is only for a place that has
   // since left the catalogue.
-  const detailResource = detail
-    ? withDistance.find((r) => r.id === detail.id) || detail.copy
-    : null;
+  const detailListed = detail ? withDistance.find((r) => r.id === detail.id) : null;
+  const detailResource = detail ? detailListed || detail.copy : null;
+  // Not from the map's own card, where the map is already underneath, and not
+  // for a place the list no longer holds: its card would go at once.
+  const canShowOnMap = narrow && !onMap && detailListed
+    && detailListed.latitude != null && detailListed.longitude != null
+    && visible.some((r) => r.id === detailListed.id);
 
   const togglePrint = (id) => {
     setSelectedForPrint((prev) => {
@@ -1062,8 +1327,10 @@ function PublicApp() {
         listRef={listRef}
         resetKey={resetKey}
         scrollerRef={scrollerRef}
-        onSelectResource={selectResource}
-        selectedResource={selectedResource}
+        keptRef={listKept}
+        onSelectResource={tapCard}
+        askedRef={askedFor}
+        selectedResource={onMap ? null : selectedResource}
         onShowDetail={showDetail}
         showDistance={showDistance}
         selectedForPrint={selectedForPrint}
@@ -1081,21 +1348,28 @@ function PublicApp() {
     <>
       <LazyMap
         words={narrow}
+        phone={narrow}
+        cardRef={pinCardRef}
         resources={rows}
         userLocation={userLocation}
+        origin={origin}
+        keep={mapKeep}
         showDistance={showDistance}
         radiusMiles={radius}
         selectedResource={selectedResource}
-        onResourceSelect={selectResource}
-        onShowDetail={showDetail}
+        onResourceSelect={pickOnMap}
+        spot={spot}
+        onSpotSelect={spotOnMap}
+        onShowDetail={detailOnMap}
         theme={theme}
         compact={compact}
+        shown={activeTab === 'map'}
       />
       {!online && <p className="map-offline">Map needs a connection. The list still works.</p>}
     </>
   );
 
-  if (showTakeaway) {
+  const takeaway = () => {
     // Every tick goes along, whatever the filters show now: a Food place
     // ticked before choosing Shelter is still on the list, and the count on
     // the button is the count on the page.
@@ -1112,11 +1386,16 @@ function PublicApp() {
         onBack={() => sheets.close(['takeaway'])}
       />
     );
-  }
+  };
 
   return (
+    <>
     <SearchContext.Provider value={asked}>
-    <div className="App">
+    <div
+      className={`App${showTakeaway ? ' App-beneath' : ''}${detailOpen ? ' App-held' : ''}`}
+      inert={showTakeaway || detailOpen}
+      aria-hidden={showTakeaway || detailOpen || undefined}
+    >
       <Header
         activeTab={activeTab}
         onTabChange={changeTab}
@@ -1129,8 +1408,12 @@ function PublicApp() {
           in, these numbers are on screen. */}
       <CrisisStrip resources={resources} />
 
-      {activeTab === 'map' && (mapMode === 'mini' || narrow) && (
-        <main className={`find-column${onMap ? ' find-column-map' : ''}`} ref={columnRef}>
+      {(mapMode === 'mini' || narrow) && (
+        <main
+          className={`find-column${onMap ? ' find-column-map' : ''}${activeTab === 'map' ? '' : ' tab-away'}`}
+          ref={columnRef}
+          onScroll={columnScrolled}
+        >
           {/* Controls and map share one sticky head. Stacking the map above
               the controls pushed the first result to 559px on a 768px-tall
               terminal — one card visible. Side by side it costs ~210px total
@@ -1141,7 +1424,7 @@ function PublicApp() {
             {narrow ? viewRow : (
               <div className="minimap">
                 {renderMap(true)}
-                <button className="map-mode-toggle" onClick={() => setMapMode('split')}>
+                <button className="map-mode-toggle" ref={toggleRef} onClick={() => switchLayout('split')}>
                   <Icon name="expand" size={14} /> Expand map
                 </button>
               </div>
@@ -1154,8 +1437,26 @@ function PublicApp() {
               <div className="phone-list" hidden={onMap}>{resourceList}</div>
               {onMap && (
                 <div className="phone-map">
-                  {renderMap(false, mapRows)}
-                  {list.rows && (
+                  {renderMap(false, drawn)}
+                  {pinned && (
+                    <PinCard
+                      ref={pinCardRef}
+                      resource={pinned}
+                      escapes={!detail}
+                      onClose={closeCard}
+                      onShowDetail={showDetail}
+                      onShowInList={showInList}
+                    />
+                  )}
+                  {spot && !pinned && (
+                    <PinPlaces
+                      ref={pinCardRef}
+                      places={spot}
+                      onClose={closeCard}
+                      onPick={pickRow}
+                    />
+                  )}
+                  {list.rows && !pinned && !spot && (
                     <MapGap unmapped={unmapped} drawn={mapped.length} onList={seeList} />
                   )}
                 </div>
@@ -1165,8 +1466,8 @@ function PublicApp() {
         </main>
       )}
 
-      {activeTab === 'map' && split && (
-        <div className="main-container">
+      {split && (
+        <div className={`main-container${activeTab === 'map' ? '' : ' tab-away'}`}>
           <div className="sidebar" style={{ width: sidebarWidth }}>
               {findControls}
             {resourceList}
@@ -1195,15 +1496,15 @@ function PublicApp() {
               Skip the map
             </a>
             {renderMap(false)}
-            <button id="after-map" className="map-mode-toggle" onClick={() => setMapMode('mini')}>
+            <button id="after-map" className="map-mode-toggle" ref={toggleRef} onClick={() => switchLayout('mini')}>
               <Icon name="collapse" size={14} /> Back to list
             </button>
           </div>
         </div>
       )}
 
-      {activeTab === 'community' && (
-        <main className="find-column">
+      {communityOpened && (
+        <main className={`find-column${communityShown ? '' : ' tab-away'}`} ref={communityRef}>
           {!online && (
             <div className="list-notice" role="status">
               <span>Offline · events and posts may be out of date</span>
@@ -1236,11 +1537,19 @@ function PublicApp() {
             <span>{TRANSIT_NOTICE}</span>
           </div>
 
-          {communityView === 'events' ? (
-            <EventsList ref={eventsRef} userLocation={userLocation} showDistance={showDistance} canWalk={canWalk} />
-          ) : (
-            <CommunityPosts ref={postsRef} />
-          )}
+          {/* Both kept, so Events keeps its category; only the one on screen
+              asks the server. */}
+          <div className={communityView === 'events' ? undefined : 'tab-away'}>
+            <EventsList
+              userLocation={userLocation}
+              showDistance={showDistance}
+              canWalk={canWalk}
+              shown={communityShown && communityView === 'events'}
+            />
+          </div>
+          <div className={communityView === 'posts' ? undefined : 'tab-away'}>
+            <CommunityPosts shown={communityShown && communityView === 'posts'} />
+          </div>
 
           {/* Publishing lives at /admin, never as a tab — see AdminApp. This
               line is how a verified org finds it; it is text, not a control,
@@ -1251,13 +1560,34 @@ function PublicApp() {
         </main>
       )}
 
-      <BottomNav activeTab={activeTab} onTabChange={changeTab} />
+      <ListBar
+        ref={barRef}
+        columnRef={columnRef}
+        shown={narrow && listShown}
+        still={showTakeaway}
+        ticked={ticked}
+        onFilters={showFilters}
+        onMap={mapFromBar}
+        onTake={openTakeaway}
+        onFocusLost={() => { if (takeRef.current) takeRef.current.focus({ preventScroll: true }); }}
+        activeTab={activeTab}
+        onTabChange={changeTab}
+      />
 
-      {detailResource && (
-        <ResourceDetail resource={detailResource} showDistance={showDistance} onClose={closeDetail} />
-      )}
     </div>
+    {detailResource && (
+      <ResourceDetail
+        resource={detailResource}
+        showDistance={showDistance}
+        onClose={closeDetail}
+        listed={detailListed ? selectedForPrint.has(detailListed.id) : null}
+        onToggleListed={togglePrint}
+        onShowOnMap={canShowOnMap ? showOnMap : null}
+      />
+    )}
     </SearchContext.Provider>
+    {showTakeaway && takeaway()}
+    </>
   );
 }
 

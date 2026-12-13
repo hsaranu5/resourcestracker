@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness  # noqa: E402
 
-ORDER = ['q0', 'c6', 'a1', 'a2', 'a3', 'a4', 'a6', 'a7', 'b1', 'b2', 'b3', 'b3d', 'b4', 'b4c', 'b4b', 'd1a', 'b5', 'b6', 'c5a', 'c5c', 'a5', 'a8']
+ORDER = ['q0', 'c6', 'a1', 'a2', 'a3', 'a4', 'a6', 'a7', 'b1', 'b2', 'b3', 'b3d', 'b4', 'b4c', 'b4b', 'd1a', 'b5', 'b6', 'c5a', 'c5c', 'a5', 'a8', 'c1', 'c2', 'c2b', 'c3', 'c4a', 'c4c', 'c4d', 'c4e', 'c5b', 'd1c', 'd1b', 'd2', 'd2b', 'd3', 'e1']
 
 if __name__ == '__main__':
     for mod in ORDER:

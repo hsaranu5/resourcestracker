@@ -6,14 +6,36 @@ import {
 import { useOpenStatus } from '../clock';
 import { textAction } from '../crisis';
 import { isPhone } from '../device';
+import { calm } from '../motion';
 import { track } from '../usage';
 import { OUTSIDE, offerLabel } from '../empty';
 import { NOTHING_OPEN, closedLabel } from '../openNow';
-import { STEP, useListWindow, moreLabel } from '../listWindow';
+import { EARLIER, STEP, moreLabel, useListWindow, windowAt, windowBefore } from '../listWindow';
 import { BED_HEAD, ANSWERING_HEAD, SEE_WHO, OPENED_LEAD, OPENED_ACTION } from '../night';
 
 // "Closed · opens Mon 8:30 am", or with a search on "Dental: opens Wed 11 am".
 const OPENS = /(?:· |: )opens /;
+
+// Brings a card into view in the box that scrolls it, clear of the head that
+// stays at the box's top on a computer. The head's height depends on its width
+// and on what it says, so it is read at the time. Only a near card glides: one
+// more than a screen away is simply there (C5b), and so is any for a visitor
+// who wants less motion.
+const bringIntoView = (el, box, atOnce) => {
+  const head = box && box.querySelector('.find-head');
+  const sticks = head && window.getComputedStyle(head).position === 'sticky';
+  el.style.scrollMarginTop = sticks ? `${head.offsetHeight}px` : '';
+  let far = atOnce || calm();
+  if (box && !far) {
+    const card = el.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    far = Math.max(view.top - card.bottom, card.top - view.bottom) > view.height;
+  }
+  el.scrollIntoView({ behavior: far ? 'auto' : 'smooth', block: 'nearest' });
+};
+
+// A tick's name starts with the word under its box (D2b).
+const tickName = (name, ticked) => (ticked ? `Added: ${name}, on the printed list` : `Add ${name} to the printed list`);
 
 const zipOf = (r) => (r.zip_code || '').trim().slice(0, 5);
 
@@ -142,10 +164,22 @@ const ResourceList = ({
   // The cards are drawn 40 at a time (C5a, listWindow.js): the question they
   // answer (another one starts at 40 again) and the box that scrolls them.
   resetKey = '',
-  scrollerRef = null
+  scrollerRef = null,
+  // What this list has drawn and opened, kept for the list that takes its
+  // place when the map is expanded or put back (C2). App sets `moving` as it
+  // switches, and `first`, the id of the card that stood first in view; the new
+  // list then starts with the cards around that one (C5b).
+  keptRef = null,
+  // The id a phone's "Show in list" asked for (C4a): its card is shown at once
+  // and its Details button takes the focus, as the pressed one has gone.
+  askedRef = null
 }) => {
   const itemRefs = useRef({});
-  const [nightOpen, setNightOpen] = useState(false);
+  const [taken] = useState(() => {
+    const kept = keptRef && keptRef.current;
+    return kept && kept.moving && kept.key === resetKey ? kept : null;
+  });
+  const [nightOpen, setNightOpen] = useState(taken ? taken.nightOpen : false);
 
   // Phone and text lines have no distance, so a distance-sorted list dumps
   // them at the bottom looking like the least relevant results. They are not —
@@ -153,54 +187,98 @@ const ResourceList = ({
   // A walk-in place whose coordinates we lack is not one of them: it stays in
   // the main list, after the places with a distance (App.js sorts it there).
   const placed = resources.filter((r) => !isPhoneOnly(r));
-  const { count, left, buttonRef, grow, reach } = useListWindow({ total: placed.length, resetKey, scrollerRef });
+  const { start, end, groupsAt, left, buttonRef, grow, earlier, jump } = useListWindow({
+    total: placed.length,
+    resetKey,
+    scrollerRef,
+    from: taken && taken.first != null
+      ? () => {
+        const index = placed.findIndex((r) => String(r.id) === taken.first);
+        return index < 0 ? windowBefore(taken.groupsAt) : windowAt(index);
+      }
+      : undefined
+  });
   const later = callFirst || [];
   // The call-first group holds both kinds, places you can go to first.
   const laterPlaced = later.filter((r) => !isPhoneOnly(r));
   const laterPhone = later.filter(isPhoneOnly);
 
   // With more places than the first 40, the two groups stand right after those
-  // 40 as buttons that open them in place (C5c): after the whole list they
-  // would move away with every 40 cards that load. With fewer they are drawn
-  // open, as there a closed one could hide every match. Another question
-  // closes them again.
+  // 40 (or the 40 a jump drew) as buttons that open them in place (C5c): after
+  // the whole list they would move away with every 40 cards that load. With
+  // fewer they are drawn open, as there a closed one could hide every match.
+  // Another question closes them again.
   const folded = placed.length > STEP;
-  const [unfolded, setUnfolded] = useState({ key: resetKey });
+  const [unfolded, setUnfolded] = useState(taken ? taken.unfolded : { key: resetKey });
   if (unfolded.key !== resetKey) setUnfolded({ key: resetKey });
   const isUnfolded = (group) => unfolded.key === resetKey && Boolean(unfolded[group]);
   const toggleGroup = (group) => setUnfolded((was) => ({ ...was, [group]: !was[group] }));
 
   // Tapping a pin on the map brings its card into view here — the mirror of
-  // a list click flying the map to the pin. A card past the drawn ones, or in
-  // a folded group (the small map draws the call-first places too), is drawn
+  // a list click flying the map to the pin. A card outside the drawn ones, or
+  // in a folded group (the small map draws the call-first places too), is drawn
   // first, and scrolled to once it is there.
   const wanted = useRef(null);
-  useEffect(() => { wanted.current = selectedResource?.id ?? null; }, [selectedResource]);
+  const jumped = useRef(false);
+  useEffect(() => {
+    // Not as the layout switches: the list keeps its place, and the picked
+    // card may be far from it.
+    const moving = keptRef && keptRef.current.moving;
+    wanted.current = moving ? null : selectedResource?.id ?? null;
+    if (moving) keptRef.current.moving = false;
+  }, [selectedResource, keptRef]);
   useEffect(() => {
     const id = wanted.current;
     if (id == null) return;
     const el = itemRefs.current[id];
     const index = el ? -1 : placed.findIndex((r) => r.id === id);
-    if (index >= count) { reach(index); return; }
+    if (index >= 0 && (index < start || index >= end)) { jumped.current = true; jump(index); return; }
     if (!el && folded && !isUnfolded('later') && later.some((r) => r.id === id)) { toggleGroup('later'); return; }
     wanted.current = null;
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const atOnce = jumped.current;
+    jumped.current = false;
+    if (askedRef && askedRef.current === id) {
+      askedRef.current = null;
+      if (!el) return;
+      // In the middle, clear of the bar at the bottom of the screen.
+      el.scrollIntoView({ block: 'center' });
+      const details = el.querySelector('.card-actions > :last-child');
+      if (details) details.focus({ preventScroll: true });
+      return;
+    }
+    if (el) bringIntoView(el, scrollerRef && scrollerRef.current, atOnce);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are only looked through, at a tap or a step
-  }, [selectedResource, count, unfolded]);
+  }, [selectedResource, start, end, unfolded]);
+
+  useEffect(() => {
+    if (keptRef) keptRef.current = { key: resetKey, groupsAt, unfolded, nightOpen };
+  }, [keptRef, resetKey, groupsAt, unfolded, nightOpen]);
 
   // The button's press draws cards where the button was, so a keyboard goes on
-  // from the first of them.
-  const firstNew = useRef(null);
+  // from the first of them. "Show earlier places" draws them above what is on
+  // screen, which is held where it was by hand: Safari has had scroll anchoring
+  // only since version 27. A keyboard goes on from the card the button stood
+  // over.
+  const goOn = useRef(null);
   const showMore = () => {
-    firstNew.current = placed[count] ? placed[count].id : null;
+    goOn.current = placed[end] ? { id: placed[end].id } : null;
     grow();
   };
+  const showEarlier = () => {
+    const { id } = placed[start];
+    goOn.current = { id, top: itemRefs.current[id].getBoundingClientRect().top };
+    earlier();
+  };
   useLayoutEffect(() => {
-    const el = firstNew.current == null ? null : itemRefs.current[firstNew.current];
-    firstNew.current = null;
-    const control = el && el.querySelector('input, a, button');
+    const next = goOn.current;
+    goOn.current = null;
+    const el = next && itemRefs.current[next.id];
+    if (!el) return;
+    const box = scrollerRef && scrollerRef.current;
+    if (next.top != null && box) box.scrollTop += el.getBoundingClientRect().top - next.top;
+    const control = el.querySelector('input, a, button');
     if (control) control.focus({ preventScroll: true });
-  }, [count]);
+  }, [start, end, scrollerRef]);
 
   // The line leaves with its filters; when it comes back it starts closed.
   useEffect(() => { if (!night) setNightOpen(false); }, [night]);
@@ -221,6 +299,7 @@ const ResourceList = ({
     // Hours that name a second address: one Directions link would send some
     // visitors to the wrong one. The sheet has a link for each.
     const twoAddresses = Boolean(addressesInHours(resource));
+    const ticked = Boolean(selectedForPrint?.has(resource.id));
     const tel = telHref(resource.phone);
     // A crisis line that takes texts. Safe Place has no number to call: its
     // link says what to send, so the record's own "Text 4HELP" line goes. The
@@ -231,20 +310,27 @@ const ResourceList = ({
     return (
       <div
         key={resource.id}
+        data-id={resource.id}
         ref={(el) => { itemRefs.current[resource.id] = el; }}
         className={`resource-item ${selectedResource?.id === resource.id ? 'selected' : ''}`}
-        onClick={() => onSelectResource(resource)}
+        // With its Details button, the last one: if the tap opens the place,
+        // that is where the focus goes when it closes.
+        onClick={(e) => onSelectResource(resource, e.currentTarget.querySelector('.card-actions > :last-child'))}
       >
         <div className="resource-top">
+          {/* The box with its word under it. A tap anywhere on the 44 px label
+              ticks the place and leaves the card alone (D2b). */}
           {onTogglePrint && (
-            <input
-              type="checkbox"
-              className="print-check"
-              checked={!!selectedForPrint?.has(resource.id)}
-              onClick={(e) => e.stopPropagation()}
-              onChange={() => onTogglePrint(resource.id)}
-              aria-label={`Add ${resource.name} to the printed list`}
-            />
+            <label className="card-tick" onClick={(e) => e.stopPropagation()}>
+              <input
+                type="checkbox"
+                className="print-check"
+                checked={ticked}
+                onChange={() => onTogglePrint(resource.id)}
+                aria-label={tickName(resource.name, ticked)}
+              />
+              <span className="card-tick-word" aria-hidden="true">{ticked ? 'Added' : 'Add'}</span>
+            </label>
           )}
           <span className="resource-icon" style={{ background: cat.color }}>
             <Icon name={cat.key} size={17} />
@@ -321,7 +407,7 @@ const ResourceList = ({
           {twoAddresses && (
             <button
               className="action"
-              onClick={(e) => { e.stopPropagation(); onShowDetail(resource); }}
+              onClick={(e) => { e.stopPropagation(); onShowDetail(resource, e.currentTarget); }}
             >
               <Icon name="directions" size={13} /> Two addresses: see details
             </button>
@@ -339,7 +425,7 @@ const ResourceList = ({
           )}
           <button
             className="action"
-            onClick={(e) => { e.stopPropagation(); onShowDetail(resource); }}
+            onClick={(e) => { e.stopPropagation(); onShowDetail(resource, e.currentTarget); }}
           >
             <Icon name="info" size={13} /> Details
           </button>
@@ -416,13 +502,16 @@ const ResourceList = ({
         </div>
       )}
       {nothingOpen && <p className="list-lead-text open-none">{NOTHING_OPEN}</p>}
-      {placed.slice(0, STEP).map(card)}
+      {start > 0 && (
+        <button className="list-lead-button show-earlier" type="button" onClick={showEarlier}>{EARLIER}</button>
+      )}
+      {placed.slice(start, Math.min(end, groupsAt)).map(card)}
       {group('phone', 'Call or text — no walk-in location', phoneOnly)}
       {group('later', 'Check first: may be open, or by appointment', [...laterPlaced, ...laterPhone])}
-      {folded && count > STEP && (
+      {folded && end > groupsAt && placed.length > groupsAt && (
         <>
           {(phoneOnly.length > 0 || later.length > 0) && <h2 className="list-group-head more-places">More places</h2>}
-          {placed.slice(STEP, count).map(card)}
+          {placed.slice(groupsAt, end).map(card)}
         </>
       )}
       {left > 0 && (

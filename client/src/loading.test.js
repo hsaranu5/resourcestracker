@@ -212,6 +212,7 @@ describe('the saved copy is the whole list, and is written only when the server 
     const listedOnline = await zip66062at10(online.container);
     expect(listedOnline.length).toBeGreaterThan(30);
     online.unmount();
+    sessionStorage.clear(); // as a new tab: this one remembers its ZIP (D1b)
 
     serve({ resources: fail });
     const offline = render(<App />);

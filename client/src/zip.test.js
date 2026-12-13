@@ -66,6 +66,7 @@ describe('a ZIP sent before the list has arrived', () => {
 
     // The same ZIP sent after the list has loaded gives the same first distance.
     const waited = firstDistance(container);
+    sessionStorage.clear(); // as a new tab: this one remembers its ZIP (D1b)
     const again = render(<App />);
     await settle();
     submitZip(again.container, '64127');

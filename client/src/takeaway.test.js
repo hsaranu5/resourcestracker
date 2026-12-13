@@ -3,7 +3,7 @@
  * show, an entry says what the place offers, and a name is not said twice.
  */
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axios from 'axios';
 import App from './App';
 import ResourceList from './components/ResourceList';
@@ -40,8 +40,9 @@ describe('every tick goes along', () => {
     const food = fixture.filter((r) => r.type === 'food').sort((a, b) => a.name.localeCompare(b.name))[0];
     const shelter = fixture.filter((r) => r.type === 'shelter').sort((a, b) => a.name.localeCompare(b.name))[0];
     tick(food.name);
+    expect(screen.getByRole('checkbox', { name: `Added: ${food.name}, on the printed list` }).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Shelter' }));
-    expect(screen.queryByRole('checkbox', { name: `Add ${food.name} to the printed list` })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: `Added: ${food.name}, on the printed list` })).toBeNull();
     tick(shelter.name);
     // A search that matches neither changes nothing either.
     fireEvent.change(container.querySelector('.search-input, input[type="search"], .search input'), { target: { value: 'zzzz' } });
@@ -51,6 +52,20 @@ describe('every tick goes along', () => {
     const names = [...container.querySelectorAll('.takeaway-list li h2')].map((h) => h.textContent);
     expect(names).toEqual([food.name, shelter.name].sort((a, b) => a.localeCompare(b)));
     expect(container.querySelector('.takeaway-head').textContent).toContain('2 places');
+  });
+
+  test('a click on the word under the box ticks the place, and neither picks the card nor opens it', async () => {
+    const { container } = render(<App />);
+    await screen.findByText('267 found');
+    const card = container.querySelector('.resource-item');
+    fireEvent.click(card.querySelector('.card-tick-word'));
+    expect(card.querySelector('.print-check').checked).toBe(true);
+    expect(card.querySelector('.card-tick-word').textContent).toBe('Added');
+    expect(container.querySelector('.resource-item.selected')).toBeNull();
+    expect(document.querySelector('.sheet')).toBeNull();
+    fireEvent.click(card.querySelector('.card-tick-word'));
+    expect(card.querySelector('.print-check').checked).toBe(false);
+    expect(card.querySelector('.card-tick-word').textContent).toBe('Add');
   });
 
   test('with nothing ticked the takeaway is what the list shows', async () => {
@@ -138,14 +153,82 @@ describe('a name is not said twice', () => {
 });
 
 describe('the page count', () => {
+  const byName = [...fixture].sort((x, y) => x.name.localeCompare(y.name));
+
   test('one place is one page, five are two, twelve are four (measured with page.pdf, e2e/checks/a2.py)', () => {
-    expect([0, 1, 2, 5, 12].map(estimatePages)).toEqual([1, 1, 1, 2, 4]);
-    for (let n = 1; n < 300; n += 1) expect(estimatePages(n + 1)).toBeGreaterThanOrEqual(estimatePages(n));
+    expect([0, 1, 5, 12].map((n) => estimatePages(byName.slice(0, n)))).toEqual([1, 1, 2, 4]);
+    for (let n = 1; n < byName.length; n += 1) {
+      expect(estimatePages(byName.slice(0, n + 1))).toBeGreaterThanOrEqual(estimatePages(byName.slice(0, n)));
+    }
+  });
+
+  test('long texts take more paper than short ones (C3)', () => {
+    const short = Array.from({ length: 12 }, () => ({ name: 'A pantry', type: 'food', address: '1 Main St', phone: '816-555-0100' }));
+    const long = short.map((r) => ({ ...r, hours: 'Mon-Fri 9am-5pm, call for holidays. '.repeat(12) }));
+    expect(estimatePages(long)).toBeGreaterThan(estimatePages(short));
   });
 
   test('the header of one place says "about 1 page"', () => {
     const { container } = takeaway([byId(35)]);
     expect(container.querySelector('.takeaway-pages').textContent).toContain('about 1 page');
     expect(container.querySelector('.takeaway-pages').textContent).not.toContain('pages');
+  });
+});
+
+describe('over the page, which stays beneath it (C3)', () => {
+  const open = async () => {
+    const view = render(<App />);
+    await screen.findByText('267 found');
+    const { container } = view;
+    fireEvent.click(container.querySelectorAll('.print-check')[0]);
+    fireEvent.click(container.querySelectorAll('.print-check')[1]);
+    const list = container.querySelector('.find-column');
+    const button = container.querySelector('.takeaway-button');
+    list.scrollTop = 700;
+    fireEvent.click(button);
+    return { container, list, button };
+  };
+  const tab = (shiftKey = false) => fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey });
+
+  test('the same list is there after it, at its place, and focus is back on the button', async () => {
+    const { container, list, button } = await open();
+    const beneath = container.querySelector('.App');
+    expect(container.querySelector('.find-column')).toBe(list);
+    expect(beneath.getAttribute('aria-hidden')).toBe('true');
+    expect(beneath.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement.textContent).toBe('CheckpointKC');
+    list.scrollTop = 0; // what a browser may do to a list that printing hid
+    fireEvent.click(screen.getByRole('button', { name: /Back to the list/ }));
+    await waitFor(() => expect(container.querySelector('.takeaway')).toBeNull());
+    expect(container.querySelector('.find-column')).toBe(list);
+    expect(list.scrollTop).toBe(700);
+    expect(document.activeElement).toBe(button);
+    expect(beneath.hasAttribute('aria-hidden')).toBe(false);
+    expect(beneath.hasAttribute('inert')).toBe(false);
+  });
+
+  test('Tab goes round inside it, and focus that lands beneath comes back', async () => {
+    const { container, button } = await open();
+    const box = container.querySelector('.takeaway');
+    const stops = box.querySelectorAll('button');
+    tab(); // from the heading: nothing but text after it
+    expect(document.activeElement).toBe(stops[0]);
+    tab(true);
+    expect(document.activeElement).toBe(stops[stops.length - 1]);
+    tab();
+    expect(document.activeElement).toBe(stops[0]);
+    button.focus();
+    expect(box.contains(document.activeElement)).toBe(true);
+  });
+
+  test('Escape closes it; "Print all anyway" moves focus to the list\'s heading', async () => {
+    const { container } = render(<App />);
+    await screen.findByText('267 found');
+    fireEvent.click(container.querySelector('.takeaway-button'));
+    expect(document.activeElement.textContent).toBe('That would print everything');
+    fireEvent.click(screen.getByRole('button', { name: /Print all 267 anyway/ }));
+    expect(document.activeElement.textContent).toBe('CheckpointKC');
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    await waitFor(() => expect(container.querySelector('.takeaway')).toBeNull());
   });
 });

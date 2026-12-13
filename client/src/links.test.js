@@ -49,7 +49,7 @@ describe('telHref', () => {
     expect(card.querySelector('a[href^="tel:"]').textContent).toContain('(816) 231-0227 ext. 101');
     const sheet = render(<ResourceDetail resource={byId(202)} onClose={() => {}} />).container;
     expect(sheet.querySelector('a[href^="tel:"]').getAttribute('href')).toBe('tel:9134324141');
-    expect(sheet.querySelector('a[href^="tel:"]').textContent).toBe('(913) 432-4141 (option 2)');
+    expect(sheet.querySelector('a[href^="tel:"]').textContent).toBe('Phone: (913) 432-4141 (option 2)');
     const strip = render(<CrisisStrip resources={fixture} />).container;
     const dialled = [...strip.querySelectorAll('a[href^="tel:"]')].map((a) => a.getAttribute('href'));
     expect(dialled).toContain('tel:988');

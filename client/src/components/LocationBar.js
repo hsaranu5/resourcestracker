@@ -31,7 +31,8 @@ const LocationBar = ({
   const [typing, setTyping] = useState(false);
   const zipRef = useRef(null);
   const changeRef = useRef(null);
-  const wasSettled = useRef(false);
+  // A ZIP kept from before a reload (D1b) was not just chosen: no focus move.
+  const wasSettled = useRef(origin.kind !== 'unknown');
 
   // A failed GPS fix opens the ZIP form (the next best answer). Done while
   // rendering rather than in an effect, so the sentence never shows for a
@@ -107,6 +108,7 @@ const LocationBar = ({
             pattern="\d{5}"
             maxLength={5}
             placeholder="64108"
+            autoComplete="off"
             value={zip}
             onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))}
             autoFocus

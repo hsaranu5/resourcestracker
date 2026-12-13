@@ -8,6 +8,7 @@ import axios from 'axios';
 import App from './App';
 import { track } from './usage';
 import fixture from './__fixtures__/resources.live.json';
+import { map } from './testMocks';
 import { showAll } from './testList';
 
 jest.mock('leaflet', () => require('./testMocks').leaflet);
@@ -159,9 +160,12 @@ describe('a searched service shows its own hours', () => {
 
     fireEvent.click([...beehive.querySelectorAll('button')].find((b) => b.textContent.includes('Details')));
     expect(container.querySelector('.sheet .badge').textContent).toBe('Dental: opens Wed 11 am');
+    // Done goes back through history (D1a): the page is usable a moment later.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    act(() => { jest.advanceTimersByTime(100); });
 
     fireEvent.click(screen.getByRole('button', { name: /Expand map/ }));
+    act(() => map.closer());
     const popup = [...container.querySelectorAll('.popup-body')].find((p) => p.querySelector('h3').textContent === 'The Beehive');
     expect(popup.querySelector('.popup-status').textContent).toBe('Dental: opens Wed 11 am');
 
@@ -180,6 +184,6 @@ describe('a searched service shows its own hours', () => {
       .find((node) => node.querySelector('h2').textContent === 'The Beehive');
     expect(line).toBeTruthy();
     expect(line.textContent).toContain('Open now');
-    expect(container.textContent).not.toContain('Dental:');
+    expect(container.querySelector('.takeaway').textContent).not.toContain('Dental:');
   });
 });

@@ -1,4 +1,4 @@
-import React, { useImperativeHandle, forwardRef } from 'react';
+import React, { memo, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Icon from '../icons';
 import { POST_CATEGORIES, relativeTime } from '../lib';
@@ -18,8 +18,10 @@ const NONE = [];
 
 const fetchPosts = (signal) => axios.get(`${API_URL}/community/posts`, { signal }).then((res) => res.data.posts || []);
 
-const CommunityPosts = forwardRef((props, ref) => {
-  const list = useServerList('posts', fetchPosts);
+// `shown`: whether it is on screen. It stays mounted while it isn't (C1) and
+// asks again each time it is.
+const CommunityPosts = memo(forwardRef(({ shown = true }, ref) => {
+  const list = useServerList('posts', fetchPosts, shown);
   const posts = list.rows || NONE;
   useImperativeHandle(ref, () => ({ refresh: list.retry }));
 
@@ -79,6 +81,6 @@ const CommunityPosts = forwardRef((props, ref) => {
       )}
     </div>
   );
-});
+}));
 
 export default CommunityPosts;
