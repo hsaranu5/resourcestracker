@@ -4,6 +4,7 @@
  *   POST /api/usage                      public; the site's invisible beacon
  *   GET  /api/admin/usage/summary        admin only; numbers for the Usage screen
  *   GET  /api/admin/usage/export.csv     admin only; the raw rows
+ *   PATCH, DELETE /api/admin/usage/reports   admin only; a report dealt with, or removed
  *
  * What is stored, and what is not: a random per-session id the browser makes up,
  * what was tapped, and a coarse place (a ZIP the visitor typed or the nearest
@@ -24,7 +25,7 @@
 const crypto = require('crypto');
 const db = require('../database');
 const rateLimited = require('../rateLimit');
-const { KINDS, FUNNEL_KINDS, isReport, pinFunnel } = require('../usageFunnel');
+const { KINDS, FUNNEL_KINDS, RESOLVED, isReport, pinFunnel } = require('../usageFunnel');
 const DEVICES = new Set(['mobile', 'tablet', 'desktop']);
 
 const MAX_EVENTS = 25;
@@ -172,10 +173,25 @@ const summary = async (req, res) => {
     kinds
   );
 
+  // "Something wrong here?": how many visits said the same of a place, and the
+  // last day one did, newest first. Never the session ids themselves. `upTo` is
+  // the newest row counted: what an admin then does to the group stops there.
+  const reportsOf = (kind) => q(
+    `SELECT e.label AS id, r.name, e.ref AS reason, count(DISTINCT e.sid) AS n,
+            to_char(max(e.at) AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS last,
+            max(e.id) AS "upTo"
+       FROM usage_events e
+       LEFT JOIN resources r ON r.id::text = e.label
+      WHERE ${IN_RANGE} AND e.kind = ?
+      GROUP BY e.label, r.name, e.ref
+      ORDER BY max(e.at) DESC, e.label, e.ref LIMIT ${REPORTS_TOP}`,
+    [kind]
+  );
+
   try {
     const [
       [totals], daily, kinds, tabs, categories, opened, acted, searches, zeroSearches,
-      areas, areaMap, cities, devices, sources, referrers, hours, reports, sessionRows
+      areas, areaMap, cities, devices, sources, referrers, hours, reports, reportsResolved, sessionRows
     ] = await Promise.all([
       q(`SELECT count(*) FILTER (WHERE e.kind = 'visit') AS visits,
                 count(DISTINCT e.sid) AS sessions,
@@ -188,7 +204,8 @@ const summary = async (req, res) => {
                 count(*) FILTER (WHERE e.kind = 'visit') AS visits,
                 count(DISTINCT e.sid) AS sessions
            FROM usage_events e WHERE ${IN_RANGE} GROUP BY 1 ORDER BY 1`),
-      q(`SELECT e.kind AS label, count(*) AS n FROM usage_events e
+      // A report counts as one whether or not it has been dealt with since.
+      q(`SELECT CASE WHEN e.kind = '${RESOLVED}' THEN 'report' ELSE e.kind END AS label, count(*) AS n FROM usage_events e
           WHERE ${IN_RANGE} GROUP BY 1 ORDER BY n DESC, label`),
       byLabel('tab'),
       byLabel('category'),
@@ -222,15 +239,8 @@ const summary = async (req, res) => {
       bySessions('ref', 'visit'),
       q(`SELECT extract(hour FROM e.at AT TIME ZONE '${TZ}')::int AS hour, count(*) AS visits
            FROM usage_events e WHERE ${IN_RANGE} AND e.kind = 'visit' GROUP BY 1 ORDER BY 1`),
-      // "Something wrong here?": how many visits said the same of a place, and
-      // the last day one did, newest first. Never the session ids themselves.
-      q(`SELECT e.label AS id, r.name, e.ref AS reason, count(DISTINCT e.sid) AS n,
-                to_char(max(e.at) AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS last
-           FROM usage_events e
-           LEFT JOIN resources r ON r.id::text = e.label
-          WHERE ${IN_RANGE} AND e.kind = 'report'
-          GROUP BY e.label, r.name, e.ref
-          ORDER BY max(e.at) DESC, e.label, e.ref LIMIT ${REPORTS_TOP}`),
+      reportsOf('report'),
+      reportsOf(RESOLVED),
       // One row per session for the phone map test (usageFunnel.js): its
       // device, which only the visit row carries, and which places it opened,
       // pinned or acted on. Order inside a session is not used. The kinds are
@@ -272,6 +282,7 @@ const summary = async (req, res) => {
       sources,
       referrers,
       reports,
+      reportsResolved,
       // n: phone sessions that opened a place; m: those that went from a map
       // pin to details, a call or directions on the same place.
       pinFunnel: pinFunnel(sessionRows),
@@ -280,6 +291,62 @@ const summary = async (req, res) => {
   } catch (err) {
     console.error('Usage summary failed:', err.message);
     res.status(500).json({ error: 'Could not load usage.' });
+  }
+};
+
+// A group of reports as the Usage screen names it: the place, the reason, and
+// the newest row it showed. Null when any of them isn't one.
+const groupOf = ({ id, reason, upTo } = {}) => {
+  const last = Number(upTo);
+  return isReport(String(id || ''), reason) && Number.isSafeInteger(last) && last > 0
+    ? { id: String(id), reason, upTo: last } : null;
+};
+
+/**
+ * PATCH /api/admin/usage/reports   body: { id, reason, upTo, resolved }
+ *
+ * Dealt with (resolved: true), or open again (false). The rows stay, under a
+ * kind the public can't send, so no second table: a new report on the same
+ * place is an ordinary `report` and shows as open. Earlier ones than the dates
+ * on screen go along, or a longer range would show them as open.
+ */
+const resolveReports = async (req, res) => {
+  const { resolved } = req.body || {};
+  const group = groupOf(req.body);
+  if (!group || typeof resolved !== 'boolean') return res.status(400).json({ error: 'Not a report.' });
+  const [was, is] = resolved ? ['report', RESOLVED] : [RESOLVED, 'report'];
+  try {
+    const { rowCount } = await db.query(
+      'UPDATE usage_events SET kind = ? WHERE kind = ? AND label = ? AND ref = ? AND id <= ?',
+      [is, was, group.id, group.reason, group.upTo]
+    );
+    return res.json({ changed: rowCount });
+  } catch (err) {
+    console.error('Resolving a report failed:', err.message);
+    return res.status(500).json({ error: 'Could not update the report.' });
+  }
+};
+
+/**
+ * DELETE /api/admin/usage/reports?id=&reason=&upTo=&from=&to=
+ *
+ * For mistakes and tests. Gone for good, so only what was on screen goes: open
+ * reports, inside the dates shown, up to the newest one shown.
+ */
+const removeReports = async (req, res) => {
+  const { from, to } = req.query;
+  const group = groupOf(req.query);
+  if (!group || !isDate(from) || !isDate(to)) return res.status(400).json({ error: 'Not a report.' });
+  try {
+    const { rowCount } = await db.query(
+      `DELETE FROM usage_events e
+        WHERE ${IN_RANGE} AND e.kind = 'report' AND e.label = ? AND e.ref = ? AND e.id <= ?`,
+      [from, to, group.id, group.reason, group.upTo]
+    );
+    return res.json({ changed: rowCount });
+  } catch (err) {
+    console.error('Removing a report failed:', err.message);
+    return res.status(500).json({ error: 'Could not remove the report.' });
   }
 };
 
@@ -319,4 +386,4 @@ const exportCsv = async (req, res) => {
   }
 };
 
-module.exports = { ingest, summary, exportCsv };
+module.exports = { ingest, summary, resolveReports, removeReports, exportCsv };

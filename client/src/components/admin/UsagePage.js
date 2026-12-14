@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../../icons';
 import { api, errorText, isExpired, usageExportUrl } from './adminApi';
 
@@ -159,6 +159,112 @@ const plain = (rows) => rows.map((r) => ({ key: r.label, name: r.label, values: 
 const REASONS = { closed: 'It was closed', phone: 'The phone number is wrong', moved: 'It moved or is gone' };
 const resourceName = (r) => r.name || `Resource #${r.id} (removed)`;
 
+const visits = (n) => `${n.toLocaleString()} ${n === 1 ? 'visit' : 'visits'}`;
+
+const ReportTable = ({ rows, actions }) => (
+  <div className="adm-table-wrap">
+    <table className="adm-table adm-team">
+      <thead>
+        <tr><th>Place</th><th className="adm-num">Visits</th><th className="adm-num">Last</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={`${r.id}:${r.reason}`}>
+            <td>
+              <div className="adm-rank-name">{resourceName(r)}</div>
+              <div className="adm-sub">{REASONS[r.reason] || r.reason}</div>
+              <div className="adm-report-actions">{actions(r)}</div>
+            </td>
+            <td className="adm-num">{r.n.toLocaleString()}</td>
+            <td className="adm-num">{shortDay(r.last)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+/**
+ * What visitors said is wrong, until someone here has dealt with it. Resolved
+ * ones stay on record and can be opened again; removed ones are gone.
+ */
+const Reports = ({ open, resolved, range, onChanged, onExpired }) => {
+  const [busy, setBusy] = useState(false);
+  const [showResolved, setShowResolved] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const said = useRef(null);
+
+  // The button just pressed leaves with its row: what happened takes the focus.
+  useEffect(() => { if (notice && said.current) said.current.focus(); }, [notice]);
+
+  const run = async (action, done, failed) => {
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      await action();
+      await onChanged();
+      setNotice(done);
+    } catch (err) {
+      if (isExpired(err)) onExpired();
+      else setError(errorText(err, failed));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const name = (r) => `${resourceName(r)}, "${REASONS[r.reason] || r.reason}"`;
+  const group = (r) => ({ id: r.id, reason: r.reason, upTo: r.upTo });
+  const resolve = (r) => run(
+    () => api.resolveReports({ ...group(r), resolved: true }),
+    `Resolved: ${name(r)}. It comes back here if someone reports it again.`,
+    'Could not mark it as resolved.'
+  );
+  const reopen = (r) => run(
+    () => api.resolveReports({ ...group(r), resolved: false }),
+    `Open again: ${name(r)}.`,
+    'Could not open it again.'
+  );
+  const remove = (r) => {
+    if (!window.confirm(`Delete this report for good? ${name(r)}, from ${visits(r.n)}.\n\nThis is for mistakes and tests. If you've dealt with it, use "Mark as resolved" instead: that keeps it on record.`)) return;
+    run(
+      () => api.removeReports({ ...group(r), from: range.from, to: range.to }),
+      `Removed: ${name(r)}.`,
+      'Could not remove it.'
+    );
+  };
+  const button = (r, label, onClick, danger) => (
+    <button className={`adm-link${danger ? ' adm-link-danger' : ''}`} disabled={busy} aria-label={`${label}: ${name(r)}`} onClick={() => onClick(r)}>
+      {label}
+    </button>
+  );
+
+  return (
+    <section className="adm-card adm-rank">
+      <h3>Reported as wrong</h3>
+      <p className="adm-hint">
+        From "Something wrong here?" in a place's details, newest first. Some will be mistaken: check before changing a listing.
+      </p>
+      {notice && <p className="adm-flash" role="status" tabIndex={-1} ref={said}><Icon name="check" size={15} /> {notice}</p>}
+      {error && <div className="adm-banner adm-banner-error" role="alert"><Icon name="alert" size={15} /> {error}</div>}
+      {open.length === 0
+        ? <p className="adm-muted adm-rank-empty">{resolved.length > 0 ? 'Nothing left to check' : 'Nothing reported'}</p>
+        : <ReportTable rows={open} actions={(r) => <>{button(r, 'Mark as resolved', resolve)}{button(r, 'Remove', remove, true)}</>} />}
+      {resolved.length > 0 && (
+        <div className="adm-report-actions">
+          <button className="adm-link" aria-expanded={showResolved} onClick={() => setShowResolved(!showResolved)}>
+            {showResolved ? 'Hide resolved' : `Show resolved (${resolved.length})`}
+          </button>
+        </div>
+      )}
+      {showResolved && resolved.length > 0 && (
+        <ReportTable rows={resolved} actions={(r) => button(r, 'Undo', reopen)} />
+      )}
+    </section>
+  );
+};
+
 /**
  * How the public site is being used, for the two admins. The numbers come from
  * the beacon in src/usage.js; nothing here identifies a visitor.
@@ -174,19 +280,26 @@ const UsagePage = ({ onExpired }) => {
   const to = days ? daysAgo(0) : custom.to;
   const valid = Boolean(from && to && from <= to);
 
-  useEffect(() => {
-    if (!valid) return undefined;
-    let live = true;
+  // Only the newest request may fill the page.
+  const asked = useRef(0);
+  const load = useCallback(() => {
+    asked.current += 1;
+    const mine = asked.current;
+    if (!valid) return Promise.resolve();
     setError('');
-    api.usageSummary(from, to)
-      .then((d) => { if (live) setData(d); })
+    return api.usageSummary(from, to)
+      .then((d) => { if (asked.current === mine) setData(d); })
       .catch((err) => {
-        if (!live) return;
+        if (asked.current !== mine) return;
         if (isExpired(err)) onExpired();
         else setError(errorText(err, 'Could not load usage.'));
       });
-    return () => { live = false; };
   }, [from, to, valid, onExpired]);
+
+  useEffect(() => {
+    load();
+    return () => { asked.current += 1; };
+  }, [load]);
 
   const t = data && data.totals;
   const empty = data && t.visits === 0 && t.sessions === 0;
@@ -268,14 +381,12 @@ const UsagePage = ({ onExpired }) => {
           </Suspense>
 
           <div className="adm-rank-grid">
-            <Ranked
-              title="Reported as wrong"
-              note="From &quot;Something wrong here?&quot; in a place's details, newest first. Some will be mistaken: check before changing a listing."
-              heads={['Place', 'Visits', 'Last']}
-              rows={(data.reports || []).map((r) => ({
-                key: `${r.id}:${r.reason}`, name: resourceName(r), sub: REASONS[r.reason] || r.reason, values: [r.n, shortDay(r.last)]
-              }))}
-              empty="Nothing reported"
+            <Reports
+              open={data.reports || []}
+              resolved={data.reportsResolved || []}
+              range={data.range}
+              onChanged={load}
+              onExpired={onExpired}
             />
             <Ranked title="Categories" note="Filter chips tapped" heads={['Category', 'Taps']} rows={plain(data.categories)} />
             <Ranked

@@ -56,7 +56,9 @@ export const api = {
   updateMember: (id, body) => data(axios.patch(`${API_URL}/admin/team/${id}`, body)),
   removeMember: (id) => data(axios.delete(`${API_URL}/admin/team/${id}`)),
 
-  usageSummary: (from, to) => data(axios.get(`${API_URL}/admin/usage/summary`, { params: { from, to } }))
+  usageSummary: (from, to) => data(axios.get(`${API_URL}/admin/usage/summary`, { params: { from, to } })),
+  resolveReports: (body) => data(axios.patch(`${API_URL}/admin/usage/reports`, body)),
+  removeReports: (params) => data(axios.delete(`${API_URL}/admin/usage/reports`, { params }))
 };
 
 /** A plain link, not an XHR: the browser sends the session cookie and saves the file. */

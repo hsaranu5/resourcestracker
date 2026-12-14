@@ -1,5 +1,6 @@
 /**
  * POST /api/usage: what is kept, and what the visitor's browser is told.
+ * Then what an admin may do with a report.
  * The database and the rate limit are stand-ins, put in place before the
  * controller loads: these tests must never reach DATABASE_URL.
  */
@@ -17,11 +18,11 @@ stub('../database', {
   query: async (sql, params) => {
     if (fail) throw new Error('no database');
     inserts.push({ sql, params });
-    return { rows: [] };
+    return { rows: [], rowCount: 2 };
   }
 });
 stub('../rateLimit', async () => limited);
-const { ingest } = require('./usageController');
+const { ingest, resolveReports, removeReports } = require('./usageController');
 
 const SID = 'abcdef0123456789abcdef01';
 const post = async (body) => {
@@ -89,4 +90,54 @@ test('every other batch keeps its 204', async () => {
     assert.strictEqual(await post(body), 204);
   }
   assert.strictEqual(stored().length, 1);
+});
+
+// --- What an admin does with reports ---------------------------------------
+
+const call = async (handler, req) => {
+  const answer = { status: 200 };
+  await handler(req, { status(code) { answer.status = code; return this; }, json(body) { answer.body = body; } });
+  return answer;
+};
+const GROUP = { id: '148', reason: 'closed', upTo: 90 };
+const DATES = { from: '2026-12-01', to: '2026-12-13' };
+
+test('the public can never send a resolved report', async () => {
+  assert.strictEqual(await post({ sid: SID, events: [{ kind: 'report_resolved', label: '148', ref: 'closed' }] }), 204);
+  assert.deepStrictEqual(inserts, []);
+});
+
+test('resolving and undoing move one place and reason, up to the newest one shown', async () => {
+  assert.deepStrictEqual(await call(resolveReports, { body: { ...GROUP, resolved: true } }), { status: 200, body: { changed: 2 } });
+  await call(resolveReports, { body: { ...GROUP, resolved: false } });
+  assert.deepStrictEqual(inserts.map((i) => i.params), [
+    ['report_resolved', 'report', '148', 'closed', 90],
+    ['report', 'report_resolved', '148', 'closed', 90]
+  ]);
+  for (const { sql } of inserts) assert.match(sql, /^UPDATE .* AND id <= \?$/);
+});
+
+test('removing takes only open reports, inside the dates shown', async () => {
+  assert.strictEqual((await call(removeReports, { query: { ...GROUP, upTo: '90', ...DATES } })).status, 200);
+  assert.deepStrictEqual(inserts[0].params, ['2026-12-01', '2026-12-13', '148', 'closed', 90]);
+  assert.match(inserts[0].sql, /e\.kind = 'report' AND/);
+});
+
+test('anything short of a full group is refused before the database', async () => {
+  const bad = [{ id: undefined }, { id: 'x' }, { reason: 'rude' }, { reason: undefined }, { upTo: undefined }, { upTo: '' }, { upTo: 0 }, { upTo: '9 OR 1=1' }, { upTo: 1.5 }];
+  for (const b of bad) {
+    assert.strictEqual((await call(resolveReports, { body: { ...GROUP, resolved: true, ...b } })).status, 400, JSON.stringify(b));
+    assert.strictEqual((await call(removeReports, { query: { ...GROUP, ...DATES, ...b } })).status, 400, JSON.stringify(b));
+  }
+  assert.strictEqual((await call(resolveReports, { body: GROUP })).status, 400);
+  assert.strictEqual((await call(resolveReports, {})).status, 400);
+  for (const d of [{ from: undefined }, { to: 'soon' }]) assert.strictEqual((await call(removeReports, { query: { ...GROUP, ...DATES, ...d } })).status, 400);
+  assert.deepStrictEqual(inserts, []);
+});
+
+test('a database that fails is a 500 in words', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  fail = true;
+  assert.deepStrictEqual(await call(resolveReports, { body: { ...GROUP, resolved: true } }), { status: 500, body: { error: 'Could not update the report.' } });
+  assert.deepStrictEqual(await call(removeReports, { query: { ...GROUP, ...DATES } }), { status: 500, body: { error: 'Could not remove the report.' } });
 });
