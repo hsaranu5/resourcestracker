@@ -58,6 +58,8 @@ router.delete('/admin/team/:id', admin, adminController.removeMember);
 router.post('/usage', usageController.ingest);
 router.get('/admin/usage/summary', admin, usageController.summary);
 router.get('/admin/usage/export.csv', admin, usageController.exportCsv);
+router.patch('/admin/usage/reports', admin, usageController.resolveReports);
+router.delete('/admin/usage/reports', admin, usageController.removeReports);
 
 // Search routes
 router.get('/search', searchController.search);

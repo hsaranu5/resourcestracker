@@ -14,6 +14,9 @@ const KINDS = new Set([
 // "Something wrong here?" in a place's details: the only things a `report` can
 // say (in `ref`). Its label is the place's id. Nothing is typed.
 const REPORT_REASONS = new Set(['closed', 'phone', 'moved']);
+// A report an admin has dealt with keeps its row under this kind. Not in KINDS:
+// nobody can send it.
+const RESOLVED = 'report_resolved';
 const isReport = (label, ref) => /^\d{1,10}$/.test(label || '') && REPORT_REASONS.has(ref);
 
 // What counts as opening a place, by any route. List "Details" records only
@@ -50,4 +53,4 @@ const pinFunnel = (rows) => {
   return { n, m };
 };
 
-module.exports = { KINDS, FUNNEL_KINDS, isReport, pinFunnel };
+module.exports = { KINDS, FUNNEL_KINDS, RESOLVED, isReport, pinFunnel };

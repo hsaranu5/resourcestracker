@@ -1332,6 +1332,21 @@
   opacity: 0.5;
 }
 
+.adm-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.adm-report-actions .adm-link {
+  min-height: 36px;
+}
+
+.adm-report-actions .adm-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .adm-rank-empty {
   margin: 10px 0 0;
   font-size: 13px;
@@ -1360,7 +1375,7 @@
 
 @media (max-width: 760px) {
   .adm {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* never wider than the screen */
   }
 
   .adm-nav {
@@ -1377,9 +1392,9 @@
 
   .adm-nav nav {
     flex-direction: row;
+    flex-wrap: wrap;
     order: 3;
     width: 100%;
-    overflow-x: auto;
   }
 
   .adm-me {
@@ -1422,5 +1437,25 @@
 
   .adm-count {
     margin-left: 0;
+  }
+}
+
+/* Phones: all five sections in one row from 360 px, without their icons. */
+@media (max-width: 480px) {
+  .adm-nav nav {
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .adm-nav nav a {
+    padding: 0 6px;
+  }
+
+  .adm-nav nav a svg {
+    display: none;
+  }
+
+  .adm-rank-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
